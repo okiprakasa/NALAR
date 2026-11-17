@@ -1,0 +1,7 @@
+# Data rapat asli JANGAN di-commit ke repo publik — simpan di aplikasi (Supabase)
+ContohTopicPelatihanCPO/
+*.docx
+*.pptx
+*.xlsx
+*.pdf
+.DS_Store

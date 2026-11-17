@@ -1,0 +1,166 @@
+# Meeting Journey
+
+Aplikasi web untuk arsip rapat: notulensi, ringkasan, transkrip, materi presentasi, **siapa mengusulkan, siapa setuju / tidak setuju, siapa memutuskan dan menyimpulkan**, serta tindak lanjutnya. Rapat dikelompokkan per **topik**, jadi pengganti atau anggota baru bisa membaca seluruh perjalanannya dari rapat pertama sampai terakhir.
+
+**Biaya: Rp0.**
+- Tampilan web di-hosting di **GitHub Pages** (gratis).
+- Login, database, dan file disimpan di **Supabase Free** (gratis: database 500 MB, file 1 GB, maks 50 MB per file).
+
+```
+Browser ──► GitHub Pages (HTML/JS statis)
+   │
+   └──► Supabase: Auth (login) · Postgres (data + audit) · Storage (file materi, privat)
+```
+
+Repo GitHub hanya berisi **kode**. Data rapat tersimpan di Supabase dan hanya bisa diakses pengguna yang sudah login dan disetujui admin.
+
+---
+
+## Fitur
+
+| Kebutuhan | Fitur |
+|---|---|
+| Alur yang jelas untuk pengganti | Halaman **Topik**: panduan cepat, latar belakang, posisi terakhir, timeline rapat ke-1…n, rekap seluruh keputusan, tindak lanjut terbuka, daftar pihak yang terlibat |
+| Notulensi lengkap | Info rapat, tujuan, ringkasan eksekutif, notulensi, peserta & kehadiran |
+| Siapa mengusulkan / setuju / menolak | Per agenda: **usulan** (pengusul, alasan, hasil) → **sikap tiap peserta** (setuju, setuju bersyarat, tidak setuju, abstain + alasan) |
+| Siapa memutuskan & menyimpulkan | **Keputusan/kesimpulan** wajib mencatat *diputuskan oleh* dan/atau *kesimpulan oleh*, ditambah dasar pertimbangannya |
+| Transkrip | Unggah .docx/.txt/.vtt/.srt, lalu petakan "Speaker 1" ke nama peserta. Transkrip bisa dicari kata per kata |
+| Materi | Unggah file (PDF, PPTX, XLSX, foto, dll.) ke penyimpanan privat |
+| Pencarian | Mencari di rapat, agenda, usulan, keputusan, tindak lanjut, isi transkrip, dan **isi dokumen/materi** |
+| Lini masa grafis | Halaman topik menampilkan urutan rapat (rapat ke-n, tanggal, jarak hari, jumlah keputusan, status final/draft). Klik untuk melompat ke ringkasan rapat tersebut |
+| Unggah langsung | Undangan/ND (PDF Nadine atau Word), materi (Word, Excel, PowerPoint, PDF), transkrip (TXT/Word/VTT), daftar hadir, dan foto bisa diunggah sekaligus. Jenis dokumen dikenali otomatis dan isinya dibaca di browser |
+| Info rapat otomatis | Dari undangan/ND terbaca: nomor, tanggal surat, hal, penerima, hari/tanggal, jam, tempat/tautan, agenda, pimpinan rapat, dan penandatangan. **Rapat dari dokumen** langsung membuat rapat baru dari undangan |
+| Daftar hadir otomatis | Daftar kehadiran (ekspor aplikasi kehadiran Kemenkeu) diubah menjadi daftar peserta (nama, unit, luring/daring) |
+| ✨ Notulen oleh AI | Claude atau Gemini membaca transkrip, undangan, materi, dan ringkasan rapat sebelumnya, lalu menyusun draf ringkasan, notulensi, pemetaan "Speaker 1 → nama", agenda, usulan dan sikap peserta, keputusan, dan tindak lanjut. Hasil **ditinjau dulu** sebelum disimpan |
+| **ND Laporan Rapat (.docx)** | Format Nota Dinas laporan rapat (kop, Yth/Dari/Sifat/Lampiran/Hal/Tanggal, butir 1./a./1), penutup, tanda tangan elektronik, lampiran tabel opsional). Bisa disusun dari data rapat **tanpa AI** atau **dengan AI**, diedit, lalu diunduh. `[@NomorND]` dan `[@TanggalND]` dipertahankan untuk Nadine |
+| Cetak | Notulen formal siap cetak atau simpan sebagai PDF, lengkap dengan kolom tanda tangan dan hash |
+
+### Fitur bukti / validitas hukum
+
+1. **Finalisasi + kunci.** Setelah rapat difinalisasi, database **menolak** perubahan apa pun pada isi notulen. Ini ditegakkan oleh trigger di database, bukan hanya oleh tampilan.
+2. **Sidik digital SHA-256.** Saat finalisasi, server membuat *snapshot* seluruh isi notulen beserta hash-nya. Tombol **Verifikasi** menghitung ulang hash untuk membuktikan isinya belum berubah.
+3. **Jejak audit berantai hash.** Setiap tambah/ubah/hapus tercatat otomatis: siapa, kapan, nilai lama, dan nilai baru. Setiap catatan terhubung ke hash catatan sebelumnya, sehingga perubahan diam-diam langsung terdeteksi lewat menu Admin → *Verifikasi rantai audit*. Tabel audit juga tidak bisa diubah atau dihapus.
+4. **Hash setiap file.** Menu *Cek keaslian file* membuktikan apakah sebuah file identik dengan yang dulu diunggah.
+5. **Addendum.** Koreksi setelah final dicatat sebagai addendum yang permanen. Notulen asli tidak ditimpa.
+6. **Paraf elektronik.** Peserta yang punya akun bisa menyatakan setuju atas versi (hash) notulen tertentu.
+7. **Buka kembali** hanya bisa dilakukan admin, wajib dengan alasan. Tindakan ini tercatat di audit, dan snapshot lama tetap tersimpan.
+
+> Catatan: aplikasi ini memperkuat pembuktian (siapa, kapan, isi apa), tetapi tidak menggantikan notulen bertanda tangan basah atau tanda tangan elektronik tersertifikasi. Praktik terbaik: setelah final, cetak notulen, tandatangani, pindai, lalu unggah sebagai jenis file **"Notulen bertanda tangan"**.
+
+---
+
+## Cara memasang (±20 menit, sekali saja)
+
+### 1. Buat project Supabase
+1. Daftar di <https://supabase.com>, lalu klik **New project**. Pilih region **Southeast Asia (Singapore)** dan simpan password database Anda.
+2. Buka **SQL Editor → New query**, tempel seluruh isi [`supabase/schema.sql`](supabase/schema.sql), lalu klik **Run**. Hasilnya harus "Success". *(Setiap kali file ini diperbarui, cukup jalankan ulang seluruhnya; aman diulang.)*
+3. Buka **Project Settings → API** dan salin **Project URL** serta **anon public key**.
+
+### 2. Isi konfigurasi
+Edit `js/config.js`:
+```js
+export const SUPABASE_URL = 'https://abcdxyz.supabase.co';
+export const SUPABASE_ANON_KEY = 'eyJhbGciOi...';
+export const ORG_NAME = 'Nama Instansi Anda'; // opsional, tampil di kop cetakan
+```
+*Anon key memang aman ditaruh di repo publik karena semua akses dilindungi Row Level Security. Jangan pernah memasukkan `service_role` key.*
+
+### 3. Upload ke GitHub & aktifkan GitHub Pages
+```bash
+cd MeetingJourney
+git init && git add . && git commit -m "Meeting Journey"
+git branch -M main
+git remote add origin https://github.com/USERNAME/meeting-journey.git
+git push -u origin main
+```
+Lalu di GitHub buka **Settings → Pages → Source: Deploy from a branch → main / (root) → Save**. Tunggu 1–2 menit. Aplikasi bisa diakses di `https://USERNAME.github.io/meeting-journey/`.
+
+> `.gitignore` sudah mencegah folder `ContohTopicPelatihanCPO/` dan file dokumen (.docx/.pdf/.pptx/.xlsx) ikut ter-upload ke GitHub. Repo GitHub Pages gratis harus publik, jadi **jangan commit data rapat**. Unggah data lewat aplikasi.
+
+### 4. Atur alamat login di Supabase
+**Authentication → URL Configuration**:
+- **Site URL**: `https://USERNAME.github.io/meeting-journey/`
+- **Redirect URLs**: tambahkan alamat yang sama.
+
+Ini diperlukan agar tautan konfirmasi email dan reset password kembali ke aplikasi Anda.
+
+### 5. (Opsional) Aktifkan AI penyusun notulen
+
+Fitur AI berjalan di **Supabase Edge Function** (gratis). API key disimpan di server dan tidak pernah terlihat di browser.
+
+1. **Ambil API key**, salah satu atau keduanya:
+   - **Claude**: <https://console.anthropic.com> → API Keys. Berbayar per pemakaian, kira-kira Rp2–10 ribu per rapat tergantung panjang transkrip. Kualitas bahasa kedinasan paling baik. Data API tidak dipakai untuk melatih model.
+   - **Gemini**: <https://aistudio.google.com/apikey>. Ada kuota gratis harian. Pada tier gratis, Google dapat memakai isi yang dikirim untuk meningkatkan produknya, jadi pertimbangkan sebelum memproses dokumen sensitif.
+2. Supabase → **Edge Functions → Secrets → Add new secret**:
+   - `ANTHROPIC_API_KEY` = key Claude
+   - `GEMINI_API_KEY` = key Gemini
+   - (opsional) `CLAUDE_MODEL` (bawaan `claude-opus-5-5`), `GEMINI_MODEL` (bawaan `gemini-2.5-flash`)
+3. Supabase → **Edge Functions → Deploy a new function → Via Editor**. Beri nama **`notulen-ai`**, hapus contoh kodenya, tempel seluruh isi [`supabase/functions/notulen-ai/index.ts`](supabase/functions/notulen-ai/index.ts), lalu klik **Deploy**.
+   *(Alternatif lewat CLI: `supabase functions deploy notulen-ai`)*
+4. Di aplikasi: **Admin → Pengaturan → Mesin AI bawaan** pilih Claude atau Gemini. Isi juga default ND (Yth., Dari, jabatan dan nama penandatangan).
+
+Catatan: batas waktu Edge Function paket gratis adalah 150 detik. Transkrip rapat sepanjang ±2–3 jam biasanya masih cukup. Kalau sering gagal karena waktu habis, set secret `CLAUDE_MODEL` ke `claude-sonnet-5-5` (lebih cepat dan lebih murah).
+
+### 6. Akun pertama = admin
+Buka aplikasi lalu **Daftar akun baru**. **Pengguna pertama otomatis menjadi Admin.** Pengguna berikutnya mendaftar sendiri dengan status *menunggu*, lalu admin menyetujuinya di menu **Admin** sebagai:
+- **Pembaca**: hanya melihat (cocok untuk pimpinan atau auditor)
+- **Editor / Notulis**: mencatat dan memfinalisasi rapat
+- **Admin**: semua akses, termasuk kelola pengguna dan membuka kembali rapat final
+
+---
+
+## Alur pemakaian
+
+### Cara cepat (dari dokumen)
+1. Buka topik, lalu klik **⬆ Rapat dari dokumen**. Seret sekaligus undangan PDF dari Nadine, file transkrip (.docx/.txt), materi (.pptx/.xlsx/.docx/.pdf), dan daftar hadir.
+2. Periksa jenis setiap dokumen, lalu periksa info rapat yang terisi otomatis dari undangan, kemudian **Simpan**.
+3. Bila AI aktif, klik **✨ Ya, susun**. Tinjau draf (bagian "Perlu dicek notulis" berwarna merah), lalu **Simpan ke rapat**.
+4. Periksa dan rapikan tab *Peserta* dan *Pembahasan & keputusan*.
+5. Tab **Laporan ND**: klik **Susun dengan AI** atau **Susun dari data rapat**, sunting bila perlu, lalu **⬇ Unduh .docx** dan unggah ke Nadine.
+6. Klik **Finalisasi**.
+
+### Cara manual
+1. **Topik baru**, misalnya *"Pelatihan Teknis Metode Pengujian CPO TA 2026"*. Isi **Latar belakang** selengkap mungkin, karena ini bagian pertama yang dibaca pengganti Anda.
+2. **Rapat baru** di topik tersebut. Isi tanggal, pimpinan, notulis, dan nomor undangan.
+3. Tab **Peserta**: tambah satu per satu, *tempel daftar* dari Excel, atau *salin dari rapat sebelumnya*.
+4. Tab **Pembahasan & keputusan**, untuk setiap agenda:
+   - tulis jalannya pembahasan,
+   - **+ Usulan**: pilih pengusul, isi usulan dan alasannya,
+   - **Catat sikap peserta**: setuju / tidak setuju / abstain, beserta alasannya,
+   - **+ Keputusan**: isi keputusan, siapa yang memutuskan, siapa yang menyimpulkan, dan dasar pertimbangannya.
+5. Tab **Transkrip**: unggah file .docx hasil transkripsi, lalu klik **Petakan pembicara** (Speaker 1 → nama).
+6. Tab **Materi & file**: unggah undangan, materi presentasi, daftar hadir, dan foto.
+7. Isi **Ringkasan eksekutif**, lalu klik **Finalisasi**.
+8. Tab **Tindak lanjut** tetap bisa diperbarui setelah final, dan semua perubahan tercatat.
+
+Contoh dari folder `ContohTopicPelatihanCPO`: setiap file *Undangan Rapat …* dipakai untuk **Rapat dari dokumen** bersama transkrip `Rapat-…-xxxx.docx` dan materi .pptx/.xlsx pada tanggal yang sama. *Daftar Peserta Sharing Session.pdf* terbaca sebagai 10 peserta.
+
+> **Tentang AI dan keabsahan.** Hasil AI adalah **draf**. Setiap pemakaian AI tercatat (siapa, kapan, mesin/model, jumlah token) di tab *Riwayat & integritas*. Semua yang disimpan ke rapat juga tercatat di jejak audit atas nama pengguna yang menyetujuinya. Notulis tetap wajib memeriksa nama, atribusi (siapa mengusulkan/menyetujui/memutuskan), dan angka sebelum finalisasi.
+
+---
+
+## Perawatan (penting untuk paket gratis)
+
+- **Project Supabase gratis akan di-*pause* jika tidak dipakai 7 hari.** Data tetap aman. Masuk ke dashboard Supabase lalu klik **Restore project**. Rapat rutin mingguan biasanya cukup untuk mencegahnya.
+- **Cadangan:** paket gratis tidak menyediakan unduhan backup otomatis. Rutin buka **Admin → Unduh cadangan (JSON)**, misalnya tiap bulan atau setelah rapat penting, lalu simpan di tempat aman (Drive kantor, flashdisk). File materi bisa diunduh dari Supabase → Storage → `meeting-files`.
+- **Email:** layanan email bawaan Supabase dibatasi beberapa email per jam. Jika pengguna banyak, atur SMTP sendiri di *Authentication → SMTP Settings* (mis. Gmail atau Resend gratis), atau matikan "Confirm email" dan biarkan admin yang menyetujui akun.
+
+## Menjalankan di komputer sendiri (uji coba)
+```bash
+python3 -m http.server 8000
+# buka http://localhost:8000
+```
+Tambahkan `http://localhost:8000` ke *Redirect URLs* Supabase bila perlu.
+
+## Struktur
+```
+index.html            halaman utama
+css/style.css         tampilan (mode terang/gelap, cetak)
+js/config.js          URL & anon key Supabase  ← diisi
+js/app.js             logika aplikasi (tampilan, alur, AI, laporan)
+js/docparse.js        pembaca PDF/Word/Excel/PowerPoint + pengurai undangan & daftar hadir
+js/ndreport.js        penyusun ND Laporan Rapat (pratinjau & .docx)
+assets/               logo
+supabase/schema.sql   tabel, keamanan (RLS), kunci final, audit berantai, storage
+supabase/functions/notulen-ai/index.ts   Edge Function AI (Claude / Gemini)
+```

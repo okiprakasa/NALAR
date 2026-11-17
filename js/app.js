@@ -1,0 +1,1777 @@
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
+import { SUPABASE_URL, SUPABASE_ANON_KEY, APP_NAME, ORG_NAME } from './config.js';
+import { extractText, classifyDocument, parseInvitation, parseAttendance } from './docparse.js';
+import { reportFromData, reportPreview, reportDocx, lampiranTable } from './ndreport.js';
+
+// =====================================================================
+// Setup
+// =====================================================================
+const CONFIGURED = !SUPABASE_URL.includes('YOUR-PROJECT') && !SUPABASE_ANON_KEY.includes('YOUR-ANON');
+const sb = CONFIGURED ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+}) : null;
+const BUCKET = 'meeting-files';
+const $app = document.getElementById('app');
+const state = { session: null, profile: null, people: new Map(), userId: null, settings: {} };
+const ui = { tabs: {} };
+document.title = APP_NAME;
+
+// =====================================================================
+// Label & pilihan
+// =====================================================================
+const L = {
+  role: { pending: 'Menunggu persetujuan', viewer: 'Pembaca', editor: 'Editor / Notulis', admin: 'Admin' },
+  topicStatus: { aktif: 'Aktif', selesai: 'Selesai', ditunda: 'Ditunda' },
+  mode: { luring: 'Luring (tatap muka)', daring: 'Daring (online)', hybrid: 'Hybrid' },
+  partRole: { pimpinan: 'Pimpinan rapat', notulis: 'Notulis', narasumber: 'Narasumber', peserta: 'Peserta', pengamat: 'Pengamat' },
+  attendance: { hadir: 'Hadir', daring: 'Hadir daring', izin: 'Izin', tidak_hadir: 'Tidak hadir', diwakilkan: 'Diwakilkan', diundang: 'Diundang (belum dikonfirmasi)' },
+  outcome: { dibahas: 'Masih dibahas', diterima: 'Diterima', diterima_revisi: 'Diterima dengan revisi', ditolak: 'Ditolak', ditunda: 'Ditunda' },
+  position: { setuju: 'Setuju', setuju_bersyarat: 'Setuju bersyarat', tidak_setuju: 'Tidak setuju', abstain: 'Abstain' },
+  decisionKind: { keputusan: 'Keputusan', kesimpulan: 'Kesimpulan' },
+  actionStatus: { belum: 'Belum dikerjakan', proses: 'Dalam proses', selesai: 'Selesai', batal: 'Dibatalkan' },
+  fileKind: { materi: 'Materi presentasi', undangan: 'Undangan / ND', daftar_hadir: 'Daftar hadir', notulen_ttd: 'Notulen bertanda tangan', foto: 'Foto dokumentasi', rekaman: 'Rekaman', transkrip: 'File transkrip', lainnya: 'Lainnya' },
+  table: { meetings: 'Rapat', meeting_participants: 'Peserta', agenda_items: 'Agenda', proposals: 'Usulan', proposal_positions: 'Sikap peserta', decisions: 'Keputusan', action_items: 'Tindak lanjut', transcripts: 'Transkrip', attachments: 'File', amendments: 'Addendum', meeting_acknowledgments: 'Paraf', meeting_snapshots: 'Snapshot final', topics: 'Topik', profiles: 'Pengguna', meeting_reports: 'Laporan ND', app_settings: 'Pengaturan' },
+  action: { INSERT: 'Menambah', UPDATE: 'Mengubah', DELETE: 'Menghapus' },
+};
+const opts = (map) => Object.entries(map);
+const outcomeClass = { diterima: 'ok', diterima_revisi: 'ok', ditolak: 'bad', ditunda: 'warn', dibahas: 'info' };
+const positionClass = { setuju: 'ok', setuju_bersyarat: 'info', tidak_setuju: 'bad', abstain: '' };
+const actionClass = { belum: 'warn', proses: 'info', selesai: 'ok', batal: '' };
+
+// =====================================================================
+// Helper DOM
+// =====================================================================
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  let value;
+  if (props) for (const [k, v] of Object.entries(props)) {
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k === 'value') value = v;
+    else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
+    else if (['checked', 'disabled', 'multiple', 'required', 'open', 'selected'].includes(k)) el[k] = !!v;
+    else el.setAttribute(k, v === true ? '' : String(v));
+  }
+  add(el, kids);
+  if (value !== undefined) el.value = value;
+  return el;
+}
+function add(el, kids) {
+  for (const k of [kids].flat(Infinity)) {
+    if (k == null || k === false) continue;
+    el.append(k instanceof Node ? k : document.createTextNode(String(k)));
+  }
+  return el;
+}
+const badge = (text, cls = '') => h('span', { class: `badge ${cls}` }, text);
+const btn = (label, onclick, cls = '') => h('button', { type: 'button', class: cls, onclick }, label);
+const pre = (text, cls = '') => text ? h('div', { class: `pre ${cls}` }, text) : null;
+const empty = (text) => h('div', { class: 'empty' }, text);
+
+function fmtDate(d, long = true) {
+  if (!d) return '-';
+  const dt = new Date(String(d).length <= 10 ? d + 'T00:00:00' : d);
+  return dt.toLocaleDateString('id-ID', long ? { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' } : { day: 'numeric', month: 'short', year: 'numeric' });
+}
+function fmtDT(d) {
+  if (!d) return '-';
+  return new Date(d).toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+const fmtTime = (t) => (t ? String(t).slice(0, 5) : '');
+function fmtSize(b) {
+  if (b == null) return '-';
+  const u = ['B', 'KB', 'MB', 'GB']; let i = 0; let n = b;
+  while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+  return `${n.toFixed(i ? 1 : 0)} ${u[i]}`;
+}
+const personName = (id) => (id && state.people.get(id)) || (id ? 'Pengguna ' + String(id).slice(0, 6) : '-');
+const short = (s, n = 140) => (!s ? '' : s.length > n ? s.slice(0, n) + '…' : s);
+
+function toast(msg, type = '') {
+  const t = h('div', { class: `toast ${type}` }, msg);
+  document.getElementById('toast-root').append(t);
+  setTimeout(() => t.remove(), type === 'error' ? 7000 : 3500);
+}
+function errMsg(e) {
+  const m = e?.message || String(e);
+  if (/row-level security/i.test(m)) return 'Anda tidak memiliki izin untuk tindakan ini.';
+  if (/JWT expired/i.test(m)) return 'Sesi berakhir, silakan masuk kembali.';
+  if (/Invalid login credentials/i.test(m)) return 'Email atau password salah.';
+  if (/Email not confirmed/i.test(m)) return 'Email belum dikonfirmasi. Cek kotak masuk Anda.';
+  if (/violates foreign key/i.test(m)) return 'Data masih dipakai oleh data lain (mis. peserta sudah tercatat sebagai pengusul/pemutus).';
+  return m;
+}
+const showError = (e) => { console.error(e); toast(errMsg(e), 'error'); };
+async function run(p) { const { data, error } = await p; if (error) throw error; return data; }
+
+async function sha256Hex(input) {
+  const data = typeof input === 'string' ? new TextEncoder().encode(input) : input;
+  const d = await crypto.subtle.digest('SHA-256', data);
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+function download(filename, text, type = 'application/json') {
+  const a = h('a', { href: URL.createObjectURL(new Blob([text], { type })), download: filename });
+  document.body.append(a); a.click(); a.remove();
+}
+function highlight(text, q) {
+  if (!q || !text) return text;
+  const out = []; const lower = text.toLowerCase(); const ql = q.toLowerCase(); let i = 0; let j;
+  while ((j = lower.indexOf(ql, i)) !== -1) { out.push(text.slice(i, j), h('mark', null, text.slice(j, j + q.length))); i = j + q.length; }
+  out.push(text.slice(i));
+  return out;
+}
+function snippet(text, q, radius = 110) {
+  if (!text) return '';
+  const i = text.toLowerCase().indexOf(q.toLowerCase());
+  if (i < 0) return short(text, radius * 2);
+  const s = Math.max(0, i - radius);
+  return (s > 0 ? '…' : '') + text.slice(s, i + q.length + radius) + (i + q.length + radius < text.length ? '…' : '');
+}
+let mammothLoading;
+function loadMammoth() {
+  if (window.mammoth) return Promise.resolve(window.mammoth);
+  mammothLoading ??= new Promise((res, rej) => {
+    const s = h('script', { src: 'https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js' });
+    s.onload = () => res(window.mammoth); s.onerror = () => rej(new Error('Gagal memuat pembaca .docx'));
+    document.head.append(s);
+  });
+  return mammothLoading;
+}
+async function fileToText(file) {
+  if (/\.docx$/i.test(file.name)) {
+    const mammoth = await loadMammoth();
+    const r = await mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
+    return r.value;
+  }
+  return await file.text();
+}
+
+// =====================================================================
+// Modal & form
+// =====================================================================
+function closeModals() { document.getElementById('modal-root').innerHTML = ''; }
+
+function modalShell({ title, body, footer, wide, asForm, onsubmit }) {
+  const backdrop = h('div', { class: 'modal-backdrop' });
+  const modal = h(asForm ? 'form' : 'div', { class: 'modal' + (wide ? ' wide' : ''), onsubmit },
+    h('div', { class: 'modal-head' }, h('h3', null, title), h('button', { type: 'button', class: 'btn-sm', onclick: () => backdrop.remove(), 'aria-label': 'Tutup' }, '✕')),
+    h('div', { class: 'modal-body' }, body),
+    footer ? h('div', { class: 'modal-foot' }, footer) : null);
+  backdrop.append(modal);
+  backdrop.addEventListener('keydown', (e) => { if (e.key === 'Escape') backdrop.remove(); });
+  document.getElementById('modal-root').append(backdrop);
+  setTimeout(() => modal.querySelector('input:not([type=hidden]):not([type=file]),textarea,select')?.focus(), 30);
+  return { backdrop, modal, close: () => backdrop.remove() };
+}
+
+function fieldEl(f, val, inputs) {
+  const id = `f_${String(f.name).replace(/\W+/g, '_')}_${Math.random().toString(36).slice(2, 7)}`;
+  let input;
+  if (f.type === 'textarea') input = h('textarea', { id, rows: f.rows || 4, placeholder: f.placeholder, value: val ?? '' });
+  else if (f.type === 'select') input = h('select', { id, value: val ?? f.default ?? '' }, (f.options || []).map(([v, l]) => h('option', { value: v }, l)));
+  else if (f.type === 'file') input = h('input', { id, type: 'file', accept: f.accept, multiple: f.multiple });
+  else if (f.type === 'checkbox') input = h('input', { id, type: 'checkbox', checked: !!val, style: 'width:auto;margin-top:3px' });
+  else input = h('input', { id, type: f.type || 'text', value: val ?? '', placeholder: f.placeholder, autocomplete: f.autocomplete, list: f.list });
+  if (f.required) input.required = true;
+  inputs[f.name] = input;
+  if (f.onchange) input.addEventListener('change', (e) => f.onchange(e, inputs));
+  const full = f.full || f.type === 'textarea' || f.type === 'checkbox';
+  return h('div', { class: 'field' + (full ? ' full' : '') },
+    f.type === 'checkbox'
+      ? h('label', { for: id, style: 'display:flex;gap:8px;align-items:flex-start;font-weight:500' }, input, h('span', null, f.label))
+      : [h('label', { for: id }, f.label, f.required ? ' *' : ''), input],
+    f.hint ? h('div', { class: 'hint' }, f.hint) : null);
+}
+
+/** Form dalam modal. onSubmit(values) dijalankan; bila gagal modal tetap terbuka. */
+function formModal({ title, fields, values = {}, submitLabel = 'Simpan', wide, intro, onSubmit, extra }) {
+  return new Promise((resolve) => {
+    const inputs = {};
+    const submitBtn = h('button', { type: 'submit', class: 'btn-primary' }, submitLabel);
+    const body = h('div', null,
+      intro ? h('div', { class: 'notice info' }, intro) : null,
+      h('div', { class: 'form-grid' }, fields.map((f) => fieldEl(f, values[f.name], inputs))),
+      extra ? extra(inputs) : null);
+    const shell = modalShell({
+      title, body, wide, asForm: true,
+      footer: [h('button', { type: 'button', onclick: () => { shell.close(); resolve(null); } }, 'Batal'), submitBtn],
+      onsubmit: async (e) => {
+        e.preventDefault();
+        const out = {};
+        for (const f of fields) {
+          const el = inputs[f.name];
+          if (f.type === 'file') out[f.name] = el.files;
+          else if (f.type === 'checkbox') out[f.name] = el.checked;
+          else { const v = el.value.trim(); out[f.name] = v === '' ? null : v; }
+          if (f.required && f.type === 'checkbox' && !out[f.name]) return toast(`"${f.label}" wajib dicentang`, 'error');
+        }
+        submitBtn.disabled = true; submitBtn.textContent = 'Menyimpan…';
+        try {
+          const r = onSubmit ? await onSubmit(out, inputs) : out;
+          shell.close(); resolve(r ?? out);
+        } catch (err) { showError(err); submitBtn.disabled = false; submitBtn.textContent = submitLabel; }
+      },
+    });
+  });
+}
+
+function confirmDialog(message, { okLabel = 'Ya, lanjutkan', danger = false, title = 'Konfirmasi' } = {}) {
+  return new Promise((resolve) => {
+    const shell = modalShell({
+      title, body: pre(message),
+      footer: [btn('Batal', () => { shell.close(); resolve(false); }),
+        btn(okLabel, () => { shell.close(); resolve(true); }, danger ? 'btn-danger' : 'btn-primary')],
+    });
+  });
+}
+
+// Tabs; semua panel dirender (yang tidak aktif disembunyikan) agar ikut tercetak.
+function tabs(key, defs) {
+  const active = defs.some((d) => d.id === ui.tabs[key]) ? ui.tabs[key] : defs[0].id;
+  const bar = h('div', { class: 'tabs no-print' });
+  const panels = h('div');
+  for (const d of defs) {
+    const b = h('button', { type: 'button', class: d.id === active ? 'active' : '' }, d.label, d.count != null ? h('span', { class: 'count' }, String(d.count)) : null);
+    b.addEventListener('click', () => {
+      ui.tabs[key] = d.id;
+      bar.querySelectorAll('button').forEach((x) => x.classList.toggle('active', x === b));
+      panels.querySelectorAll(':scope > .tab-panel').forEach((p) => p.classList.toggle('hidden', p.dataset.id !== d.id));
+    });
+    bar.append(b);
+    panels.append(h('section', { class: 'tab-panel' + (d.id === active ? '' : ' hidden'), 'data-id': d.id },
+      h('h2', { class: 'print-only' }, d.label), d.render()));
+  }
+  return h('div', null, bar, panels);
+}
+
+// =====================================================================
+// Auth
+// =====================================================================
+const role = () => state.profile?.role || 'pending';
+const isViewer = () => ['viewer', 'editor', 'admin'].includes(role());
+const isEditor = () => ['editor', 'admin'].includes(role());
+const isAdmin = () => role() === 'admin';
+
+async function loadProfile() {
+  state.profile = null;
+  if (!state.session) return;
+  state.profile = await run(sb.from('profiles').select('*').eq('id', state.session.user.id).maybeSingle());
+  if (isViewer()) { await loadPeople(); await loadSettings(); }
+}
+async function loadSettings() {
+  state.settings = (await run(sb.from('app_settings').select('*').eq('id', 1).maybeSingle())) || {};
+}
+const aiEnabled = () => ['claude', 'gemini'].includes(state.settings?.ai_provider);
+async function loadPeople() {
+  const rows = await run(sb.from('profiles').select('id, full_name, email'));
+  state.people = new Map(rows.map((r) => [r.id, r.full_name || r.email]));
+}
+
+function viewSetup() {
+  return h('div', { class: 'center-screen' }, h('div', { class: 'card', style: 'max-width:640px' },
+    h('h2', null, 'Konfigurasi belum diisi'),
+    h('p', null, 'Aplikasi belum terhubung ke Supabase. Ikuti langkah di README.md:'),
+    h('ol', null,
+      h('li', null, 'Buat project gratis di supabase.com.'),
+      h('li', null, 'Jalankan file supabase/schema.sql di SQL Editor.'),
+      h('li', null, 'Isi SUPABASE_URL dan SUPABASE_ANON_KEY di js/config.js.'),
+      h('li', null, 'Commit & push ke GitHub, aktifkan GitHub Pages.'))));
+}
+
+function viewLogin() {
+  let mode = 'login';
+  const wrap = h('div', { class: 'center-screen' });
+  const draw = () => {
+    wrap.innerHTML = '';
+    const inputs = {};
+    const fields = mode === 'login'
+      ? [{ name: 'email', label: 'Email', type: 'email', required: true, autocomplete: 'email', full: true },
+        { name: 'password', label: 'Password', type: 'password', required: true, autocomplete: 'current-password', full: true }]
+      : mode === 'signup'
+        ? [{ name: 'full_name', label: 'Nama lengkap', required: true, full: true },
+          { name: 'email', label: 'Email', type: 'email', required: true, autocomplete: 'email', full: true },
+          { name: 'password', label: 'Password (min. 8 karakter)', type: 'password', required: true, autocomplete: 'new-password', full: true }]
+        : [{ name: 'email', label: 'Email', type: 'email', required: true, full: true }];
+    const submit = h('button', { type: 'submit', class: 'btn-primary', style: 'width:100%;justify-content:center' },
+      mode === 'login' ? 'Masuk' : mode === 'signup' ? 'Daftar' : 'Kirim tautan reset');
+    const form = h('form', {
+      class: 'card auth-card',
+      onsubmit: async (e) => {
+        e.preventDefault();
+        const v = Object.fromEntries(Object.entries(inputs).map(([k, el]) => [k, el.value.trim()]));
+        submit.disabled = true;
+        try {
+          if (mode === 'login') {
+            await run(sb.auth.signInWithPassword({ email: v.email, password: inputs.password.value }));
+          } else if (mode === 'signup') {
+            if (inputs.password.value.length < 8) throw new Error('Password minimal 8 karakter');
+            const r = await run(sb.auth.signUp({ email: v.email, password: inputs.password.value,
+              options: { data: { full_name: v.full_name }, emailRedirectTo: location.origin + location.pathname } }));
+            if (!r.session) { toast('Pendaftaran berhasil. Cek email untuk konfirmasi, lalu tunggu persetujuan admin.', 'ok'); mode = 'login'; draw(); }
+          } else {
+            await run(sb.auth.resetPasswordForEmail(v.email, { redirectTo: location.origin + location.pathname }));
+            toast('Tautan reset password telah dikirim ke email Anda.', 'ok'); mode = 'login'; draw();
+          }
+        } catch (err) { showError(err); } finally { submit.disabled = false; }
+      },
+    },
+    h('img', { src: 'assets/logo.png', alt: 'Logo', style: 'width:120px;height:120px;display:block;margin:0 auto 4px' }),
+    h('div', { class: 'brand', style: 'color:var(--primary)' }, APP_NAME),
+    ORG_NAME ? h('p', { class: 'muted small', style: 'text-align:center' }, ORG_NAME) : null,
+    h('p', { class: 'muted small', style: 'text-align:center' }, 'Arsip rapat, notulensi, keputusan & jejak audit'),
+    fields.map((f) => fieldEl(f, '', inputs)),
+    submit,
+    h('div', { style: 'display:flex;justify-content:space-between;margin-top:14px;font-size:.88rem' },
+      mode !== 'login' ? h('a', { href: '#', onclick: (e) => { e.preventDefault(); mode = 'login'; draw(); } }, '← Kembali masuk')
+        : h('a', { href: '#', onclick: (e) => { e.preventDefault(); mode = 'signup'; draw(); } }, 'Daftar akun baru'),
+      mode === 'login' ? h('a', { href: '#', onclick: (e) => { e.preventDefault(); mode = 'reset'; draw(); } }, 'Lupa password?') : null));
+    wrap.append(form);
+  };
+  draw();
+  return wrap;
+}
+
+function viewPending() {
+  return h('div', { class: 'center-screen' }, h('div', { class: 'card auth-card' },
+    h('h2', null, 'Akun menunggu persetujuan'),
+    h('p', null, `Halo ${state.profile?.full_name || state.session.user.email}. Akun Anda sudah terdaftar, tetapi admin belum memberikan akses.`),
+    h('p', { class: 'muted small' }, 'Hubungi admin aplikasi untuk mengaktifkan akun Anda sebagai Pembaca atau Editor.'),
+    h('div', { class: 'btn-row' },
+      btn('Cek ulang', async () => { await loadProfile(); route(); }, 'btn-primary'),
+      btn('Keluar', () => sb.auth.signOut()))));
+}
+
+function askNewPassword() {
+  formModal({
+    title: 'Atur password baru',
+    fields: [{ name: 'password', label: 'Password baru (min. 8 karakter)', type: 'password', required: true, full: true }],
+    onSubmit: async (v) => {
+      if ((v.password || '').length < 8) throw new Error('Password minimal 8 karakter');
+      await run(sb.auth.updateUser({ password: v.password }));
+      toast('Password berhasil diubah', 'ok');
+    },
+  });
+}
+
+// =====================================================================
+// Layout & router
+// =====================================================================
+function layout(content, active) {
+  const link = (href, label, key) => h('a', { href, class: active === key ? 'active' : '' }, label);
+  return h('div', null,
+    h('header', { class: 'topbar' }, h('div', { class: 'topbar-inner' },
+      h('a', { class: 'brand', href: '#/' }, h('img', { class: 'brand-logo', src: 'assets/logo-mark.png', alt: '' }), h('span', null, APP_NAME, h('small', null, state.settings?.org_name || ORG_NAME || 'Klasifikasi Barang'))),
+      h('nav', { class: 'nav' },
+        link('#/', 'Beranda', 'home'),
+        link('#/search', 'Cari', 'search'),
+        isAdmin() ? link('#/admin', 'Admin', 'admin') : null,
+        link('#/profile', 'Profil', 'profile')),
+      h('div', { class: 'spacer' }),
+      h('div', { class: 'user-chip' },
+        h('span', null, state.profile?.full_name || state.session.user.email), badge(L.role[role()], 'info'),
+        btn('Keluar', () => sb.auth.signOut(), 'btn-sm')))),
+    h('main', null, content));
+}
+
+const routes = [
+  [/^\/?$/, viewDashboard, 'home'],
+  [/^\/topic\/([\w-]+)$/, viewTopic, 'home'],
+  [/^\/meeting\/([\w-]+)$/, viewMeeting, 'home'],
+  [/^\/meeting\/([\w-]+)\/print$/, viewPrint, 'print'],
+  [/^\/search$/, viewSearch, 'search'],
+  [/^\/admin$/, viewAdmin, 'admin'],
+  [/^\/profile$/, viewProfile, 'profile'],
+];
+let routeSeq = 0;
+async function route({ keepScroll = false } = {}) {
+  const seq = ++routeSeq;
+  const y = window.scrollY;
+  closeModals();
+  if (!CONFIGURED) { $app.replaceChildren(viewSetup()); return; }
+  if (!state.session) { $app.replaceChildren(viewLogin()); return; }
+  if (!isViewer()) { $app.replaceChildren(viewPending()); return; }
+
+  let raw = location.hash.replace(/^#/, '');
+  if (/access_token=|error=|type=recovery/.test(raw)) { raw = '/'; history.replaceState(null, '', location.pathname + '#/'); }
+  const [path, qs] = raw.split('?');
+  const params = new URLSearchParams(qs || '');
+  const match = routes.find(([re]) => re.test(path || '/'));
+  if (!match) { location.hash = '#/'; return; }
+  const [re, view, key] = match;
+  const args = (path || '/').match(re).slice(1);
+
+  if (!keepScroll) $app.replaceChildren(key === 'print' ? h('div', { class: 'center-screen' }, h('div', { class: 'spinner' }))
+    : layout(h('div', { class: 'center-screen', style: 'min-height:50vh' }, h('div', { class: 'spinner' })), key));
+  try {
+    const content = await view(...args, params);
+    if (seq !== routeSeq) return;
+    $app.replaceChildren(key === 'print' ? content : layout(content, key));
+    window.scrollTo(0, keepScroll ? y : 0);
+  } catch (e) {
+    if (seq !== routeSeq) return;
+    showError(e);
+    $app.replaceChildren(layout(h('div', { class: 'card' }, h('h3', null, 'Gagal memuat halaman'), h('p', { class: 'muted' }, errMsg(e)),
+      h('a', { href: '#/' }, '← Kembali ke beranda')), key));
+  }
+}
+const rerender = () => route({ keepScroll: true });
+window.addEventListener('hashchange', () => route());
+
+if (CONFIGURED) {
+  let lastUser;
+  sb.auth.onAuthStateChange((event, session) => {
+    state.session = session;
+    const uid = session?.user?.id || null;
+    if (event === 'PASSWORD_RECOVERY') setTimeout(askNewPassword, 300);
+    if (event === 'TOKEN_REFRESHED' || (event === 'SIGNED_IN' && uid === lastUser && state.profile)) return;
+    lastUser = uid;
+    setTimeout(async () => {
+      try { await loadProfile(); } catch (e) { showError(e); }
+      route();
+    }, 0);
+  });
+} else route();
+
+// =====================================================================
+// Data helpers
+// =====================================================================
+function topicFields() {
+  return [
+    { name: 'title', label: 'Judul topik / proyek', required: true, full: true, placeholder: 'mis. Pelatihan Teknis Metode Pengujian CPO TA 2026' },
+    { name: 'status', label: 'Status', type: 'select', options: opts(L.topicStatus) },
+    { name: 'description', label: 'Deskripsi singkat', type: 'textarea', rows: 2 },
+    { name: 'background', label: 'Latar belakang & konteks untuk pendatang baru', type: 'textarea', rows: 6,
+      hint: 'Tuliskan mengapa topik ini ada, siapa pemangku kepentingannya, dasar hukum/surat, target akhir, dan istilah penting.' },
+  ];
+}
+function meetingFields(topics) {
+  return [
+    topics ? { name: 'topic_id', label: 'Topik', type: 'select', required: true, options: topics.map((t) => [t.id, t.title]), full: true } : null,
+    { name: 'title', label: 'Judul rapat', required: true, full: true },
+    { name: 'meeting_date', label: 'Tanggal', type: 'date', required: true },
+    { name: 'mode', label: 'Bentuk rapat', type: 'select', options: opts(L.mode) },
+    { name: 'start_time', label: 'Jam mulai', type: 'time' },
+    { name: 'end_time', label: 'Jam selesai', type: 'time' },
+    { name: 'location', label: 'Tempat / tautan rapat', full: true },
+    { name: 'chair', label: 'Pimpinan rapat' },
+    { name: 'secretary', label: 'Notulis' },
+    { name: 'invitation_ref', label: 'Nomor undangan / ND', full: true },
+    { name: 'objective', label: 'Tujuan rapat', type: 'textarea', rows: 3 },
+    { name: 'summary', label: 'Ringkasan eksekutif', type: 'textarea', rows: 5, hint: 'Inti hasil rapat dalam beberapa kalimat — dibaca pertama oleh pengganti Anda.' },
+    { name: 'minutes', label: 'Notulensi lengkap / jalannya rapat', type: 'textarea', rows: 10 },
+  ].filter(Boolean);
+}
+async function newMeeting(topicId) {
+  const topics = await run(sb.from('topics').select('id,title').order('created_at', { ascending: false }));
+  if (!topics.length) { toast('Buat topik terlebih dahulu', 'error'); return; }
+  const r = await formModal({
+    title: 'Rapat baru', wide: true, fields: meetingFields(topics),
+    values: { topic_id: topicId || topics[0].id, meeting_date: new Date().toISOString().slice(0, 10), mode: 'luring' },
+    onSubmit: (v) => run(sb.from('meetings').insert(v).select('id').single()),
+  });
+  if (r?.id) location.hash = `#/meeting/${r.id}`;
+}
+async function newTopic() {
+  const r = await formModal({
+    title: 'Topik / proyek baru', fields: topicFields(), values: { status: 'aktif' },
+    onSubmit: (v) => run(sb.from('topics').insert(v).select('id').single()),
+  });
+  if (r?.id) location.hash = `#/topic/${r.id}`;
+}
+
+// =====================================================================
+// Beranda
+// =====================================================================
+async function viewDashboard() {
+  const [topics, recent, openActions] = await Promise.all([
+    run(sb.from('topics').select('*, meetings(id, meeting_date, status)').order('updated_at', { ascending: false })),
+    run(sb.from('meetings').select('id,title,meeting_date,status,topic:topics(id,title)').order('meeting_date', { ascending: false }).limit(8)),
+    run(sb.from('action_items').select('id,task,pic,due_date,status,meeting:meetings(id,title)').in('status', ['belum', 'proses']).order('due_date', { ascending: true, nullsFirst: false }).limit(12)),
+  ]);
+  const searchInput = h('input', { type: 'search', placeholder: 'Cari rapat, keputusan, usulan, transkrip…' });
+  const today = new Date().toISOString().slice(0, 10);
+
+  return h('div', null,
+    h('div', { class: 'page-head' },
+      h('div', null, h('h1', null, 'Beranda'), h('p', { class: 'muted' }, 'Semua topik rapat dan perjalanan pembahasannya.')),
+      isEditor() ? h('div', { class: 'actions' }, btn('+ Topik baru', newTopic), btn('+ Rapat baru', () => newMeeting().catch(showError)), btn('⬆ Rapat dari dokumen', () => meetingFromDocuments().catch(showError), 'btn-primary')) : null),
+    h('form', { class: 'searchbar card', onsubmit: (e) => { e.preventDefault(); location.hash = `#/search?q=${encodeURIComponent(searchInput.value.trim())}`; } },
+      searchInput, h('button', { type: 'submit', class: 'btn-primary' }, 'Cari')),
+    h('div', { class: 'grid grid-main' },
+      h('div', null,
+        h('h2', null, 'Topik / Proyek'),
+        topics.length ? h('div', { class: 'grid grid-2' }, topics.map((t) => {
+          const ms = (t.meetings || []).slice().sort((a, b) => a.meeting_date.localeCompare(b.meeting_date));
+          const last = ms[ms.length - 1];
+          return h('a', { class: 'card', href: `#/topic/${t.id}`, style: 'display:block;color:inherit;text-decoration:none' },
+            h('div', { class: 'card-head' }, h('h3', { style: 'margin:0' }, t.title), badge(L.topicStatus[t.status], t.status === 'aktif' ? 'ok' : '')),
+            t.description ? h('p', { class: 'muted small' }, short(t.description, 160)) : null,
+            h('div', { class: 'meta-line' }, `${ms.length} rapat`, last ? ` · terakhir ${fmtDate(last.meeting_date, false)}` : ''));
+        })) : h('div', { class: 'card' }, empty(isEditor() ? 'Belum ada topik. Klik "+ Topik baru" untuk mulai.' : 'Belum ada topik.'))),
+      h('div', null,
+        h('h2', null, 'Rapat terbaru'),
+        h('div', { class: 'card' }, recent.length ? recent.map((m) => h('div', { style: 'padding:6px 0;border-bottom:1px solid var(--border)' },
+          h('a', { href: `#/meeting/${m.id}`, class: 'who' }, m.title), ' ', m.status === 'final' ? badge('Final', 'ok') : badge('Draft', 'warn'),
+          h('div', { class: 'meta-line' }, fmtDate(m.meeting_date, false), ' · ', m.topic?.title || ''))) : empty('Belum ada rapat')),
+        h('h2', null, 'Tindak lanjut terbuka'),
+        h('div', { class: 'card' }, openActions.length ? openActions.map((a) => h('div', { style: 'padding:6px 0;border-bottom:1px solid var(--border)' },
+          h('div', null, a.task), h('div', { class: 'meta-line' },
+            a.pic ? `PIC: ${a.pic} · ` : '', a.due_date ? h('span', { style: a.due_date < today ? 'color:var(--bad);font-weight:600' : '' }, `tenggat ${fmtDate(a.due_date, false)}`) : 'tanpa tenggat',
+            ' · ', h('a', { href: `#/meeting/${a.meeting?.id}` }, short(a.meeting?.title, 40))))) : empty('Tidak ada tindak lanjut terbuka')))));
+}
+
+// =====================================================================
+// Topik — perjalanan rapat
+// =====================================================================
+async function viewTopic(id) {
+  const topic = await run(sb.from('topics').select('*').eq('id', id).single());
+  const meetings = await run(sb.from('meetings').select('*').eq('topic_id', id).order('meeting_date').order('start_time', { nullsFirst: true }));
+  const mids = meetings.map((m) => m.id);
+  const none = ['00000000-0000-0000-0000-000000000000'];
+  const [decisions, proposals, actions, parts, agendas] = await Promise.all([
+    run(sb.from('decisions').select('*').in('meeting_id', mids.length ? mids : none).order('created_at')),
+    run(sb.from('proposals').select('id,meeting_id,agenda_item_id,content,outcome,proposed_by').in('meeting_id', mids.length ? mids : none).order('created_at')),
+    run(sb.from('action_items').select('*').in('meeting_id', mids.length ? mids : none).order('created_at')),
+    run(sb.from('meeting_participants').select('*').in('meeting_id', mids.length ? mids : none)),
+    run(sb.from('agenda_items').select('id,meeting_id,seq,title').in('meeting_id', mids.length ? mids : none)),
+  ]);
+  const partById = new Map(parts.map((p) => [p.id, p]));
+  const agendaById = new Map(agendas.map((a) => [a.id, a]));
+  const mIndex = new Map(meetings.map((m, i) => [m.id, i + 1]));
+  const pName = (pid) => { const p = partById.get(pid); return p ? p.name + (p.position ? ` (${p.position})` : '') : '-'; };
+  const byMeeting = (arr, mid) => arr.filter((x) => x.meeting_id === mid);
+  const openActs = actions.filter((a) => ['belum', 'proses'].includes(a.status));
+  const lastFinal = [...meetings].reverse().find((m) => m.summary);
+
+  // Agregasi pihak yang terlibat
+  const people = new Map();
+  for (const p of parts) {
+    const key = p.name.trim().toLowerCase();
+    const cur = people.get(key) || { name: p.name, position: p.position, organization: p.organization, attended: 0, invited: 0, roles: new Set(), proposals: 0, decided: 0 };
+    cur.invited++; if (['hadir', 'daring'].includes(p.attendance)) cur.attended++;
+    cur.roles.add(L.partRole[p.role_in_meeting] || p.role_in_meeting);
+    cur.position ||= p.position; cur.organization ||= p.organization;
+    cur.proposals += proposals.filter((x) => x.proposed_by === p.id).length;
+    cur.decided += decisions.filter((x) => x.decided_by === p.id || x.concluded_by === p.id).length;
+    people.set(key, cur);
+  }
+
+  const editTopic = () => formModal({ title: 'Ubah topik', fields: topicFields(), values: topic, wide: true,
+    onSubmit: (v) => run(sb.from('topics').update(v).eq('id', id)) }).then((r) => r && rerender());
+  const delTopic = async () => {
+    if (!await confirmDialog(`Hapus topik "${topic.title}" beserta seluruh rapat DRAFT di dalamnya?\nRapat FINAL tidak dapat dihapus.`, { danger: true, okLabel: 'Hapus' })) return;
+    try { await run(sb.from('topics').delete().eq('id', id)); toast('Topik dihapus'); location.hash = '#/'; } catch (e) { showError(e); }
+  };
+
+  const decisionLine = (d) => h('div', { class: `decision ${d.kind}` },
+    h('div', null, h('b', null, L.decisionKind[d.kind] + ': '), d.content),
+    h('div', { class: 'meta-line' },
+      d.decided_by ? ['Diputuskan oleh ', h('span', { class: 'who' }, pName(d.decided_by))] : null,
+      d.concluded_by ? [d.decided_by ? ' · ' : '', 'Kesimpulan oleh ', h('span', { class: 'who' }, pName(d.concluded_by))] : null),
+    d.basis ? h('div', { class: 'meta-line' }, 'Dasar: ', d.basis) : null);
+
+  const journey = () => meetings.length ? h('div', { class: 'timeline' }, meetings.map((m, i) => {
+    const ds = byMeeting(decisions, m.id); const ps = byMeeting(proposals, m.id); const as = byMeeting(actions, m.id);
+    const pp = byMeeting(parts, m.id);
+    return h('div', { class: 'tl-item' + (m.status === 'final' ? ' final' : ''), id: 'tl-' + m.id }, h('div', { class: 'tl-dot' }),
+      h('div', { class: 'card' },
+        h('div', { class: 'card-head' },
+          h('div', null, h('div', { class: 'tl-num' }, `Rapat ke-${i + 1} · ${fmtDate(m.meeting_date)}`),
+            h('h3', { style: 'margin:2px 0' }, h('a', { href: `#/meeting/${m.id}` }, m.title))),
+          m.status === 'final' ? badge('Final', 'ok') : badge('Draft', 'warn')),
+        h('div', { class: 'meta-line' }, [m.chair && `Pimpinan: ${m.chair}`, `${pp.filter((p) => ['hadir', 'daring'].includes(p.attendance)).length} hadir`, m.location].filter(Boolean).join(' · ')),
+        m.objective ? h('p', { class: 'small', style: 'margin-top:8px' }, h('b', null, 'Tujuan: '), m.objective) : null,
+        m.summary ? h('div', { class: 'pre small', style: 'margin:8px 0' }, m.summary) : h('p', { class: 'muted small' }, 'Belum ada ringkasan.'),
+        ps.length ? h('div', { class: 'small', style: 'margin:6px 0' }, h('b', null, 'Usulan: '),
+          ps.map((p) => h('span', { style: 'display:inline-block;margin:2px 6px 2px 0' }, badge(L.outcome[p.outcome], outcomeClass[p.outcome]), ' ', short(p.content, 70), ' — ', h('i', null, pName(p.proposed_by))))) : null,
+        ds.map(decisionLine),
+        as.length ? h('div', { class: 'meta-line' }, `${as.length} tindak lanjut (${as.filter((a) => a.status === 'selesai').length} selesai)`) : null));
+  })) : empty('Belum ada rapat pada topik ini.');
+
+  const decisionTable = () => decisions.length ? h('div', { class: 'table-wrap' }, h('table', null,
+    h('thead', null, h('tr', null, ['No', 'Rapat', 'Agenda', 'Jenis', 'Isi', 'Diputuskan / disimpulkan oleh', 'Dasar'].map((x) => h('th', null, x)))),
+    h('tbody', null, decisions.slice().sort((a, b) => (mIndex.get(a.meeting_id) - mIndex.get(b.meeting_id)) || a.created_at.localeCompare(b.created_at)).map((d, i) => {
+      const m = meetings.find((x) => x.id === d.meeting_id);
+      return h('tr', null, h('td', null, i + 1),
+        h('td', null, h('a', { href: `#/meeting/${m.id}` }, `Ke-${mIndex.get(m.id)}`), h('div', { class: 'meta-line' }, fmtDate(m.meeting_date, false))),
+        h('td', null, agendaById.get(d.agenda_item_id)?.title || '-'),
+        h('td', null, badge(L.decisionKind[d.kind], d.kind === 'keputusan' ? 'ok' : 'info')),
+        h('td', { class: 'pre' }, d.content),
+        h('td', null, d.decided_by ? h('div', null, pName(d.decided_by)) : null, d.concluded_by ? h('div', { class: 'meta-line' }, 'Kesimpulan: ' + pName(d.concluded_by)) : null),
+        h('td', { class: 'pre small' }, d.basis || ''));
+    })))) : empty('Belum ada keputusan.');
+
+  const actionTable = () => actions.length ? h('div', { class: 'table-wrap' }, h('table', null,
+    h('thead', null, h('tr', null, ['Tugas', 'PIC', 'Tenggat', 'Status', 'Asal rapat', 'Catatan progres'].map((x) => h('th', null, x)))),
+    h('tbody', null, actions.slice().sort((a, b) => (a.status === 'selesai') - (b.status === 'selesai') || String(a.due_date || '9').localeCompare(String(b.due_date || '9'))).map((a) =>
+      h('tr', null, h('td', { class: 'pre' }, a.task), h('td', null, a.pic || '-'), h('td', null, a.due_date ? fmtDate(a.due_date, false) : '-'),
+        h('td', null, badge(L.actionStatus[a.status], actionClass[a.status])),
+        h('td', null, h('a', { href: `#/meeting/${a.meeting_id}` }, `Rapat ke-${mIndex.get(a.meeting_id)}`)),
+        h('td', { class: 'pre small' }, a.progress_note || '')))))) : empty('Belum ada tindak lanjut.');
+
+  const peopleTable = () => people.size ? h('div', { class: 'table-wrap' }, h('table', null,
+    h('thead', null, h('tr', null, ['Nama', 'Jabatan / Unit', 'Peran', 'Kehadiran', 'Usulan', 'Memutuskan/menyimpulkan'].map((x) => h('th', null, x)))),
+    h('tbody', null, [...people.values()].sort((a, b) => b.attended - a.attended).map((p) => h('tr', null,
+      h('td', { class: 'who' }, p.name), h('td', null, [p.position, p.organization].filter(Boolean).join(' — ') || '-'),
+      h('td', null, [...p.roles].join(', ')), h('td', null, `${p.attended} / ${p.invited} rapat`), h('td', null, p.proposals), h('td', null, p.decided)))))) : empty('Belum ada data peserta.');
+
+  return h('div', null,
+    h('div', { class: 'breadcrumb' }, h('a', { href: '#/' }, 'Beranda'), ' / Topik'),
+    h('div', { class: 'page-head' },
+      h('div', null, h('h1', null, topic.title), h('div', { class: 'btn-row' }, badge(L.topicStatus[topic.status], topic.status === 'aktif' ? 'ok' : ''), badge(`${meetings.length} rapat`))),
+      h('div', { class: 'actions no-print' },
+        btn('Cetak perjalanan', () => window.print()),
+        isEditor() ? btn('Ubah topik', editTopic) : null,
+        isAdmin() ? btn('Hapus', delTopic, 'btn-danger') : null,
+        isEditor() ? btn('+ Rapat manual', () => newMeeting(id).catch(showError)) : null,
+        isEditor() ? btn('⬆ Rapat dari dokumen', () => meetingFromDocuments(id).catch(showError), 'btn-primary') : null)),
+    timelineGraphic(meetings, decisions, actions),
+    topic.description ? h('p', null, topic.description) : null,
+    h('div', { class: 'card soft' },
+      h('h3', null, '🧭 Panduan cepat untuk pengganti / anggota baru'),
+      h('div', { class: 'grid grid-3', style: 'margin:10px 0' },
+        h('div', { class: 'stat' }, h('b', null, meetings.length), h('span', { class: 'muted small' }, 'rapat tercatat')),
+        h('div', { class: 'stat' }, h('b', null, decisions.length), h('span', { class: 'muted small' }, 'keputusan & kesimpulan')),
+        h('div', { class: 'stat' }, h('b', { style: openActs.length ? 'color:var(--warn)' : '' }, openActs.length), h('span', { class: 'muted small' }, 'tindak lanjut masih terbuka'))),
+      topic.background ? [h('h4', null, 'Latar belakang & konteks'), pre(topic.background)] : h('p', { class: 'muted small' }, 'Latar belakang belum diisi. Klik "Ubah topik" untuk menambahkan konteks bagi pendatang baru.'),
+      lastFinal ? [h('h4', { style: 'margin-top:12px' }, `Posisi terakhir (Rapat ke-${mIndex.get(lastFinal.id)}, ${fmtDate(lastFinal.meeting_date, false)})`), pre(lastFinal.summary)] : null,
+      h('p', { class: 'muted small', style: 'margin-top:10px' }, 'Cara membaca: ikuti tab "Perjalanan" dari atas ke bawah, lalu lihat "Keputusan" untuk rekap semua yang sudah diputuskan, dan "Tindak lanjut" untuk pekerjaan yang masih berjalan.')),
+    tabs('topic:' + id, [
+      { id: 'journey', label: 'Perjalanan', count: meetings.length, render: journey },
+      { id: 'decisions', label: 'Keputusan', count: decisions.length, render: decisionTable },
+      { id: 'actions', label: 'Tindak lanjut', count: openActs.length, render: actionTable },
+      { id: 'people', label: 'Pihak terlibat', count: people.size, render: peopleTable },
+    ]));
+}
+
+// =====================================================================
+// Detail rapat
+// =====================================================================
+async function loadMeeting(id) {
+  const m = await run(sb.from('meetings').select('*, topic:topics(id,title)').eq('id', id).single());
+  const q = (t, order = 'created_at') => run(sb.from(t).select('*').eq('meeting_id', id).order(order).order('id'));
+  const [parts, agenda, props, pos, decs, acts, trans, atts, amends, acks, snaps, siblings, report, aiRuns] = await Promise.all([
+    q('meeting_participants'), q('agenda_items', 'seq'), q('proposals'), q('proposal_positions'), q('decisions'), q('action_items'),
+    q('transcripts'), q('attachments'), q('amendments'), q('meeting_acknowledgments'),
+    run(sb.from('meeting_snapshots').select('id,hash,created_at,created_by').eq('meeting_id', id).order('id')),
+    run(sb.from('meetings').select('id,title,meeting_date,start_time').eq('topic_id', m.topic_id).order('meeting_date').order('start_time', { nullsFirst: true })),
+    run(sb.from('meeting_reports').select('*').eq('meeting_id', id).maybeSingle()),
+    run(sb.from('ai_runs').select('*').eq('meeting_id', id).order('id', { ascending: false })),
+  ]);
+  return { m, parts, agenda, props, pos, decs, acts, trans, atts, amends, acks, snaps, siblings, report, aiRuns };
+}
+
+async function viewMeeting(id) {
+  const D = await loadMeeting(id);
+  const { m, parts, agenda, props, pos, decs, acts, trans, atts, amends, acks, snaps, siblings, report, aiRuns } = D;
+  const audit = await run(sb.from('audit_log').select('id,table_name,record_id,action,old_data,new_data,actor_email,at,hash').eq('meeting_id', id).order('id', { ascending: false }).limit(1000));
+  const editable = m.status === 'draft' && isEditor();
+  const idx = siblings.findIndex((s) => s.id === id);
+  const prev = siblings[idx - 1]; const next = siblings[idx + 1];
+  const partById = new Map(parts.map((p) => [p.id, p]));
+  const pName = (pid) => { const p = partById.get(pid); return p ? p.name + (p.position ? ` (${p.position})` : '') : '-'; };
+  const partOptions = [['', '— pilih peserta —'], ...parts.map((p) => [p.id, p.name + (p.position ? ` — ${p.position}` : '')])];
+  const act = (fn) => async () => { try { const r = await fn(); if (r !== false) rerender(); } catch (e) { showError(e); } };
+  const del = (table, rowId, label) => act(async () => {
+    if (!await confirmDialog(`Hapus ${label}?`, { danger: true, okLabel: 'Hapus' })) return false;
+    await run(sb.from(table).delete().eq('id', rowId));
+    toast('Dihapus');
+  });
+  const needParts = () => { if (!parts.length) { toast('Tambahkan peserta rapat terlebih dahulu (tab Peserta).', 'error'); return true; } return false; };
+
+  // ---------- Header actions ----------
+  const editInfo = act(() => formModal({ title: 'Ubah informasi rapat', wide: true, fields: meetingFields(null), values: m,
+    onSubmit: (v) => run(sb.from('meetings').update(v).eq('id', id)) }).then((r) => r || false));
+  const finalize = act(async () => {
+    const warn = [];
+    if (!parts.length) warn.push('• Belum ada peserta');
+    if (!m.summary) warn.push('• Ringkasan belum diisi');
+    if (!decs.length) warn.push('• Belum ada keputusan/kesimpulan');
+    const ok = await confirmDialog(
+      (warn.length ? `Perhatian:\n${warn.join('\n')}\n\n` : '') +
+      'Finalisasi akan MENGUNCI notulen ini (info rapat, peserta, agenda, usulan, sikap, keputusan, transkrip, dan file).\n' +
+      'Sistem akan membuat snapshot dan sidik digital (SHA-256) sebagai bukti isi notulen pada saat ini.\n' +
+      'Koreksi setelah final hanya dapat dilakukan melalui Addendum.\n\nLanjutkan finalisasi?', { okLabel: 'Finalisasi & kunci' });
+    if (!ok) return false;
+    const hash = await run(sb.rpc('finalize_meeting', { p_id: id }));
+    toast('Notulen difinalisasi. Hash: ' + String(hash).slice(0, 16) + '…', 'ok');
+  });
+  const reopen = act(() => formModal({ title: 'Buka kembali rapat final',
+    intro: 'Tindakan ini tercatat permanen di jejak audit. Snapshot final sebelumnya tetap tersimpan sebagai bukti.',
+    fields: [{ name: 'reason', label: 'Alasan membuka kembali', type: 'textarea', required: true }],
+    onSubmit: (v) => run(sb.rpc('reopen_meeting', { p_id: id, p_reason: v.reason })) }).then((r) => r || false));
+  const delMeeting = async () => {
+    if (!await confirmDialog(`Hapus rapat "${m.title}" beserta seluruh isinya?`, { danger: true, okLabel: 'Hapus rapat' })) return;
+    try {
+      const paths = atts.map((a) => a.storage_path);
+      await run(sb.from('meetings').delete().eq('id', id));
+      if (paths.length) await sb.storage.from(BUCKET).remove(paths);
+      toast('Rapat dihapus'); location.hash = `#/topic/${m.topic_id}`;
+    } catch (e) { showError(e); }
+  };
+
+  // ---------- Tab: Ringkasan ----------
+  const tabSummary = () => h('div', null,
+    h('div', { class: 'grid grid-2' },
+      h('div', { class: 'card' }, h('div', { class: 'card-head' }, h('h3', null, 'Informasi rapat'), editable ? btn('Ubah', editInfo, 'btn-sm') : null),
+        h('dl', { class: 'kv' },
+          h('dt', null, 'Topik'), h('dd', null, h('a', { href: `#/topic/${m.topic_id}` }, m.topic?.title)),
+          h('dt', null, 'Urutan'), h('dd', null, `Rapat ke-${idx + 1} dari ${siblings.length}`),
+          h('dt', null, 'Hari, tanggal'), h('dd', null, fmtDate(m.meeting_date)),
+          h('dt', null, 'Waktu'), h('dd', null, [fmtTime(m.start_time), fmtTime(m.end_time)].filter(Boolean).join(' – ') || '-'),
+          h('dt', null, 'Tempat'), h('dd', null, m.location || '-'),
+          h('dt', null, 'Bentuk'), h('dd', null, L.mode[m.mode] || '-'),
+          h('dt', null, 'Pimpinan rapat'), h('dd', null, m.chair || '-'),
+          h('dt', null, 'Notulis'), h('dd', null, m.secretary || '-'),
+          h('dt', null, 'No. undangan/ND'), h('dd', null, m.invitation_ref || '-'),
+          h('dt', null, 'Dicatat oleh'), h('dd', null, `${personName(m.created_by)}, ${fmtDT(m.created_at)}`))),
+      h('div', { class: 'card' }, h('h3', null, 'Tujuan rapat'), pre(m.objective) || h('p', { class: 'muted' }, '-'),
+        h('h3', { style: 'margin-top:12px' }, 'Ringkasan eksekutif'), pre(m.summary) || h('p', { class: 'muted' }, 'Belum diisi.'))),
+    decs.length ? h('div', { class: 'card' }, h('h3', null, 'Keputusan & kesimpulan rapat ini'),
+      decs.map((d) => h('div', { class: `decision ${d.kind}` }, h('b', null, L.decisionKind[d.kind] + ': '), d.content,
+        h('div', { class: 'meta-line' }, d.decided_by ? `Diputuskan oleh ${pName(d.decided_by)}` : '', d.concluded_by ? ` · Kesimpulan oleh ${pName(d.concluded_by)}` : '')))) : null,
+    h('div', { class: 'card' }, h('div', { class: 'card-head' }, h('h3', null, 'Notulensi lengkap'), editable ? btn('Ubah', editInfo, 'btn-sm') : null),
+      pre(m.minutes) || h('p', { class: 'muted' }, 'Belum diisi.')));
+
+  // ---------- Tab: Peserta ----------
+  const partFields = [
+    { name: 'name', label: 'Nama', required: true },
+    { name: 'position', label: 'Jabatan' },
+    { name: 'organization', label: 'Unit / instansi' },
+    { name: 'role_in_meeting', label: 'Peran dalam rapat', type: 'select', options: opts(L.partRole) },
+    { name: 'attendance', label: 'Kehadiran', type: 'select', options: opts(L.attendance) },
+    { name: 'represented_by', label: 'Diwakili oleh (jika diwakilkan)' },
+  ];
+  const addPart = act(() => formModal({ title: 'Tambah peserta', fields: partFields, values: { role_in_meeting: 'peserta', attendance: 'hadir' },
+    onSubmit: (v) => run(sb.from('meeting_participants').insert({ ...v, meeting_id: id })) }).then((r) => r || false));
+  const editPart = (p) => act(() => formModal({ title: 'Ubah peserta', fields: partFields, values: p,
+    onSubmit: (v) => run(sb.from('meeting_participants').update(v).eq('id', p.id)) }).then((r) => r || false));
+  const bulkParts = act(() => formModal({ title: 'Tempel daftar peserta', wide: true,
+    intro: 'Satu peserta per baris. Format: Nama ; Jabatan ; Unit  (pemisah boleh titik koma, tab, atau " - "). Bisa disalin dari Excel.',
+    fields: [{ name: 'list', label: 'Daftar peserta', type: 'textarea', rows: 12, required: true },
+      { name: 'attendance', label: 'Kehadiran', type: 'select', options: opts(L.attendance) }],
+    values: { attendance: 'hadir' },
+    onSubmit: async (v) => {
+      const rows = v.list.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
+        const [name, position, organization] = l.split(/\s*;\s*|\t|\s+-\s+/).map((s) => s?.trim() || null);
+        return { meeting_id: id, name: name.replace(/^\d+[.)]\s*/, ''), position, organization, attendance: v.attendance, role_in_meeting: 'peserta' };
+      }).filter((r) => r.name);
+      if (!rows.length) throw new Error('Tidak ada nama yang terbaca');
+      await run(sb.from('meeting_participants').insert(rows));
+      toast(`${rows.length} peserta ditambahkan`, 'ok');
+    } }).then((r) => r || false));
+  const copyPrevParts = act(async () => {
+    if (!prev) { toast('Tidak ada rapat sebelumnya pada topik ini', 'error'); return false; }
+    const prevParts = await run(sb.from('meeting_participants').select('name,position,organization,role_in_meeting').eq('meeting_id', prev.id));
+    const have = new Set(parts.map((p) => p.name.trim().toLowerCase()));
+    const rows = prevParts.filter((p) => !have.has(p.name.trim().toLowerCase())).map((p) => ({ ...p, meeting_id: id, attendance: 'hadir' }));
+    if (!rows.length) { toast('Semua peserta rapat sebelumnya sudah ada'); return false; }
+    if (!await confirmDialog(`Salin ${rows.length} peserta dari "${prev.title}"? Status kehadiran diset "Hadir" dan dapat diubah setelahnya.`)) return false;
+    await run(sb.from('meeting_participants').insert(rows));
+    toast(`${rows.length} peserta disalin`, 'ok');
+  });
+  const tabParts = () => h('div', { class: 'card' },
+    h('div', { class: 'card-head' }, h('h3', null, `Daftar peserta (${parts.filter((p) => ['hadir', 'daring'].includes(p.attendance)).length} hadir dari ${parts.length})`),
+      editable ? h('div', { class: 'btn-row' }, btn('+ Tambah', addPart, 'btn-sm btn-primary'), btn('Tempel daftar', bulkParts, 'btn-sm'), prev ? btn('Salin dari rapat sebelumnya', copyPrevParts, 'btn-sm') : null) : null),
+    parts.length ? h('div', { class: 'table-wrap' }, h('table', null,
+      h('thead', null, h('tr', null, ['No', 'Nama', 'Jabatan', 'Unit', 'Peran', 'Kehadiran', editable ? '' : null].filter((x) => x != null).map((x) => h('th', null, x)))),
+      h('tbody', null, parts.map((p, i) => h('tr', null, h('td', null, i + 1), h('td', { class: 'who' }, p.name), h('td', null, p.position || '-'), h('td', null, p.organization || '-'),
+        h('td', null, L.partRole[p.role_in_meeting]),
+        h('td', null, badge(L.attendance[p.attendance], ['hadir', 'daring'].includes(p.attendance) ? 'ok' : p.attendance === 'diundang' ? 'info' : 'warn'), p.represented_by ? h('div', { class: 'meta-line' }, 'oleh ' + p.represented_by) : null),
+        editable ? h('td', null, h('div', { class: 'btn-row' }, btn('Ubah', editPart(p), 'btn-sm'), btn('Hapus', del('meeting_participants', p.id, `peserta ${p.name}`), 'btn-sm btn-danger'))) : null))))) : empty('Belum ada peserta.'));
+
+  // ---------- Tab: Pembahasan & keputusan ----------
+  const agendaFields = [{ name: 'seq', label: 'No. urut', type: 'number' }, { name: 'title', label: 'Judul agenda / pokok bahasan', required: true, full: true },
+    { name: 'discussion', label: 'Jalannya pembahasan', type: 'textarea', rows: 8, hint: 'Siapa menyampaikan apa, argumen, data yang dipaparkan, pertanyaan & jawaban.' }];
+  const addAgenda = act(() => formModal({ title: 'Tambah agenda', wide: true, fields: agendaFields, values: { seq: (agenda.at(-1)?.seq || 0) + 1 },
+    onSubmit: (v) => run(sb.from('agenda_items').insert({ ...v, seq: Number(v.seq) || 1, meeting_id: id })) }).then((r) => r || false));
+  const editAgenda = (a) => act(() => formModal({ title: 'Ubah agenda', wide: true, fields: agendaFields, values: a,
+    onSubmit: (v) => run(sb.from('agenda_items').update({ ...v, seq: Number(v.seq) || 1 }).eq('id', a.id)) }).then((r) => r || false));
+
+  const propFields = () => [
+    { name: 'proposed_by', label: 'Diusulkan oleh', type: 'select', required: true, options: partOptions, full: true },
+    { name: 'content', label: 'Isi usulan', type: 'textarea', rows: 4, required: true },
+    { name: 'rationale', label: 'Alasan / dasar usulan', type: 'textarea', rows: 3 },
+    { name: 'outcome', label: 'Hasil', type: 'select', options: opts(L.outcome) },
+  ];
+  const addProp = (a) => act(() => needParts() ? false : formModal({ title: `Usulan — ${a.title}`, wide: true, fields: propFields(), values: { outcome: 'dibahas' },
+    onSubmit: (v) => run(sb.from('proposals').insert({ ...v, meeting_id: id, agenda_item_id: a.id })) }).then((r) => r || false));
+  const editProp = (p) => act(() => formModal({ title: 'Ubah usulan', wide: true, fields: propFields(), values: p,
+    onSubmit: (v) => run(sb.from('proposals').update(v).eq('id', p.id)) }).then((r) => r || false));
+  const recordPositions = (p) => act(() => {
+    const existing = new Map(pos.filter((x) => x.proposal_id === p.id).map((x) => [x.participant_id, x]));
+    const fields = []; const values = {};
+    for (const pt of parts) {
+      fields.push({ name: 'pos_' + pt.id, label: pt.name + (pt.position ? ` — ${pt.position}` : ''), type: 'select', options: [['', '— tidak tercatat —'], ...opts(L.position)] });
+      fields.push({ name: 'note_' + pt.id, label: 'Catatan / alasan sikap' });
+      values['pos_' + pt.id] = existing.get(pt.id)?.position || '';
+      values['note_' + pt.id] = existing.get(pt.id)?.note || '';
+    }
+    return formModal({ title: 'Catat sikap peserta', wide: true, fields, values,
+      intro: `Usulan: "${short(p.content, 200)}" — oleh ${pName(p.proposed_by)}. Catat sikap setiap peserta beserta alasannya (penting sebagai bukti).`,
+      onSubmit: async (v) => {
+        const ups = []; const dels = [];
+        for (const pt of parts) {
+          const position = v['pos_' + pt.id]; const note = v['note_' + pt.id]; const ex = existing.get(pt.id);
+          if (position) { if (!ex || ex.position !== position || (ex.note || null) !== note) ups.push({ meeting_id: id, proposal_id: p.id, participant_id: pt.id, position, note }); }
+          else if (ex) dels.push(ex.id);
+        }
+        if (ups.length) await run(sb.from('proposal_positions').upsert(ups, { onConflict: 'proposal_id,participant_id' }));
+        if (dels.length) await run(sb.from('proposal_positions').delete().in('id', dels));
+      } }).then((r) => r || false);
+  });
+  const decFields = (a) => [
+    { name: 'kind', label: 'Jenis', type: 'select', options: opts(L.decisionKind) },
+    { name: 'proposal_id', label: 'Terkait usulan (opsional)', type: 'select', options: [['', '— tidak terkait —'], ...props.filter((p) => p.agenda_item_id === a.agenda_item_id || p.agenda_item_id === a.id).map((p) => [p.id, short(p.content, 70)])] },
+    { name: 'content', label: 'Isi keputusan / kesimpulan', type: 'textarea', rows: 4, required: true },
+    { name: 'basis', label: 'Dasar pertimbangan', type: 'textarea', rows: 3 },
+    { name: 'decided_by', label: 'Diputuskan oleh', type: 'select', options: partOptions },
+    { name: 'concluded_by', label: 'Kesimpulan dibuat/dibacakan oleh', type: 'select', options: partOptions },
+  ];
+  const addDec = (a) => act(() => needParts() ? false : formModal({ title: `Keputusan — ${a.title}`, wide: true, fields: decFields(a), values: { kind: 'keputusan' },
+    onSubmit: (v) => { if (!v.decided_by && !v.concluded_by) throw new Error('Isi minimal salah satu: "Diputuskan oleh" atau "Kesimpulan oleh"'); return run(sb.from('decisions').insert({ ...v, meeting_id: id, agenda_item_id: a.id })); } }).then((r) => r || false));
+  const editDec = (d) => act(() => formModal({ title: 'Ubah keputusan', wide: true, fields: decFields(d), values: d,
+    onSubmit: (v) => run(sb.from('decisions').update(v).eq('id', d.id)) }).then((r) => r || false));
+
+  const positionsView = (p) => {
+    const ps = pos.filter((x) => x.proposal_id === p.id);
+    const present = parts.filter((x) => ['hadir', 'daring', 'diwakilkan'].includes(x.attendance));
+    const missing = present.filter((x) => !ps.some((y) => y.participant_id === x.id));
+    return h('div', null, h('div', { class: 'positions' }, Object.keys(L.position).map((k) => {
+      const rows = ps.filter((x) => x.position === k);
+      return h('div', { class: 'col' }, h('h5', null, badge(`${L.position[k]} (${rows.length})`, positionClass[k])),
+        rows.length ? rows.map((r) => h('div', { style: 'margin-top:3px' }, h('span', { class: 'who' }, pName(r.participant_id)), r.note ? h('div', { class: 'meta-line' }, '“' + r.note + '”') : null)) : h('span', { class: 'muted small' }, '-'));
+    })), missing.length && ps.length ? h('div', { class: 'meta-line', style: 'margin-top:4px' }, 'Sikap tidak tercatat: ', missing.map((x) => x.name).join(', ')) : null);
+  };
+  const tabDiscussion = () => h('div', null,
+    editable ? h('div', { class: 'btn-row no-print', style: 'margin-bottom:10px' }, btn('+ Tambah agenda', addAgenda, 'btn-primary')) : null,
+    !agenda.length ? h('div', { class: 'card' }, empty('Belum ada agenda. Tambahkan agenda/pokok bahasan, lalu catat usulan, sikap peserta, dan keputusannya.')) : null,
+    agenda.map((a) => {
+      const aProps = props.filter((p) => p.agenda_item_id === a.id);
+      const aDecs = decs.filter((d) => d.agenda_item_id === a.id);
+      return h('div', { class: 'card' },
+        h('div', { class: 'card-head' }, h('h3', { style: 'margin:0' }, `Agenda ${a.seq}. ${a.title}`),
+          editable ? h('div', { class: 'btn-row no-print' }, btn('Ubah', editAgenda(a), 'btn-sm'), btn('Hapus', del('agenda_items', a.id, `agenda "${a.title}" beserta usulan & keputusannya`), 'btn-sm btn-danger')) : null),
+        a.discussion ? h('div', null, h('h4', null, 'Pembahasan'), pre(a.discussion)) : null,
+        h('div', { class: 'card-head', style: 'margin-top:12px' }, h('h4', { style: 'margin:0' }, `Usulan (${aProps.length})`), editable ? btn('+ Usulan', addProp(a), 'btn-sm no-print') : null),
+        aProps.map((p) => h('div', { class: 'proposal' },
+          h('div', { class: 'card-head', style: 'margin-bottom:4px' },
+            h('div', null, 'Diusulkan oleh ', h('span', { class: 'who' }, pName(p.proposed_by))),
+            badge(L.outcome[p.outcome], outcomeClass[p.outcome])),
+          pre(p.content),
+          p.rationale ? h('div', { class: 'meta-line' }, 'Alasan: ', p.rationale) : null,
+          positionsView(p),
+          editable ? h('div', { class: 'btn-row no-print', style: 'margin-top:8px' }, btn('Catat sikap peserta', recordPositions(p), 'btn-sm btn-primary'), btn('Ubah', editProp(p), 'btn-sm'), btn('Hapus', del('proposals', p.id, 'usulan ini'), 'btn-sm btn-danger')) : null)),
+        h('div', { class: 'card-head', style: 'margin-top:12px' }, h('h4', { style: 'margin:0' }, `Keputusan / kesimpulan (${aDecs.length})`), editable ? btn('+ Keputusan', addDec(a), 'btn-sm no-print') : null),
+        aDecs.map((d) => h('div', { class: `decision ${d.kind}` },
+          h('div', null, h('b', null, L.decisionKind[d.kind] + ': '), h('span', { class: 'pre' }, d.content)),
+          h('div', { class: 'meta-line' },
+            d.decided_by ? ['Diputuskan oleh ', h('span', { class: 'who' }, pName(d.decided_by))] : null,
+            d.concluded_by ? [d.decided_by ? ' · ' : '', 'Kesimpulan oleh ', h('span', { class: 'who' }, pName(d.concluded_by))] : null),
+          d.basis ? h('div', { class: 'meta-line' }, 'Dasar: ', d.basis) : null,
+          d.proposal_id ? h('div', { class: 'meta-line' }, 'Terkait usulan: ', short(props.find((p) => p.id === d.proposal_id)?.content, 100)) : null,
+          editable ? h('div', { class: 'btn-row no-print', style: 'margin-top:6px' }, btn('Ubah', editDec(d), 'btn-sm'), btn('Hapus', del('decisions', d.id, 'keputusan ini'), 'btn-sm btn-danger')) : null)));
+    }));
+
+  // ---------- Tab: Tindak lanjut (tetap bisa diperbarui setelah final) ----------
+  const actFields = [
+    { name: 'task', label: 'Tugas / tindak lanjut', type: 'textarea', rows: 3, required: true },
+    { name: 'pic', label: 'Penanggung jawab (PIC)', list: 'dl-parts' },
+    { name: 'due_date', label: 'Tenggat', type: 'date' },
+    { name: 'status', label: 'Status', type: 'select', options: opts(L.actionStatus) },
+    { name: 'decision_id', label: 'Terkait keputusan', type: 'select', options: [['', '— tidak terkait —'], ...decs.map((d) => [d.id, short(d.content, 70)])] },
+    { name: 'progress_note', label: 'Catatan progres', type: 'textarea', rows: 3 },
+  ];
+  const partsDatalist = h('datalist', { id: 'dl-parts' }, parts.map((p) => h('option', { value: p.name })));
+  const addAct = act(() => formModal({ title: 'Tambah tindak lanjut', fields: actFields, values: { status: 'belum' }, extra: () => partsDatalist,
+    onSubmit: (v) => run(sb.from('action_items').insert({ ...v, meeting_id: id })) }).then((r) => r || false));
+  const editAct = (a) => act(() => formModal({ title: 'Perbarui tindak lanjut', fields: actFields, values: a, extra: () => partsDatalist,
+    onSubmit: (v) => run(sb.from('action_items').update(v).eq('id', a.id)) }).then((r) => r || false));
+  const tabActions = () => h('div', { class: 'card' },
+    h('div', { class: 'card-head' }, h('h3', null, 'Tindak lanjut'), isEditor() ? btn('+ Tambah', addAct, 'btn-sm btn-primary') : null),
+    m.status === 'final' ? h('p', { class: 'muted small' }, 'Status tindak lanjut tetap dapat diperbarui setelah final; setiap perubahan tercatat di riwayat audit.') : null,
+    acts.length ? h('div', { class: 'table-wrap' }, h('table', null,
+      h('thead', null, h('tr', null, ['Tugas', 'PIC', 'Tenggat', 'Status', 'Progres', isEditor() ? '' : null].filter((x) => x != null).map((x) => h('th', null, x)))),
+      h('tbody', null, acts.map((a) => h('tr', null, h('td', { class: 'pre' }, a.task), h('td', null, a.pic || '-'), h('td', null, a.due_date ? fmtDate(a.due_date, false) : '-'),
+        h('td', null, badge(L.actionStatus[a.status], actionClass[a.status])), h('td', { class: 'pre small' }, a.progress_note || ''),
+        isEditor() ? h('td', null, h('div', { class: 'btn-row' }, btn('Perbarui', editAct(a), 'btn-sm'), m.status === 'draft' ? btn('Hapus', del('action_items', a.id, 'tindak lanjut ini'), 'btn-sm btn-danger') : null)) : null))))) : empty('Belum ada tindak lanjut.'));
+
+  // ---------- Tab: Transkrip ----------
+  const addTranscript = act(() => formModal({ title: 'Tambah transkrip', wide: true,
+    intro: 'Unggah file .docx / .txt / .vtt / .srt hasil transkripsi (mis. dari aplikasi perekam), atau tempel teksnya langsung. Label pembicara (Speaker 1, dst.) dapat dipetakan ke nama peserta setelah disimpan.',
+    fields: [
+      { name: 'title', label: 'Judul', required: true, full: true },
+      { name: 'file', label: 'File transkrip (opsional)', type: 'file', accept: '.docx,.txt,.vtt,.srt,.md', full: true,
+        onchange: async (e, inputs) => {
+          const f = e.target.files[0]; if (!f) return;
+          try { inputs.content.value = await fileToText(f); if (!inputs.title.value) inputs.title.value = f.name.replace(/\.[^.]+$/, ''); toast('Teks berhasil dibaca dari file'); } catch (err) { showError(err); }
+        } },
+      { name: 'content', label: 'Isi transkrip', type: 'textarea', rows: 14, required: true },
+    ],
+    values: { title: `Transkrip ${m.title}` },
+    onSubmit: async (v, inputs) => {
+      const file = inputs.file.files[0];
+      await run(sb.from('transcripts').insert({ meeting_id: id, title: v.title, content: v.content, source_filename: file?.name || null, sha256: await sha256Hex(v.content) }));
+    } }).then((r) => r || false));
+  const mapSpeakers = (t, speakers) => act(() => formModal({ title: 'Petakan pembicara ke peserta', wide: true,
+    intro: 'Pilih nama peserta untuk setiap label pembicara pada transkrip. Isi teks asli transkrip tidak berubah.',
+    fields: speakers.map((s) => ({ name: s, label: s, type: 'select', options: [['', '(biarkan sebagai label asli)'], ...parts.map((p) => [p.name, p.name + (p.position ? ` — ${p.position}` : '')])] })),
+    values: t.speaker_map || {},
+    onSubmit: (v) => run(sb.from('transcripts').update({ speaker_map: Object.fromEntries(Object.entries(v).filter(([, x]) => x)) }).eq('id', t.id)) }).then((r) => r || false));
+  const tabTranscripts = () => h('div', null,
+    editable ? h('div', { class: 'btn-row no-print', style: 'margin-bottom:10px' }, btn('+ Tambah transkrip', addTranscript, 'btn-primary')) : null,
+    trans.length ? trans.map((t, i) => transcriptCard(t, i === 0, editable, mapSpeakers, del)) : h('div', { class: 'card' }, empty('Belum ada transkrip.')));
+
+  // ---------- Tab: Materi & file ----------
+  const uploadFiles = act(async () => {
+    const items = await pickAndAnalyze({ title: 'Unggah dokumen rapat', meeting: m, parts });
+    if (!items) return false;
+    await saveAnalyzedItems(m, items, parts);
+  });
+  const openFile = async (a) => {
+    const w = window.open('', '_blank');
+    try {
+      const r = await run(sb.storage.from(BUCKET).createSignedUrl(a.storage_path, 600));
+      if (w) w.location = r.signedUrl; else location.href = r.signedUrl;
+    } catch (e) { w?.close(); showError(e); }
+  };
+  const delFile = (a) => act(async () => {
+    if (!await confirmDialog(`Hapus file "${a.file_name}"?`, { danger: true, okLabel: 'Hapus' })) return false;
+    await run(sb.from('attachments').delete().eq('id', a.id));
+    await sb.storage.from(BUCKET).remove([a.storage_path]);
+  });
+  const checkFile = () => {
+    const inp = h('input', { type: 'file' });
+    inp.onchange = async () => {
+      const f = inp.files[0]; if (!f) return;
+      const hash = await sha256Hex(await f.arrayBuffer());
+      const hit = atts.find((a) => a.sha256 === hash);
+      modalShell({ title: 'Hasil cek keaslian file', body: h('div', null,
+        h('div', { class: 'notice ' + (hit ? 'ok' : 'bad') }, hit ? `✔ IDENTIK dengan "${hit.file_name}" yang diunggah ${fmtDT(hit.created_at)} oleh ${personName(hit.uploaded_by)}.` : '✘ Tidak ada file dengan isi identik pada rapat ini (file berbeda atau telah diubah).'),
+        h('div', { class: 'mono' }, `${f.name}\nSHA-256: ${hash}`)) });
+    };
+    inp.click();
+  };
+  const tabFiles = () => h('div', { class: 'card' },
+    h('div', { class: 'card-head' }, h('h3', null, 'Materi & file'),
+      h('div', { class: 'btn-row no-print' }, atts.length ? btn('Cek keaslian file', checkFile, 'btn-sm') : null, editable ? btn('⬆ Unggah dokumen', uploadFiles, 'btn-sm btn-primary') : null)),
+    editable ? h('p', { class: 'muted small no-print' }, 'Undangan/ND (PDF Nadine atau Word), materi (Word, Excel, PowerPoint, PDF), transkrip (TXT/Word), daftar hadir, dan foto bisa diunggah sekaligus. Jenis dokumen dikenali otomatis; isi undangan dipakai untuk melengkapi info rapat, transkrip langsung masuk ke tab Transkrip, dan daftar hadir ke tab Peserta.') : null,
+    atts.length ? h('div', { class: 'table-wrap' }, h('table', null,
+      h('thead', null, h('tr', null, ['Nama file', 'Jenis', 'Ukuran', 'Diunggah', 'SHA-256', ''].map((x) => h('th', null, x)))),
+      h('tbody', null, atts.map((a) => h('tr', null,
+        h('td', null, h('a', { href: '#', onclick: (e) => { e.preventDefault(); openFile(a); } }, a.file_name), a.description ? h('div', { class: 'meta-line' }, a.description) : null),
+        h('td', null, L.fileKind[a.kind]), h('td', null, fmtSize(a.size_bytes)),
+        h('td', { class: 'small' }, personName(a.uploaded_by), h('div', { class: 'meta-line' }, fmtDT(a.created_at))),
+        h('td', { class: 'mono', title: a.sha256 }, short(a.sha256, 16)),
+        h('td', { class: 'no-print' }, h('div', { class: 'btn-row' }, btn('Buka', () => openFile(a), 'btn-sm'), editable ? btn('Hapus', delFile(a), 'btn-sm btn-danger') : null))))))) : empty('Belum ada file.'));
+
+  // ---------- Tab: Addendum & paraf ----------
+  const myAck = acks.find((a) => a.user_id === state.session.user.id && a.content_hash === m.content_hash);
+  const addAmend = act(() => formModal({ title: 'Tambah addendum',
+    intro: 'Addendum bersifat permanen (tidak dapat diubah/dihapus) dan ditampilkan bersama notulen.',
+    fields: [{ name: 'content', label: 'Isi koreksi / tambahan', type: 'textarea', rows: 6, required: true }, { name: 'reason', label: 'Alasan', type: 'textarea', rows: 2 }],
+    onSubmit: (v) => run(sb.from('amendments').insert({ ...v, meeting_id: id })) }).then((r) => r || false));
+  const doAck = act(() => formModal({ title: 'Paraf elektronik notulen',
+    intro: `Dengan ini saya menyatakan telah membaca notulen "${m.title}" (hash ${short(m.content_hash, 16)}) dan menyetujui isinya sebagai catatan yang benar.`,
+    fields: [{ name: 'agree', label: 'Saya menyatakan pernyataan di atas benar', type: 'checkbox', required: true }, { name: 'note', label: 'Catatan (opsional)', type: 'textarea', rows: 2 }],
+    submitLabel: 'Beri paraf',
+    onSubmit: (v) => run(sb.from('meeting_acknowledgments').insert({ meeting_id: id, note: v.note })) }).then((r) => r || false));
+  const tabAmend = () => h('div', { class: 'grid grid-2' },
+    h('div', { class: 'card' }, h('div', { class: 'card-head' }, h('h3', null, 'Addendum / koreksi'), isEditor() ? btn('+ Addendum', addAmend, 'btn-sm no-print') : null),
+      amends.length ? amends.map((a, i) => h('div', { class: 'proposal' }, h('div', { class: 'meta-line' }, `Addendum ${i + 1} · ${fmtDT(a.created_at)} · ${a.author_name || personName(a.created_by)}`), pre(a.content), a.reason ? h('div', { class: 'meta-line' }, 'Alasan: ' + a.reason) : null)) : empty('Belum ada addendum.')),
+    h('div', { class: 'card' }, h('div', { class: 'card-head' }, h('h3', null, 'Paraf elektronik'),
+      m.status === 'final' && !myAck ? btn('Beri paraf', doAck, 'btn-sm btn-ok no-print') : null),
+      m.status !== 'final' ? h('p', { class: 'muted small' }, 'Paraf dapat diberikan setelah notulen difinalisasi.') : null,
+      acks.length ? h('table', null, h('thead', null, h('tr', null, ['Nama', 'Waktu', 'Atas versi (hash)'].map((x) => h('th', null, x)))),
+        h('tbody', null, acks.map((a) => h('tr', null, h('td', null, a.full_name, a.note ? h('div', { class: 'meta-line' }, a.note) : null), h('td', { class: 'small' }, fmtDT(a.created_at)),
+          h('td', { class: 'mono' }, short(a.content_hash, 16), a.content_hash !== m.content_hash ? h('div', null, badge('versi lama', 'warn')) : null))))) : empty('Belum ada paraf.')));
+
+  // ---------- Tab: Riwayat audit ----------
+  const verify = async (out) => {
+    try {
+      const [r] = await run(sb.rpc('verify_meeting', { p_id: id }));
+      out.replaceChildren(r.status !== 'final' ? h('div', { class: 'notice' }, 'Rapat masih DRAFT; verifikasi berlaku untuk notulen final.')
+        : r.valid ? h('div', { class: 'notice ok' }, '✔ VALID — isi notulen saat ini identik dengan snapshot saat finalisasi.', h('div', { class: 'mono' }, r.stored_hash))
+          : h('div', { class: 'notice bad' }, '✘ TIDAK COCOK — isi saat ini berbeda dari hash final.', h('div', { class: 'mono' }, `tersimpan: ${r.stored_hash}\nsaat ini: ${r.current_hash}`)));
+    } catch (e) { showError(e); }
+  };
+  const dlSnapshot = async (s) => {
+    try {
+      const r = await run(sb.from('meeting_snapshots').select('*').eq('id', s.id).single());
+      download(`snapshot-${m.meeting_date}-${s.id}.json`, JSON.stringify(r, null, 2));
+    } catch (e) { showError(e); }
+  };
+  const tabAudit = () => {
+    const out = h('div');
+    return h('div', null,
+      h('div', { class: 'card' }, h('div', { class: 'card-head' }, h('h3', null, 'Integritas notulen'), btn('Verifikasi sekarang', () => verify(out), 'btn-sm btn-primary no-print')), out,
+        snaps.length ? h('table', null, h('thead', null, h('tr', null, ['Versi', 'Waktu finalisasi', 'Oleh', 'SHA-256', ''].map((x) => h('th', null, x)))),
+          h('tbody', null, snaps.map((s, i) => h('tr', null, h('td', null, i + 1), h('td', { class: 'small' }, fmtDT(s.created_at)), h('td', null, personName(s.created_by)),
+            h('td', { class: 'mono' }, s.hash), h('td', { class: 'no-print' }, btn('Unduh JSON', () => dlSnapshot(s), 'btn-sm')))))) : h('p', { class: 'muted small' }, 'Belum pernah difinalisasi.')),
+      aiRuns.length ? h('div', { class: 'card' }, h('h3', null, `Pemakaian AI (${aiRuns.length})`),
+        h('p', { class: 'muted small' }, 'Bagian notulen yang disusun AI tercatat di sini dan wajib diperiksa notulis sebelum finalisasi.'),
+        h('table', null, h('thead', null, h('tr', null, ['Waktu', 'Oleh', 'Tugas', 'Penyedia / model', 'Token (masuk/keluar)', 'Status'].map((x) => h('th', null, x)))),
+          h('tbody', null, aiRuns.map((r) => h('tr', null, h('td', { class: 'small' }, fmtDT(r.created_at)), h('td', null, personName(r.created_by)), h('td', null, r.task),
+            h('td', { class: 'small' }, `${r.provider} / ${r.model || '-'}`), h('td', { class: 'small' }, `${r.input_tokens ?? '-'} / ${r.output_tokens ?? '-'}`), h('td', { class: 'small' }, r.status || '-')))))) : null,
+      h('div', { class: 'card' }, h('h3', null, `Jejak audit (${audit.length} catatan)`),
+        h('p', { class: 'muted small' }, 'Setiap perubahan dicatat otomatis oleh database beserta pelaku & waktunya, dan dirantai dengan hash sehingga tidak dapat diubah diam-diam.'),
+        auditTable(audit)));
+  };
+
+  // ---------- Render ----------
+  return h('div', null,
+    h('div', { class: 'breadcrumb' }, h('a', { href: '#/' }, 'Beranda'), ' / ', h('a', { href: `#/topic/${m.topic_id}` }, m.topic?.title), ` / Rapat ke-${idx + 1}`),
+    h('div', { class: 'page-head' },
+      h('div', null, h('h1', null, m.title),
+        h('div', { class: 'btn-row' }, m.status === 'final' ? badge('FINAL · terkunci', 'ok') : badge('DRAFT', 'warn'), badge(fmtDate(m.meeting_date)),
+          m.start_time ? badge(`${fmtTime(m.start_time)}${m.end_time ? '–' + fmtTime(m.end_time) : ''}`) : null, m.location ? badge(m.location) : null)),
+      h('div', { class: 'actions no-print' },
+        h('a', { class: 'btn', href: `#/meeting/${id}/print` }, 'Cetak notulen'),
+        editable ? btn('Ubah info', editInfo) : null,
+        editable ? btn('Hapus', delMeeting, 'btn-danger') : null,
+        m.status === 'final' && isAdmin() ? btn('Buka kembali', reopen) : null,
+        editable && aiEnabled() ? btn('✨ Susun notulen (AI)', () => runAiNotulen(D).catch(showError), 'btn-gold') : null,
+        editable ? btn('Finalisasi', finalize, 'btn-ok') : null)),
+    m.status === 'final' ? h('div', { class: 'notice ok' }, `Notulen FINAL sejak ${fmtDT(m.finalized_at)} oleh ${personName(m.finalized_by)}. Data terkunci; koreksi melalui Addendum. Hash: `, h('span', { class: 'mono' }, m.content_hash)) : null,
+    m.status === 'draft' && m.reopen_reason ? h('div', { class: 'notice' }, 'Rapat ini dibuka kembali oleh admin. Alasan: ' + m.reopen_reason) : null,
+    m.status === 'draft' && isEditor() ? h('div', { class: 'notice info no-print' }, 'Urutan pengisian: 1) Peserta → 2) Pembahasan (agenda, usulan, sikap, keputusan) → 3) Ringkasan → 4) Transkrip & file → 5) Finalisasi.') : null,
+    h('div', { class: 'btn-row no-print', style: 'justify-content:space-between;margin-bottom:10px' },
+      prev ? h('a', { href: `#/meeting/${prev.id}`, class: 'small' }, `← Rapat sebelumnya: ${short(prev.title, 50)}`) : h('span'),
+      next ? h('a', { href: `#/meeting/${next.id}`, class: 'small' }, `Rapat berikutnya: ${short(next.title, 50)} →`) : h('span')),
+    tabs('meeting', [
+      { id: 'summary', label: 'Ringkasan', render: tabSummary },
+      { id: 'parts', label: 'Peserta', count: parts.length, render: tabParts },
+      { id: 'discussion', label: 'Pembahasan & keputusan', count: decs.length, render: tabDiscussion },
+      { id: 'actions', label: 'Tindak lanjut', count: acts.length, render: tabActions },
+      { id: 'transcripts', label: 'Transkrip', count: trans.length, render: tabTranscripts },
+      { id: 'files', label: 'Materi & file', count: atts.length, render: tabFiles },
+      { id: 'report', label: 'Laporan ND', count: report ? 1 : 0, render: () => tabReport(D, editable) },
+      { id: 'amend', label: 'Addendum & paraf', count: amends.length + acks.length, render: tabAmend },
+      { id: 'audit', label: 'Riwayat & integritas', render: tabAudit },
+    ]));
+}
+
+// ---------- Transkrip ----------
+function parseTranscript(text) {
+  const out = []; let pendingTs = '';
+  const reA = /^\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s+((?:Speaker|Pembicara|Narasumber|Peserta|Pembicara)\s*\d+)\s*[:\-]?\s*(.*)$/i;
+  const reB = /^(?:\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s*[-–]?\s*)?([^:\n\d][^:\n]{0,47}):\s+(.+)$/;
+  const reTs = /^\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s+(.+)$/;
+  for (const raw of text.replace(/\r/g, '').split('\n')) {
+    const line = raw.trim();
+    if (!line || line === 'WEBVTT' || /^\d+$/.test(line)) continue;
+    if (line.includes('-->')) { pendingTs = (line.match(/(\d{1,2}:\d{2}:\d{2})/) || [])[1] || ''; continue; }
+    let m;
+    if ((m = line.match(reA))) out.push({ ts: m[1], sp: m[2].replace(/\s+/g, ' '), text: m[3] });
+    else if ((m = line.match(reB)) && m[2].trim().split(/\s+/).length <= 5) out.push({ ts: m[1] || pendingTs, sp: m[2].trim(), text: m[3] });
+    else if ((m = line.match(reTs))) out.push({ ts: m[1], sp: '', text: m[2] });
+    else out.push({ ts: pendingTs, sp: '', text: line });
+    pendingTs = '';
+  }
+  return out;
+}
+function transcriptCard(t, open, editable, mapSpeakers, del) {
+  const lines = parseTranscript(t.content);
+  const speakers = [...new Set(lines.map((l) => l.sp).filter(Boolean))];
+  const map = t.speaker_map || {};
+  const body = h('div', { style: 'max-height:70vh;overflow:auto;margin-top:10px' });
+  const search = h('input', { type: 'search', placeholder: 'Cari dalam transkrip…', class: 'no-print' });
+  const draw = () => {
+    const q = search.value.trim();
+    const rows = q ? lines.filter((l) => (l.text + ' ' + (map[l.sp] || l.sp)).toLowerCase().includes(q.toLowerCase())) : lines;
+    body.replaceChildren(...(rows.length ? rows.map((l) => h('div', { class: 'tr-line' }, h('div', { class: 'ts' }, l.ts), h('div', { class: 'sp' }, map[l.sp] || l.sp, map[l.sp] ? h('div', { class: 'meta-line', style: 'font-weight:400' }, l.sp) : null), h('div', { class: 'pre' }, highlight(l.text, q))))
+      : [empty('Tidak ada yang cocok')]));
+  };
+  search.addEventListener('input', draw);
+  draw();
+  return h('details', { class: 'card', open },
+    h('summary', { style: 'cursor:pointer' }, h('b', null, t.title), ' ', h('span', { class: 'muted small' }, `· ${lines.length} baris · ${speakers.length} pembicara`)),
+    h('div', { class: 'meta-line', style: 'margin-top:6px' }, t.source_filename ? `Sumber: ${t.source_filename} · ` : '', `Ditambahkan ${fmtDT(t.created_at)} oleh ${personName(t.created_by)}`),
+    h('div', { class: 'mono muted' }, 'SHA-256 isi: ' + (t.sha256 || '-')),
+    speakers.length ? h('div', { class: 'small', style: 'margin:8px 0' }, h('b', null, 'Pembicara: '), speakers.map((s) => h('span', { style: 'margin-right:10px' }, s, map[s] ? ` → ${map[s]}` : ''))) : null,
+    h('div', { class: 'btn-row', style: 'margin-top:8px' }, search,
+      editable && speakers.length ? btn('Petakan pembicara', mapSpeakers(t, speakers), 'btn-sm') : null,
+      btn('Unduh .txt', () => download(`${t.title}.txt`, t.content, 'text/plain'), 'btn-sm no-print'),
+      editable ? btn('Hapus', del('transcripts', t.id, 'transkrip ini'), 'btn-sm btn-danger') : null),
+    body);
+}
+
+// ---------- Audit ----------
+const SKIP_KEYS = new Set(['updated_at', 'created_at', 'id', 'meeting_id']);
+function describeRow(d) {
+  if (!d) return '';
+  return short(d.title || d.name || d.content || d.task || d.file_name || d.position || d.hash || '', 120);
+}
+function auditTable(rows) {
+  if (!rows.length) return empty('Belum ada catatan.');
+  return h('div', { class: 'table-wrap' }, h('table', null,
+    h('thead', null, h('tr', null, ['#', 'Waktu', 'Pengguna', 'Aksi', 'Rincian'].map((x) => h('th', null, x)))),
+    h('tbody', null, rows.map((r) => {
+      let detail;
+      if (r.action === 'UPDATE') {
+        const changes = Object.keys({ ...r.old_data, ...r.new_data }).filter((k) => !SKIP_KEYS.has(k) && JSON.stringify(r.old_data?.[k]) !== JSON.stringify(r.new_data?.[k]));
+        detail = h('div', { class: 'diff' }, changes.map((k) => h('div', null, h('b', null, k + ': '), h('del', null, short(fmtVal(r.old_data?.[k]), 100)), ' → ', h('ins', null, short(fmtVal(r.new_data?.[k]), 100)))));
+      } else detail = h('div', { class: 'diff' }, describeRow(r.new_data || r.old_data));
+      return h('tr', null, h('td', { class: 'mono' }, r.id), h('td', { class: 'small', style: 'white-space:nowrap' }, fmtDT(r.at)), h('td', { class: 'small' }, r.actor_email || '-'),
+        h('td', null, badge(`${L.action[r.action]} ${L.table[r.table_name] || r.table_name}`, r.action === 'DELETE' ? 'bad' : r.action === 'INSERT' ? 'ok' : 'info')), h('td', null, detail));
+    }))));
+}
+const fmtVal = (v) => (v == null ? '∅' : typeof v === 'object' ? JSON.stringify(v) : String(v));
+
+// =====================================================================
+// Cetak notulen (berita acara)
+// =====================================================================
+async function viewPrint(id) {
+  const { m, parts, agenda, props, pos, decs, acts, trans, atts, amends, acks, siblings } = await loadMeeting(id);
+  const partById = new Map(parts.map((p) => [p.id, p]));
+  const pName = (pid) => { const p = partById.get(pid); return p ? p.name + (p.position ? ` (${p.position})` : '') : '-'; };
+  const idx = siblings.findIndex((s) => s.id === id);
+  let withTranscript = false;
+  const doc = h('div', { class: 'print-doc' });
+  const T = (headers, rows) => h('table', null, h('thead', null, h('tr', null, headers.map((x) => h('th', null, x)))), h('tbody', null, rows));
+  const draw = () => {
+    let sec = 0; const S = (t) => h('h2', null, `${['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][sec++]}. ${t}`);
+    doc.replaceChildren(
+      ORG_NAME ? h('div', { style: 'text-align:center;font-weight:600' }, ORG_NAME) : null,
+      h('h1', null, 'Notulen Rapat'),
+      h('div', { style: 'text-align:center;margin-bottom:12px' }, h('b', null, m.title), h('div', null, `Topik: ${m.topic?.title} — Rapat ke-${idx + 1}`)),
+      m.status !== 'final' ? h('div', { style: 'border:2px solid #b3261e;color:#b3261e;padding:6px;text-align:center;font-weight:700;margin-bottom:10px' }, 'DRAFT — BELUM FINAL') : null,
+      T(['', ''], [
+        ['Hari, tanggal', fmtDate(m.meeting_date)], ['Waktu', [fmtTime(m.start_time), fmtTime(m.end_time)].filter(Boolean).join(' – ') || '-'],
+        ['Tempat', m.location || '-'], ['Bentuk', L.mode[m.mode] || '-'], ['Pimpinan rapat', m.chair || '-'], ['Notulis', m.secretary || '-'], ['No. undangan/ND', m.invitation_ref || '-'],
+      ].map(([a, b]) => h('tr', null, h('td', { style: 'width:30%' }, a), h('td', null, b)))),
+      S('Peserta'),
+      T(['No', 'Nama', 'Jabatan / Unit', 'Peran', 'Kehadiran'], parts.map((p, i) => h('tr', null, h('td', null, i + 1), h('td', null, p.name),
+        h('td', null, [p.position, p.organization].filter(Boolean).join(' — ')), h('td', null, L.partRole[p.role_in_meeting]),
+        h('td', null, L.attendance[p.attendance] + (p.represented_by ? ` (oleh ${p.represented_by})` : ''))))),
+      S('Tujuan Rapat'), pre(m.objective || '-'),
+      S('Ringkasan'), pre(m.summary || '-'),
+      S('Pembahasan, Usulan, dan Keputusan'),
+      agenda.length ? agenda.map((a) => h('div', null,
+        h('h3', null, `${a.seq}. ${a.title}`), pre(a.discussion),
+        props.filter((p) => p.agenda_item_id === a.id).map((p, j) => h('div', { style: 'margin:8px 0 8px 12px' },
+          h('div', null, h('b', null, `Usulan ${j + 1}`), ` oleh ${pName(p.proposed_by)} — hasil: ${L.outcome[p.outcome]}`),
+          pre(p.content), p.rationale ? h('div', null, h('i', null, 'Alasan: '), p.rationale) : null,
+          (() => { const ps = pos.filter((x) => x.proposal_id === p.id); return ps.length ? T(['Nama', 'Sikap', 'Catatan'], ps.map((x) => h('tr', null, h('td', null, pName(x.participant_id)), h('td', null, L.position[x.position]), h('td', null, x.note || '')))) : null; })())),
+        decs.filter((d) => d.agenda_item_id === a.id).map((d) => h('div', { style: 'margin:8px 0 8px 12px;border-left:3px solid #000;padding-left:8px' },
+          h('b', null, L.decisionKind[d.kind] + ': '), h('span', { class: 'pre' }, d.content),
+          h('div', null, d.decided_by ? `Diputuskan oleh: ${pName(d.decided_by)}` : '', d.concluded_by ? `${d.decided_by ? '; ' : ''}Kesimpulan oleh: ${pName(d.concluded_by)}` : ''),
+          d.basis ? h('div', null, h('i', null, 'Dasar: '), d.basis) : null)))) : pre('-'),
+      m.minutes ? [S('Notulensi Lengkap'), pre(m.minutes)] : null,
+      S('Tindak Lanjut'),
+      acts.length ? T(['No', 'Tugas', 'PIC', 'Tenggat', 'Status'], acts.map((a, i) => h('tr', null, h('td', null, i + 1), h('td', { class: 'pre' }, a.task), h('td', null, a.pic || '-'), h('td', null, a.due_date ? fmtDate(a.due_date, false) : '-'), h('td', null, L.actionStatus[a.status])))) : pre('-'),
+      S('Lampiran'),
+      atts.length || trans.length ? T(['No', 'Nama', 'Jenis', 'SHA-256'], [
+        ...atts.map((a, i) => h('tr', null, h('td', null, i + 1), h('td', null, a.file_name), h('td', null, L.fileKind[a.kind]), h('td', { class: 'mono' }, a.sha256))),
+        ...trans.map((t, i) => h('tr', null, h('td', null, atts.length + i + 1), h('td', null, t.title), h('td', null, 'Transkrip'), h('td', { class: 'mono' }, t.sha256))),
+      ]) : pre('-'),
+      withTranscript ? trans.map((t) => [h('h3', null, 'Transkrip: ' + t.title), ...parseTranscript(t.content).map((l) => h('div', { style: 'margin:2px 0' }, h('b', null, `${l.ts} ${(t.speaker_map || {})[l.sp] || l.sp}`), ' ', l.text))]) : null,
+      amends.length ? [S('Addendum'), amends.map((a, i) => h('div', { style: 'margin:6px 0' }, h('b', null, `Addendum ${i + 1}`), ` (${fmtDT(a.created_at)}, ${a.author_name || '-'})`, pre(a.content), a.reason ? h('div', null, 'Alasan: ' + a.reason) : null))] : null,
+      acks.length ? [h('h2', null, 'Paraf Elektronik'), T(['Nama', 'Waktu', 'Hash versi'], acks.map((a) => h('tr', null, h('td', null, a.full_name), h('td', null, fmtDT(a.created_at)), h('td', { class: 'mono' }, a.content_hash))))] : null,
+      h('table', { style: 'margin-top:28px;border:none' }, h('tr', null,
+        ['Pimpinan Rapat', 'Notulis'].map((t, i) => h('td', { style: 'border:none;text-align:center;width:50%' }, t, h('div', { style: 'height:70px' }), h('div', null, '( ' + ((i ? m.secretary : m.chair) || '.............................') + ' )'))))),
+      h('div', { class: 'hashbox' },
+        `Status: ${m.status === 'final' ? 'FINAL' : 'DRAFT'}`, h('br'),
+        m.status === 'final' ? [`Difinalisasi: ${fmtDT(m.finalized_at)} oleh ${personName(m.finalized_by)}`, h('br'), `SHA-256 notulen: ${m.content_hash}`, h('br')] : null,
+        `Dicetak: ${fmtDT(new Date())} oleh ${state.profile?.full_name || state.session.user.email}`, h('br'),
+        `ID rapat: ${m.id}`, h('br'),
+        'Keaslian dapat diverifikasi pada aplikasi: menu Rapat > Riwayat & integritas > Verifikasi.'));
+  };
+  draw();
+  const toggle = h('input', { type: 'checkbox', style: 'width:auto', onchange: (e) => { withTranscript = e.target.checked; draw(); } });
+  return h('div', null,
+    h('div', { class: 'no-print', style: 'max-width:820px;margin:16px auto;padding:0 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap' },
+      h('a', { class: 'btn', href: `#/meeting/${id}` }, '← Kembali'), btn('Cetak / simpan PDF', () => window.print(), 'btn-primary'),
+      h('label', { style: 'display:flex;gap:6px;align-items:center;font-weight:500;margin:0' }, toggle, 'Sertakan transkrip lengkap')),
+    doc);
+}
+
+// =====================================================================
+// Pencarian
+// =====================================================================
+async function viewSearch(params) {
+  const q = (params.get('q') || '').trim();
+  const input = h('input', { type: 'search', value: q, placeholder: 'Kata kunci…' });
+  const head = h('div', null, h('h1', null, 'Pencarian'),
+    h('form', { class: 'searchbar card', onsubmit: (e) => { e.preventDefault(); location.hash = `#/search?q=${encodeURIComponent(input.value.trim())}`; } }, input, h('button', { type: 'submit', class: 'btn-primary' }, 'Cari')));
+  if (q.length < 2) return h('div', null, head, h('p', { class: 'muted' }, 'Masukkan minimal 2 karakter. Pencarian mencakup judul & ringkasan rapat, notulensi, agenda, usulan, keputusan, tindak lanjut, dan isi transkrip.'));
+  const s = q.replace(/[,()%*\\]/g, ' ').trim();
+  const like = `%${s}%`;
+  const [topics, meetings, agendas, proposals, decisions, actions, transcripts, docs] = await Promise.all([
+    run(sb.from('topics').select('id,title,description,background').or(`title.ilike.${like},description.ilike.${like},background.ilike.${like}`).limit(20)),
+    run(sb.from('meetings').select('id,title,meeting_date,summary,minutes,objective,topic:topics(title)').or(`title.ilike.${like},summary.ilike.${like},minutes.ilike.${like},objective.ilike.${like}`).order('meeting_date', { ascending: false }).limit(30)),
+    run(sb.from('agenda_items').select('id,title,discussion,meeting:meetings(id,title,meeting_date)').or(`title.ilike.${like},discussion.ilike.${like}`).limit(30)),
+    run(sb.from('proposals').select('id,content,rationale,outcome,meeting:meetings(id,title,meeting_date)').or(`content.ilike.${like},rationale.ilike.${like}`).limit(30)),
+    run(sb.from('decisions').select('id,content,basis,kind,meeting:meetings(id,title,meeting_date)').or(`content.ilike.${like},basis.ilike.${like}`).limit(30)),
+    run(sb.from('action_items').select('id,task,progress_note,pic,status,meeting:meetings(id,title,meeting_date)').or(`task.ilike.${like},progress_note.ilike.${like},pic.ilike.${like}`).limit(30)),
+    run(sb.from('transcripts').select('id,title,content,meeting:meetings(id,title,meeting_date)').ilike('content', like).limit(20)),
+    run(sb.from('attachments').select('id,file_name,kind,extracted_text,meeting:meetings(id,title,meeting_date)').or(`file_name.ilike.${like},extracted_text.ilike.${like}`).limit(20)),
+  ]);
+  const total = topics.length + meetings.length + agendas.length + proposals.length + decisions.length + actions.length + transcripts.length + docs.length;
+  const item = (href, title, sub, text) => h('div', { style: 'padding:8px 0;border-bottom:1px solid var(--border)' },
+    h('a', { href, class: 'who' }, title), sub ? h('span', { class: 'meta-line' }, ' · ', sub) : null, text ? h('div', { class: 'small pre' }, highlight(snippet(text, s), s)) : null);
+  const mSub = (mm) => mm ? `${mm.title} (${fmtDate(mm.meeting_date, false)})` : '';
+  const group = (title, rows, fn) => rows.length ? h('div', { class: 'card' }, h('h3', null, `${title} (${rows.length})`), rows.map(fn)) : null;
+  const pick = (...vals) => vals.find((v) => v && v.toLowerCase().includes(s.toLowerCase())) || vals.find(Boolean);
+  return h('div', null, head,
+    h('p', { class: 'muted' }, `${total} hasil untuk "${q}"`),
+    group('Topik', topics, (t) => item(`#/topic/${t.id}`, t.title, null, pick(t.description, t.background))),
+    group('Rapat', meetings, (m) => item(`#/meeting/${m.id}`, m.title, `${fmtDate(m.meeting_date, false)} · ${m.topic?.title || ''}`, pick(m.summary, m.objective, m.minutes))),
+    group('Keputusan & kesimpulan', decisions, (d) => item(`#/meeting/${d.meeting?.id}`, L.decisionKind[d.kind], mSub(d.meeting), pick(d.content, d.basis))),
+    group('Usulan', proposals, (p) => item(`#/meeting/${p.meeting?.id}`, `Usulan (${L.outcome[p.outcome]})`, mSub(p.meeting), pick(p.content, p.rationale))),
+    group('Agenda & pembahasan', agendas, (a) => item(`#/meeting/${a.meeting?.id}`, a.title, mSub(a.meeting), pick(a.discussion, a.title))),
+    group('Tindak lanjut', actions, (a) => item(`#/meeting/${a.meeting?.id}`, short(a.task, 80), mSub(a.meeting), pick(a.task, a.progress_note, a.pic))),
+    group('Transkrip', transcripts, (t) => item(`#/meeting/${t.meeting?.id}`, t.title, mSub(t.meeting), t.content)),
+    group('Isi dokumen & materi', docs, (d) => item(`#/meeting/${d.meeting?.id}`, `${d.file_name} (${L.fileKind[d.kind]})`, mSub(d.meeting), d.extracted_text || d.file_name)),
+    total ? null : h('div', { class: 'card' }, empty('Tidak ditemukan.')));
+}
+
+// =====================================================================
+// Admin
+// =====================================================================
+async function viewAdmin() {
+  if (!isAdmin()) return h('div', { class: 'card' }, empty('Halaman ini khusus admin.'));
+  const [users, audit] = await Promise.all([
+    run(sb.from('profiles').select('*').order('created_at')),
+    run(sb.from('audit_log').select('id,table_name,record_id,action,old_data,new_data,actor_email,at').order('id', { ascending: false }).limit(150)),
+  ]);
+  const chainOut = h('div');
+  const checkChain = async () => {
+    try {
+      const [r] = await run(sb.rpc('verify_audit_chain'));
+      chainOut.replaceChildren(r.valid ? h('div', { class: 'notice ok' }, `✔ Rantai audit utuh (${r.total} catatan diperiksa).`)
+        : h('div', { class: 'notice bad' }, `✘ Rantai audit rusak mulai catatan #${r.first_broken_id}. Segera periksa.`));
+    } catch (e) { showError(e); }
+  };
+  const exportAll = async (b) => {
+    b.disabled = true; b.textContent = 'Mengekspor…';
+    try {
+      const tables = ['app_settings', 'meeting_reports', 'ai_runs', 'profiles', 'topics', 'meetings', 'meeting_participants', 'agenda_items', 'proposals', 'proposal_positions', 'decisions', 'action_items',
+        'transcripts', 'attachments', 'amendments', 'meeting_acknowledgments', 'meeting_snapshots', 'audit_log'];
+      const out = { exported_at: new Date().toISOString(), exported_by: state.session.user.email, app: APP_NAME, tables: {} };
+      for (const t of tables) {
+        const rows = []; let from = 0;
+        for (;;) {
+          const chunk = await run(sb.from(t).select('*').order(['audit_log', 'meeting_snapshots', 'ai_runs', 'app_settings'].includes(t) ? 'id' : 'created_at').range(from, from + 999));
+          rows.push(...chunk); if (chunk.length < 1000) break; from += 1000;
+        }
+        out.tables[t] = rows;
+      }
+      const text = JSON.stringify(out, null, 1);
+      out.sha256 = await sha256Hex(text);
+      download(`backup-meeting-journey-${new Date().toISOString().slice(0, 10)}.json`, text);
+      toast(`Cadangan diunduh. SHA-256: ${out.sha256.slice(0, 16)}…`, 'ok');
+    } catch (e) { showError(e); } finally { b.disabled = false; b.textContent = 'Unduh cadangan (JSON)'; }
+  };
+  const setRole = async (u, r) => {
+    try { await run(sb.from('profiles').update({ role: r }).eq('id', u.id)); toast(`Peran ${u.full_name || u.email} → ${L.role[r]}`, 'ok'); await loadPeople(); rerender(); } catch (e) { showError(e); rerender(); }
+  };
+  const pending = users.filter((u) => u.role === 'pending');
+  return h('div', null,
+    h('h1', null, 'Admin'),
+    pending.length ? h('div', { class: 'notice' }, `${pending.length} pengguna menunggu persetujuan.`) : null,
+    h('div', { class: 'card' }, h('h3', null, 'Pengguna & peran'),
+      h('p', { class: 'muted small' }, 'Pembaca: hanya melihat. Editor: mencatat & memfinalisasi rapat. Admin: semua + kelola pengguna + membuka kembali rapat final.'),
+      h('div', { class: 'table-wrap' }, h('table', null, h('thead', null, h('tr', null, ['Nama', 'Email', 'Jabatan', 'Terdaftar', 'Peran'].map((x) => h('th', null, x)))),
+        h('tbody', null, users.map((u) => h('tr', null, h('td', { class: 'who' }, u.full_name || '-'), h('td', null, u.email), h('td', null, [u.jabatan, u.unit].filter(Boolean).join(' — ') || '-'),
+          h('td', { class: 'small' }, fmtDT(u.created_at)),
+          h('td', null, u.id === state.session.user.id ? badge(L.role[u.role], 'info')
+            : h('select', { value: u.role, onchange: (e) => setRole(u, e.target.value) }, opts(L.role).map(([v, l]) => h('option', { value: v }, l)))))))))),
+    settingsCard(),
+    h('div', { class: 'grid grid-2' },
+      h('div', { class: 'card' }, h('h3', null, 'Integritas jejak audit'), h('p', { class: 'muted small' }, 'Memeriksa seluruh rantai hash audit sejak awal untuk mendeteksi perubahan langsung pada database.'),
+        btn('Verifikasi rantai audit', checkChain, 'btn-primary'), chainOut),
+      h('div', { class: 'card' }, h('h3', null, 'Cadangan data'), h('p', { class: 'muted small' }, 'Unduh seluruh data (tanpa isi file) sebagai JSON. Simpan berkala di tempat aman; file materi dapat diunduh dari Supabase Storage.'),
+        h('button', { type: 'button', class: 'btn-primary', onclick: (e) => exportAll(e.currentTarget) }, 'Unduh cadangan (JSON)'))),
+    h('div', { class: 'card' }, h('h3', null, 'Aktivitas terbaru (150)'), auditTable(audit)));
+}
+
+// =====================================================================
+// Profil
+// =====================================================================
+async function viewProfile() {
+  const p = state.profile;
+  const edit = () => formModal({ title: 'Ubah profil',
+    fields: [{ name: 'full_name', label: 'Nama lengkap', required: true, full: true }, { name: 'jabatan', label: 'Jabatan' }, { name: 'unit', label: 'Unit / instansi' }],
+    values: p,
+    onSubmit: async (v) => { await run(sb.from('profiles').update(v).eq('id', p.id)); await loadProfile(); toast('Profil disimpan', 'ok'); },
+  }).then((r) => r && rerender());
+  return h('div', null, h('h1', null, 'Profil'),
+    h('div', { class: 'card', style: 'max-width:640px' },
+      h('dl', { class: 'kv' }, h('dt', null, 'Nama'), h('dd', null, p.full_name || '-'), h('dt', null, 'Email'), h('dd', null, p.email),
+        h('dt', null, 'Jabatan'), h('dd', null, p.jabatan || '-'), h('dt', null, 'Unit'), h('dd', null, p.unit || '-'),
+        h('dt', null, 'Peran'), h('dd', null, L.role[p.role]), h('dt', null, 'Terdaftar'), h('dd', null, fmtDT(p.created_at))),
+      h('div', { class: 'btn-row', style: 'margin-top:12px' }, btn('Ubah profil', edit, 'btn-primary'), btn('Ganti password', askNewPassword))));
+}
+
+// =====================================================================
+// Lini masa grafis (halaman topik)
+// =====================================================================
+function timelineGraphic(meetings, decisions, actions) {
+  if (!meetings.length) return null;
+  const days = (a, b) => Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 86400000);
+  const first = meetings[0].meeting_date; const last = meetings.at(-1).meeting_date;
+  const track = h('div', { class: 'tlg-track', style: `min-width:${meetings.length * 150}px` });
+  meetings.forEach((m, i) => {
+    const nd = decisions.filter((d) => d.meeting_id === m.id).length;
+    const na = actions.filter((a) => a.meeting_id === m.id && ['belum', 'proses'].includes(a.status)).length;
+    const gap = i ? days(meetings[i - 1].meeting_date, m.meeting_date) : null;
+    track.append(h('a', {
+      class: 'tlg-node' + (m.status === 'final' ? ' final' : ''), href: `#/meeting/${m.id}`, title: m.title,
+      onclick: (e) => {
+        const card = document.getElementById('tl-' + m.id);
+        if (card && !card.closest('.hidden')) {
+          e.preventDefault(); card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          card.classList.add('flash'); setTimeout(() => card.classList.remove('flash'), 1600);
+        }
+      },
+    },
+    gap != null ? h('span', { class: 'tlg-gap' }, gap === 0 ? 'hari sama' : `+${gap} hari`) : null,
+    h('span', { class: 'tlg-dot' }, i + 1),
+    h('span', { class: 'tlg-date' }, fmtDate(m.meeting_date, false)),
+    h('span', { class: 'tlg-title' }, m.title),
+    h('span', { class: 'tlg-meta' }, nd ? `${nd} keputusan` : 'belum ada keputusan', na ? ` · ${na} TL terbuka` : '')));
+  });
+  return h('div', { class: 'card tlg' },
+    h('div', { class: 'card-head' }, h('h3', { style: 'margin:0' }, 'Lini masa'),
+      h('span', { class: 'muted small' }, `${fmtDate(first, false)} – ${fmtDate(last, false)} · ${days(first, last)} hari · ${meetings.length} rapat`)),
+    h('div', { class: 'tlg-scroll' }, track),
+    h('div', { class: 'tlg-legend' }, h('span', { class: 'tlg-key final' }), 'Final (terkunci)', h('span', { class: 'tlg-key' }), 'Draft', h('span', { class: 'muted' }, ' · klik untuk melihat ringkasan rapat')));
+}
+
+// =====================================================================
+// Unggah pintar: baca isi, kenali jenis, urai undangan & daftar hadir
+// =====================================================================
+function progressModal(text) {
+  const main = h('div', { class: 'small' }, text); const sub = h('div', { class: 'muted small', style: 'margin-top:4px' });
+  const shell = modalShell({ title: 'Memproses…', body: h('div', { style: 'display:flex;gap:14px;align-items:center' }, h('div', { class: 'spinner' }), h('div', null, main, sub)) });
+  return { set: (t, isSub) => { (isSub ? sub : main).textContent = t; }, close: shell.close };
+}
+const KIND_OPTS = [['transkrip', 'Transkrip'], ...opts(L.fileKind).filter(([k]) => k !== 'transkrip')];
+const safeName = (n) => n.normalize('NFKD').replace(/[^\w.\-]+/g, '_').slice(-120);
+function guessMode(t) {
+  if (!t) return 'luring';
+  const online = /teams|zoom|daring|virtual|meet\.|webex|online|https?:/i.test(t); const room = /ruang|gedung|aula|lantai|kantor|hotel/i.test(t);
+  return online && room ? 'hybrid' : online ? 'daring' : 'luring';
+}
+function describeItem(it) {
+  if (it.error) return h('span', { style: 'color:var(--bad)' }, it.error);
+  const bits = [];
+  if (it.kind === 'undangan' && it.parsed) {
+    const p = it.parsed;
+    bits.push([p.nomor && `No. ${p.nomor}`, p.hari_tanggal, p.jam_mulai && `${p.jam_mulai} ${p.zona || ''}`].filter(Boolean).join(' · '));
+    if (p.hal) bits.push(`Hal: ${short(p.hal, 110)}`);
+  }
+  if (it.kind === 'transkrip') {
+    const n = it.text.split('\n').filter((l) => l.trim()).length;
+    const sp = new Set((it.text.match(/(?:Speaker|Pembicara)\s*\d+/gi) || []).map((s) => s.toLowerCase())).size;
+    bits.push(`${n} baris${sp ? `, ${sp} pembicara` : ''}`);
+  }
+  if (it.kind === 'daftar_hadir') bits.push(it.attendees?.length ? `${it.attendees.length} nama terbaca` : 'nama tidak dapat dibaca otomatis');
+  if (it.kind === 'materi' && it.text) bits.push(`${it.text.length.toLocaleString('id-ID')} karakter teks`);
+  if (it.note) bits.push(h('span', { style: 'color:var(--warn)' }, it.note));
+  return h('div', { class: 'small' }, bits.map((b) => h('div', null, b)));
+}
+
+/** Pilih file → baca → tinjau jenis. Mengembalikan daftar item atau null. */
+function pickAndAnalyze({ title, intro }) {
+  return new Promise((resolve) => {
+    const input = h('input', { type: 'file', multiple: true });
+    const drop = h('label', { class: 'dropzone' }, input,
+      h('div', { style: 'font-size:1.6rem' }, '⬆'),
+      h('b', null, 'Klik atau seret file ke sini'),
+      h('div', { class: 'muted small' }, 'PDF (Nadine), Word, Excel, PowerPoint, TXT/VTT, foto — boleh banyak sekaligus, maks. 50 MB per file'));
+    ['dragover', 'dragenter'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
+    ['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, () => drop.classList.remove('over')));
+    drop.addEventListener('drop', (e) => { e.preventDefault(); input.files = e.dataTransfer.files; input.dispatchEvent(new Event('change')); });
+    const body = h('div', null, intro ? h('div', { class: 'notice info' }, intro) : null, drop);
+    let items = null;
+    const saveBtn = h('button', { type: 'button', class: 'btn-primary', disabled: true }, 'Lanjutkan');
+    const shell = modalShell({ title, body, wide: true, footer: [btn('Batal', () => { shell.close(); resolve(null); }), saveBtn] });
+    input.addEventListener('change', async () => {
+      const files = [...input.files]; if (!files.length) return;
+      body.replaceChildren(h('div', { style: 'display:flex;gap:12px;align-items:center' }, h('div', { class: 'spinner' }), h('div', { class: 'small', id: 'an-status' }, 'Membaca dokumen…')));
+      items = [];
+      for (const [i, f] of files.entries()) {
+        const st = body.querySelector('#an-status'); if (st) st.textContent = `Membaca ${i + 1}/${files.length}: ${f.name}`;
+        if (f.size > 50 * 1024 * 1024) { items.push({ file: f, error: 'Melebihi 50 MB — tidak diunggah', kind: 'lainnya' }); continue; }
+        try {
+          const sha = await sha256Hex(await f.arrayBuffer());
+          const { text, note } = await extractText(f);
+          const kind = classifyDocument(f.name, f.type, text);
+          const it = { file: f, sha, text, note, kind };
+          if (kind === 'undangan' && text) it.parsed = parseInvitation(text);
+          if (kind === 'daftar_hadir' && text) { it.attendees = parseAttendance(text); it.useAttendees = it.attendees.length > 0; }
+          items.push(it);
+        } catch (e) { items.push({ file: f, error: errMsg(e), kind: 'lainnya' }); }
+      }
+      const rows = items.map((it) => {
+        const info = h('td', null, describeItem(it));
+        const sel = h('select', { value: it.kind, disabled: !!it.error, onchange: (e) => {
+          it.kind = e.target.value;
+          if (it.kind === 'undangan' && it.text && !it.parsed) it.parsed = parseInvitation(it.text);
+          if (it.kind === 'daftar_hadir' && it.text && !it.attendees) { it.attendees = parseAttendance(it.text); it.useAttendees = it.attendees.length > 0; }
+          info.replaceChildren(describeItem(it));
+        } }, KIND_OPTS.map(([v, l]) => h('option', { value: v }, l)));
+        return h('tr', null, h('td', null, h('b', { class: 'small' }, it.file.name), h('div', { class: 'meta-line' }, fmtSize(it.file.size))), h('td', null, sel), info);
+      });
+      const att = items.filter((it) => it.kind === 'daftar_hadir' && it.attendees?.length);
+      body.replaceChildren(
+        h('div', { class: 'notice info' }, 'Periksa jenis setiap dokumen. Isi teksnya disimpan untuk pencarian dan penyusunan notulen. Sidik digital SHA-256 dihitung untuk setiap file.'),
+        h('div', { class: 'table-wrap' }, h('table', null, h('thead', null, h('tr', null, ['File', 'Jenis', 'Hasil baca'].map((x) => h('th', null, x)))), h('tbody', null, rows))),
+        att.length ? h('label', { style: 'display:flex;gap:8px;margin-top:10px;font-weight:500' },
+          h('input', { type: 'checkbox', checked: true, style: 'width:auto', onchange: (e) => att.forEach((a) => { a.useAttendees = e.target.checked; }) }),
+          `Tambahkan nama dari daftar hadir ke daftar peserta (${att.reduce((n, a) => n + a.attendees.length, 0)} nama)`) : null);
+      saveBtn.disabled = !items.some((it) => !it.error);
+    });
+    saveBtn.addEventListener('click', () => { shell.close(); resolve(items.filter((it) => !it.error)); });
+  });
+}
+
+/** Simpan file hasil analisis ke rapat: storage + lampiran + transkrip + peserta + info undangan */
+async function saveAnalyzedItems(m, items, parts) {
+  const prog = progressModal('Menyimpan…');
+  const stat = { files: 0, trans: 0, parts: 0, filled: [] };
+  try {
+    const have = new Set(parts.map((p) => p.name.trim().toLowerCase()));
+    for (const [i, it] of items.entries()) {
+      prog.set(`Mengunggah ${i + 1}/${items.length}: ${it.file.name}`);
+      const path = `${m.id}/${crypto.randomUUID()}-${safeName(it.file.name)}`;
+      await run(sb.storage.from(BUCKET).upload(path, it.file, { contentType: it.file.type || 'application/octet-stream', upsert: false }));
+      const { error } = await sb.from('attachments').insert({
+        meeting_id: m.id, kind: it.kind, file_name: it.file.name, storage_path: path, mime_type: it.file.type, size_bytes: it.file.size,
+        sha256: it.sha, extracted_text: it.text || null, extract_note: it.note || null, parsed: it.parsed || null,
+      });
+      if (error) { await sb.storage.from(BUCKET).remove([path]); throw error; }
+      stat.files++;
+      if (it.kind === 'transkrip' && it.text) {
+        await run(sb.from('transcripts').insert({ meeting_id: m.id, title: it.file.name.replace(/\.[^.]+$/, ''), content: it.text, source_filename: it.file.name, sha256: await sha256Hex(it.text) }));
+        stat.trans++;
+      }
+      if (it.kind === 'daftar_hadir' && it.useAttendees && it.attendees?.length) {
+        const rows = it.attendees.filter((a) => !have.has(a.name.toLowerCase())).map((a) => ({ meeting_id: m.id, name: a.name, organization: a.organization, attendance: a.attendance, role_in_meeting: 'peserta' }));
+        rows.forEach((r) => have.add(r.name.toLowerCase()));
+        if (rows.length) { await run(sb.from('meeting_participants').insert(rows)); stat.parts += rows.length; }
+        // peserta yang semula "diundang" dan ternyata hadir
+      }
+    }
+    const inv = items.find((it) => it.kind === 'undangan' && it.parsed?.hal)?.parsed;
+    if (inv) {
+      const upd = {};
+      if (!m.invitation_ref && inv.nomor) upd.invitation_ref = `${inv.nomor}${inv.tanggal_surat ? ` tanggal ${inv.tanggal_surat}` : ''}`;
+      if (!m.location && inv.tempat) upd.location = [inv.tempat, inv.tautan].filter(Boolean).join(' — ');
+      if (!m.start_time && inv.jam_mulai) upd.start_time = inv.jam_mulai;
+      if (!m.end_time && inv.jam_selesai) upd.end_time = inv.jam_selesai;
+      if (!m.chair && inv.pimpinan) upd.chair = inv.pimpinan;
+      if (!m.objective && (inv.agenda || inv.konteks)) upd.objective = [inv.agenda && `Agenda: ${inv.agenda}`, inv.konteks].filter(Boolean).join('\n\n');
+      if (Object.keys(upd).length) { await run(sb.from('meetings').update(upd).eq('id', m.id)); stat.filled = Object.keys(upd); }
+    }
+  } finally { prog.close(); }
+  toast(`${stat.files} file disimpan${stat.trans ? `, ${stat.trans} transkrip dibuat` : ''}${stat.parts ? `, ${stat.parts} peserta ditambahkan` : ''}${stat.filled.length ? ', info rapat dilengkapi dari undangan' : ''}.`, 'ok');
+  return stat;
+}
+
+/** Buat rapat baru langsung dari kumpulan dokumen */
+async function meetingFromDocuments(topicId) {
+  const topics = await run(sb.from('topics').select('id,title').order('created_at', { ascending: false }));
+  if (!topics.length) { toast('Buat topik terlebih dahulu', 'error'); return; }
+  const items = await pickAndAnalyze({ title: 'Rapat baru dari dokumen',
+    intro: 'Unggah undangan/ND rapat (PDF dari Nadine atau Word), transkrip, materi, dan daftar hadir sekaligus. Informasi rapat diisi otomatis dari undangan.' });
+  if (!items?.length) return;
+  const inv = items.find((it) => it.kind === 'undangan' && it.parsed?.hal)?.parsed || {};
+  const yth = inv.yth || [];
+  const values = {
+    topic_id: topicId || topics[0].id, title: inv.judul_rapat || '', meeting_date: inv.tanggal || new Date().toISOString().slice(0, 10),
+    start_time: inv.jam_mulai, end_time: inv.jam_selesai, location: [inv.tempat, inv.tautan].filter(Boolean).join(' — '),
+    mode: guessMode(inv.tempat), chair: inv.pimpinan || '', invitation_ref: inv.nomor ? `${inv.nomor}${inv.tanggal_surat ? ` tanggal ${inv.tanggal_surat}` : ''}` : '',
+    objective: [inv.agenda && `Agenda: ${inv.agenda}`, inv.konteks].filter(Boolean).join('\n\n'), add_invitees: yth.length > 0,
+  };
+  const r = await formModal({
+    title: 'Periksa informasi rapat', wide: true,
+    intro: inv.hal ? `Diisi otomatis dari ${inv.jenis || 'surat'} ${inv.nomor || ''}. Periksa dan lengkapi sebelum menyimpan.` : 'Undangan tidak terdeteksi; lengkapi informasi rapat secara manual.',
+    fields: [...meetingFields(topics), yth.length ? { name: 'add_invitees', label: `Tambahkan ${yth.length} penerima undangan ke daftar peserta dengan status "Diundang" (${short(yth.join('; '), 120)})`, type: 'checkbox' } : null].filter(Boolean),
+    values,
+    onSubmit: async (v) => {
+      const { add_invitees: addInv, ...mv } = v;
+      const row = await run(sb.from('meetings').insert(mv).select('*').single());
+      if (addInv && yth.length) await run(sb.from('meeting_participants').insert(yth.map((n) => ({ meeting_id: row.id, name: n, role_in_meeting: 'peserta', attendance: 'diundang' }))));
+      return row;
+    },
+  });
+  if (!r?.id) return;
+  const parts = await run(sb.from('meeting_participants').select('*').eq('meeting_id', r.id));
+  await saveAnalyzedItems(r, items, parts);
+  location.hash = `#/meeting/${r.id}`;
+  if (aiEnabled() && items.some((i) => i.kind === 'transkrip' || i.kind === 'materi')) {
+    setTimeout(async () => {
+      if (!await confirmDialog('Dokumen sudah tersimpan. Susun draf notulen (ringkasan, pembahasan, usulan, keputusan, tindak lanjut) dengan AI sekarang?', { okLabel: '✨ Ya, susun' })) return;
+      try { await runAiNotulen(await loadMeeting(r.id)); } catch (e) { showError(e); }
+    }, 900);
+  }
+}
+
+// =====================================================================
+// AI: notulen terstruktur
+// =====================================================================
+const PROVIDER_OPTS = [['claude', 'Claude (Anthropic)'], ['gemini', 'Gemini (Google)']];
+async function callAi(meetingId, task, provider, instructions) {
+  const prog = progressModal(`AI ${provider === 'claude' ? 'Claude' : 'Gemini'} sedang membaca sumber dan menyusun ${task === 'notulen' ? 'notulen' : 'laporan ND'}. Biasanya 1–2 menit; jangan tutup halaman ini.`);
+  const t0 = Date.now(); const timer = setInterval(() => prog.set(`${Math.round((Date.now() - t0) / 1000)} detik…`, true), 1000);
+  try {
+    const { data, error } = await sb.functions.invoke('notulen-ai', { body: { meeting_id: meetingId, task, provider, instructions } });
+    if (error) {
+      let msg = error.message;
+      try { const b = await error.context.json(); msg = b.error || msg; } catch { /* abaikan */ }
+      if (/Failed to send|FunctionsFetchError/i.test(msg)) msg = 'Fungsi AI belum dipasang atau tidak dapat dihubungi (lihat README: Edge Function notulen-ai).';
+      throw new Error(msg);
+    }
+    if (data?.error) throw new Error(data.error);
+    return data;
+  } finally { clearInterval(timer); prog.close(); }
+}
+
+async function runAiNotulen(D) {
+  const nDoc = D.atts.filter((a) => a.extracted_text).length;
+  const opt = await formModal({
+    title: '✨ Susun notulen dengan AI',
+    intro: `AI akan membaca ${D.trans.length} transkrip, ${nDoc} dokumen, data rapat, dan ringkasan rapat-rapat sebelumnya pada topik ini, lalu menyusun draf ringkasan, notulensi, agenda, usulan & sikap peserta, keputusan, dan tindak lanjut. Hasilnya ditampilkan dulu untuk Anda periksa.${!D.trans.length && !nDoc ? ' ⚠ Belum ada transkrip/dokumen sehingga hasil akan terbatas.' : ''}`,
+    fields: [
+      { name: 'provider', label: 'Mesin AI', type: 'select', options: PROVIDER_OPTS },
+      { name: 'instructions', label: 'Petunjuk tambahan (opsional)', type: 'textarea', rows: 3, placeholder: 'mis. Speaker 1 adalah Prof. Udin (narasumber); Speaker 2 adalah Kasi Klasifikasi I; fokus pada keputusan metode uji dan reagen.' },
+    ],
+    values: { provider: state.settings.ai_provider }, submitLabel: 'Mulai',
+  });
+  if (!opt) return;
+  const res = await callAi(D.m.id, 'notulen', opt.provider, opt.instructions);
+  await previewNotulen(D, res);
+}
+
+const normName = (s) => (s || '').toLowerCase().replace(/\b(bapak|ibu|bpk|pak|bu|prof|dr|drs|ir|sdr|sdri|saudara)\b\.?/g, '').replace(/[^\p{L}\p{N} ]/gu, ' ').replace(/\s+/g, ' ').trim();
+function matchParticipant(parts, name) {
+  const n = normName(name); if (n.length < 3) return null;
+  return parts.find((p) => normName(p.name) === n) || parts.find((p) => { const q = normName(p.name); return q.length >= 3 && (q.includes(n) || n.includes(q)); }) || null;
+}
+
+function previewNotulen(D, res) {
+  const r = res.result;
+  const existing = (name) => !!matchParticipant(D.parts, name);
+  const chk = (label, checked = true) => { const c = h('input', { type: 'checkbox', checked, style: 'width:auto' }); return [c, h('label', { style: 'display:flex;gap:8px;font-weight:500;margin:4px 0' }, c, label)]; };
+  const [cFields, lFields] = chk('Isi ringkasan, tujuan, dan notulensi');
+  const [cOver, lOver] = chk('Timpa isian yang sudah ada', false);
+  const [cSpk, lSpk] = chk(`Terapkan pemetaan pembicara (${r.pemetaan_pembicara.length})`);
+  const [cPart, lPart] = chk(`Tambahkan peserta baru (${r.peserta.filter((p) => !existing(p.nama)).length})`);
+  const [cAgenda, lAgenda] = chk(`Tambahkan ${r.agenda.length} agenda beserta usulan, sikap, dan keputusan`);
+  const [cAct, lAct] = chk(`Tambahkan ${r.tindak_lanjut.length} tindak lanjut`);
+  const sect = (title, content) => h('details', { class: 'card soft', open: true }, h('summary', { style: 'cursor:pointer;font-weight:600' }, title), h('div', { style: 'margin-top:8px' }, content));
+  const body = h('div', null,
+    h('div', { class: 'notice' }, `Draf disusun oleh ${res.provider === 'claude' ? 'Claude' : 'Gemini'} (${res.model}). Periksa kebenaran nama, atribusi, dan isi sebelum menyimpan — Anda tetap bertanggung jawab atas notulen. Semua isian tetap dapat diubah setelah disimpan.`),
+    res.notes?.length ? h('div', { class: 'notice info' }, res.notes.map((n) => h('div', null, n))) : null,
+    r.catatan_ketidakpastian.length ? h('div', { class: 'notice bad' }, h('b', null, 'Perlu dicek notulis:'), h('ul', { style: 'margin:4px 0 0;padding-left:18px' }, r.catatan_ketidakpastian.map((c) => h('li', null, c)))) : null,
+    sect('Ringkasan', [pre(r.ringkasan), r.tujuan ? h('p', { class: 'small', style: 'margin-top:8px' }, h('b', null, 'Tujuan: '), r.tujuan) : null]),
+    r.pemetaan_pembicara.length ? sect('Pemetaan pembicara', h('ul', null, r.pemetaan_pembicara.map((s) => h('li', null, h('b', null, s.label), ' → ', s.nama || '(tidak diketahui)', s.dasar ? h('span', { class: 'meta-line' }, ` — ${s.dasar}`) : null)))) : null,
+    r.peserta.length ? sect('Peserta', h('ul', null, r.peserta.map((p) => h('li', null, p.nama, p.jabatan ? ` — ${p.jabatan}` : '', p.unit ? `, ${p.unit}` : '', ' ', badge(L.partRole[p.peran] || p.peran), ' ', existing(p.nama) ? badge('sudah ada') : badge('baru', 'info'))))) : null,
+    r.agenda.map((a, i) => sect(`Agenda ${i + 1}. ${a.judul}`, [pre(a.pembahasan),
+      a.usulan.map((u) => h('div', { class: 'proposal' }, h('div', null, 'Usulan oleh ', h('b', null, u.pengusul || '(tidak jelas)'), ' ', badge(L.outcome[u.hasil] || u.hasil, outcomeClass[u.hasil])), pre(u.isi), u.alasan ? h('div', { class: 'meta-line' }, 'Alasan: ' + u.alasan) : null,
+        u.sikap.length ? h('div', { class: 'meta-line' }, 'Sikap: ', u.sikap.map((s) => `${s.nama} (${L.position[s.sikap] || s.sikap}${s.catatan ? ': ' + s.catatan : ''})`).join('; ')) : null)),
+      a.keputusan.map((d) => h('div', { class: `decision ${d.jenis}` }, h('b', null, (L.decisionKind[d.jenis] || d.jenis) + ': '), d.isi,
+        h('div', { class: 'meta-line' }, d.diputuskan_oleh ? `Diputuskan oleh ${d.diputuskan_oleh}` : '', d.disimpulkan_oleh ? ` · Kesimpulan oleh ${d.disimpulkan_oleh}` : ''), d.dasar ? h('div', { class: 'meta-line' }, 'Dasar: ' + d.dasar) : null))])),
+    r.tindak_lanjut.length ? sect('Tindak lanjut', h('ul', null, r.tindak_lanjut.map((t) => h('li', null, t.tugas, h('span', { class: 'meta-line' }, ` — PIC: ${t.pic || '-'}${t.tenggat ? `, tenggat ${t.tenggat}` : ''}`))))) : null,
+    sect('Notulensi lengkap', pre(r.notulensi)),
+    h('div', { class: 'card' }, h('h4', null, 'Yang akan disimpan'), lFields, h('div', { style: 'margin-left:24px' }, lOver), lSpk, lPart, lAgenda, lAct));
+  return new Promise((resolve) => {
+    const saveBtn = h('button', { type: 'button', class: 'btn-primary' }, 'Simpan ke rapat');
+    const shell = modalShell({ title: 'Tinjau draf notulen dari AI', body, wide: true, footer: [btn('Batal', () => { shell.close(); resolve(false); }), saveBtn] });
+    saveBtn.addEventListener('click', async () => {
+      saveBtn.disabled = true; saveBtn.textContent = 'Menyimpan…';
+      try {
+        await applyNotulen(D, r, { fields: cFields.checked, overwrite: cOver.checked, speakers: cSpk.checked, participants: cPart.checked, agenda: cAgenda.checked, actions: cAct.checked });
+        shell.close(); toast('Draf notulen disimpan. Silakan periksa setiap tab sebelum finalisasi.', 'ok'); ui.tabs.meeting = 'discussion'; resolve(true); rerender();
+      } catch (e) { showError(e); saveBtn.disabled = false; saveBtn.textContent = 'Simpan ke rapat'; }
+    });
+  });
+}
+
+async function applyNotulen(D, r, o) {
+  const id = D.m.id;
+  const parts = [...D.parts];
+  const ensure = async (name, extra = {}) => {
+    if (!name || !name.trim()) return null;
+    const found = matchParticipant(parts, name); if (found) return found;
+    if (!o.participants && !extra.force) return null;
+    const row = await run(sb.from('meeting_participants').insert({ meeting_id: id, name: name.trim(), position: extra.jabatan || null, organization: extra.unit || null,
+      role_in_meeting: extra.peran || 'peserta', attendance: extra.kehadiran || 'hadir' }).select('*').single());
+    parts.push(row); return row;
+  };
+  if (o.participants) for (const p of r.peserta) await ensure(p.nama, p);
+  if (o.fields) {
+    const upd = {};
+    for (const [k, v] of [['summary', r.ringkasan], ['objective', r.tujuan], ['minutes', r.notulensi]]) if (v && (o.overwrite || !D.m[k])) upd[k] = v;
+    if (Object.keys(upd).length) await run(sb.from('meetings').update(upd).eq('id', id));
+  }
+  if (o.speakers && r.pemetaan_pembicara.length) {
+    for (const t of D.trans) {
+      const map = { ...(t.speaker_map || {}) }; let changed = false;
+      for (const s of r.pemetaan_pembicara) {
+        if (!s.nama || map[s.label] || !t.content.includes(s.label)) continue;
+        map[s.label] = matchParticipant(parts, s.nama)?.name || s.nama; changed = true;
+      }
+      if (changed) await run(sb.from('transcripts').update({ speaker_map: map }).eq('id', t.id));
+    }
+  }
+  if (o.agenda) {
+    let seq = Math.max(0, ...D.agenda.map((a) => a.seq || 0));
+    for (const a of r.agenda) {
+      const ag = await run(sb.from('agenda_items').insert({ meeting_id: id, seq: ++seq, title: a.judul || `Agenda ${seq}`, discussion: a.pembahasan || null }).select('id').single());
+      const propIds = [];
+      for (const u of a.usulan) {
+        const by = await ensure(u.pengusul, { force: true });
+        const pr = await run(sb.from('proposals').insert({ meeting_id: id, agenda_item_id: ag.id, proposed_by: by?.id || null, content: u.isi, rationale: u.alasan || null, outcome: u.hasil || 'dibahas' }).select('id').single());
+        propIds.push(pr.id);
+        const rows = [];
+        for (const s of u.sikap) { const p = await ensure(s.nama, { force: true }); if (p && !rows.some((x) => x.participant_id === p.id)) rows.push({ meeting_id: id, proposal_id: pr.id, participant_id: p.id, position: s.sikap, note: s.catatan || null }); }
+        if (rows.length) await run(sb.from('proposal_positions').insert(rows));
+      }
+      for (const d of a.keputusan) {
+        const dby = await ensure(d.diputuskan_oleh, { force: true }); const cby = await ensure(d.disimpulkan_oleh, { force: true });
+        await run(sb.from('decisions').insert({ meeting_id: id, agenda_item_id: ag.id, kind: d.jenis || 'keputusan', content: d.isi, basis: d.dasar || null, decided_by: dby?.id || null, concluded_by: cby?.id || null, proposal_id: propIds.length === 1 ? propIds[0] : null }));
+      }
+    }
+  }
+  if (o.actions && r.tindak_lanjut.length) {
+    await run(sb.from('action_items').insert(r.tindak_lanjut.map((t) => ({ meeting_id: id, task: t.tugas, pic: t.pic || null, due_date: /^\d{4}-\d{2}-\d{2}$/.test(t.tenggat) ? t.tenggat : null, status: 'belum' }))));
+  }
+}
+
+// =====================================================================
+// Laporan ND
+// =====================================================================
+function outlineFromButir(butir) {
+  const L2 = [];
+  (butir || []).forEach((b, i) => {
+    L2.push(`${i + 1}. ${b.teks || ''}`);
+    (b.sub || []).forEach((s, j) => {
+      L2.push(`   ${String.fromCharCode(97 + (j % 26))}. ${s.judul || s.teks || ''}`);
+      if (s.judul && s.teks) L2.push(`      ${s.teks}`);
+      (s.poin || []).forEach((p, k) => L2.push(`      ${k + 1}) ${p}`));
+    });
+  });
+  return L2.join('\n');
+}
+function butirFromOutline(text) {
+  const out = []; let cur = null; let sub = null; let last = null;
+  for (const raw of text.split('\n')) {
+    const line = raw.trim(); if (!line) continue; let m;
+    if ((m = line.match(/^\d+\.\s+(.*)$/))) { cur = { teks: m[1], sub: [] }; out.push(cur); sub = null; last = { o: cur, k: 'teks' }; }
+    else if ((m = line.match(/^[a-z]\.\s+(.*)$/)) && cur) { sub = { judul: '', teks: m[1], poin: [], _cont: '' }; cur.sub.push(sub); last = { o: sub, k: '_cont' }; }
+    else if ((m = line.match(/^\d+\)\s+(.*)$/)) && cur) {
+      if (!sub) { sub = { judul: '', teks: '', poin: [], _cont: '' }; cur.sub.push(sub); }
+      sub.poin.push(m[1]); last = { o: sub.poin, k: sub.poin.length - 1 };
+    } else if (last) last.o[last.k] = last.o[last.k] ? `${last.o[last.k]} ${line}` : line;
+    else { cur = { teks: line, sub: [] }; out.push(cur); last = { o: cur, k: 'teks' }; }
+  }
+  out.forEach((b) => b.sub.forEach((s) => {
+    if (s._cont) { s.judul = s.teks; s.teks = s._cont; } else if (s.poin.length && s.teks) { s.judul = s.teks; s.teks = ''; }
+    delete s._cont;
+  }));
+  return out;
+}
+const reportDefaults = () => ({ ttd_jabatan: state.settings.nd_ttd_jabatan || '', ttd_nama: state.settings.nd_ttd_nama || '' });
+async function saveReport(meetingId, data) {
+  const row = { ...data, meeting_id: meetingId };
+  ['id', 'created_at', 'updated_at', 'created_by', 'catatan_ketidakpastian'].forEach((k) => delete row[k]);
+  await run(sb.from('meeting_reports').upsert(row, { onConflict: 'meeting_id' }));
+}
+
+function tabReport(D, editable) {
+  const r = D.report;
+  const lamp = r ? lampiranTable(r.lampiran_tabel, D) : null;
+  const go = (fn) => async () => { try { const done = await fn(); if (done !== false) { ui.tabs.meeting = 'report'; rerender(); } } catch (e) { showError(e); } };
+  const fromData = go(async () => {
+    if (r && !await confirmDialog('Susun ulang laporan dari data rapat? Isi laporan saat ini akan diganti.', { okLabel: 'Susun ulang' })) return false;
+    await saveReport(D.m.id, { ...reportFromData(D, state.settings), ...reportDefaults(), ...(r ? { nd_nomor: r.nd_nomor, nd_tanggal: r.nd_tanggal, yth: r.yth || state.settings.nd_yth, dari: r.dari || state.settings.nd_dari } : {}) });
+    toast('Laporan disusun dari data rapat', 'ok');
+  });
+  const withAi = go(async () => {
+    const opt = await formModal({ title: '✨ Susun ND Laporan Rapat dengan AI',
+      intro: 'AI menyusun nota dinas laporan dengan format: pelaksanaan, pimpinan & peserta, konteks, pokok-pokok pembahasan, kesimpulan, serta pertimbangan & usulan tindak lanjut. Notulen terstruktur yang sudah Anda periksa diprioritaskan sebagai sumber.',
+      fields: [{ name: 'provider', label: 'Mesin AI', type: 'select', options: PROVIDER_OPTS },
+        { name: 'instructions', label: 'Petunjuk tambahan (opsional)', type: 'textarea', rows: 3, placeholder: 'mis. tekankan posisi DJBC; usulkan agar Subdit Klasifikasi Barang menyiapkan modul praktik' }],
+      values: { provider: state.settings.ai_provider }, submitLabel: 'Mulai' });
+    if (!opt) return false;
+    const res = await callAi(D.m.id, 'laporan', opt.provider, opt.instructions);
+    const data = { ...res.result, nd_nomor: r?.nd_nomor || '[@NomorND]', nd_tanggal: r?.nd_tanggal || '[@TanggalND]', ...reportDefaults(), lampiran_tabel: r?.lampiran_tabel || 'none', generated_by: `${res.provider}:${res.model}` };
+    const ok = await new Promise((resolve) => {
+      const shell = modalShell({ title: 'Tinjau draf ND Laporan dari AI', wide: true,
+        body: h('div', null,
+          h('div', { class: 'notice' }, 'Periksa substansi, nama, dan usulan tindak lanjut sebelum menyimpan. Semua bagian tetap dapat diubah.'),
+          res.notes?.length ? h('div', { class: 'notice info' }, res.notes.map((n) => h('div', null, n))) : null,
+          res.result.catatan_ketidakpastian?.length ? h('div', { class: 'notice bad' }, h('b', null, 'Perlu dicek:'), h('ul', { style: 'margin:4px 0 0;padding-left:18px' }, res.result.catatan_ketidakpastian.map((c) => h('li', null, c)))) : null,
+          h('div', { class: 'nd-paper' }, reportPreview(data))),
+        footer: [btn('Batal', () => { shell.close(); resolve(false); }), btn(r ? 'Ganti laporan saat ini' : 'Simpan laporan', () => { shell.close(); resolve(true); }, 'btn-primary')] });
+    });
+    if (!ok) return false;
+    await saveReport(D.m.id, data);
+    toast('Laporan ND disimpan', 'ok');
+  });
+  const edit = go(() => formModal({ title: 'Ubah ND Laporan Rapat', wide: true,
+    fields: [
+      { name: 'nd_nomor', label: 'Nomor', hint: 'Biarkan [@NomorND] agar diisi otomatis oleh Nadine' },
+      { name: 'nd_tanggal', label: 'Tanggal', hint: 'Biarkan [@TanggalND] agar diisi otomatis oleh Nadine' },
+      { name: 'yth', label: 'Yth.' }, { name: 'dari', label: 'Dari' },
+      { name: 'sifat', label: 'Sifat' }, { name: 'lampiran', label: 'Lampiran' },
+      { name: 'hal', label: 'Hal', full: true },
+      { name: 'pembuka', label: 'Paragraf pembuka', type: 'textarea', rows: 3 },
+      { name: 'isi', label: 'Isi laporan', type: 'textarea', rows: 22, hint: 'Format penomoran: "1." butir utama, "a." sub-butir (baris berikutnya tanpa nomor = uraian sub-butir), "1)" poin. Penomoran dirapikan otomatis saat dicetak.' },
+      { name: 'penutup', label: 'Penutup', type: 'textarea', rows: 2 },
+      { name: 'ttd_jabatan', label: 'Jabatan penandatangan' }, { name: 'ttd_nama', label: 'Nama penandatangan' },
+      { name: 'lampiran_tabel', label: 'Tabel lampiran', type: 'select', options: [['none', 'Tanpa lampiran'], ['keputusan', 'Rekap keputusan'], ['tindak_lanjut', 'Daftar tindak lanjut'], ['peserta', 'Daftar peserta']] },
+    ],
+    values: { ...r, isi: outlineFromButir(r.butir) },
+    onSubmit: async (v) => { const { isi, ...rest } = v; await saveReport(D.m.id, { ...r, ...rest, butir: butirFromOutline(isi || ''), generated_by: r.generated_by?.includes(':') ? `${r.generated_by} + manual` : 'manual' }); },
+  }).then((x) => x || false));
+  const dl = async () => {
+    try {
+      const blob = await reportDocx(r, { lampiran: lamp });
+      const a = h('a', { href: URL.createObjectURL(blob), download: `ND Laporan - ${safeName(D.m.title)}.docx` });
+      document.body.append(a); a.click(); a.remove();
+    } catch (e) { showError(e); }
+  };
+  return h('div', null,
+    h('div', { class: 'btn-row no-print', style: 'margin-bottom:10px' },
+      editable ? btn(r ? 'Susun ulang dari data rapat' : 'Susun dari data rapat', fromData, r ? '' : 'btn-primary') : null,
+      editable && aiEnabled() ? btn('✨ Susun dengan AI', withAi, 'btn-gold') : null,
+      r && editable ? btn('Ubah', edit) : null,
+      r ? btn('⬇ Unduh .docx', dl, 'btn-primary') : null),
+    h('p', { class: 'muted small no-print' }, 'Nota Dinas laporan rapat mengikuti format baku. Unduh sebagai .docx lalu unggah ke Nadine; [@NomorND] dan [@TanggalND] terisi otomatis saat penomoran.',
+      r?.generated_by ? ` Sumber draf: ${r.generated_by}.` : ''),
+    r ? h('div', { class: 'nd-paper' }, reportPreview(r, { lampiran: lamp }))
+      : h('div', { class: 'card' }, empty(editable ? 'Belum ada laporan. Klik "Susun dari data rapat" (tanpa AI) atau "Susun dengan AI".' : 'Belum ada laporan.')));
+}
+
+// =====================================================================
+// Pengaturan (admin)
+// =====================================================================
+function settingsCard() {
+  const s = state.settings || {};
+  const inputs = {};
+  const fields = [
+    { name: 'ai_provider', label: 'Mesin AI bawaan', type: 'select', options: [['none', 'Nonaktif (tanpa AI)'], ...PROVIDER_OPTS], hint: 'Kunci API diatur di Supabase (lihat README). Editor tetap dapat memilih mesin lain per penyusunan.' },
+    { name: 'org_name', label: 'Nama unit (tampil di aplikasi)', placeholder: 'Subdirektorat Klasifikasi Barang' },
+    { name: 'nd_yth', label: 'ND laporan — Yth. (bawaan)', placeholder: 'Direktur Teknis Kepabeanan' },
+    { name: 'nd_dari', label: 'ND laporan — Dari (bawaan)', placeholder: 'Kepala Subdirektorat Klasifikasi Barang' },
+    { name: 'nd_ttd_jabatan', label: 'Jabatan penandatangan (bawaan)', placeholder: 'Kepala Subdirektorat Klasifikasi Barang' },
+    { name: 'nd_ttd_nama', label: 'Nama penandatangan (bawaan)' },
+  ];
+  const b = h('button', { type: 'submit', class: 'btn-primary' }, 'Simpan pengaturan');
+  return h('form', { class: 'card', onsubmit: async (e) => {
+    e.preventDefault(); b.disabled = true;
+    try {
+      const v = Object.fromEntries(fields.map((f) => [f.name, inputs[f.name].value.trim() || null]));
+      v.ai_provider ||= 'none';
+      await run(sb.from('app_settings').update(v).eq('id', 1));
+      await loadSettings(); toast('Pengaturan disimpan', 'ok'); rerender();
+    } catch (err) { showError(err); } finally { b.disabled = false; }
+  } },
+  h('h3', null, 'Pengaturan'),
+  h('div', { class: 'form-grid' }, fields.map((f) => fieldEl(f, s[f.name], inputs))), b);
+}

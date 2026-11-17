@@ -1,0 +1,699 @@
+-- =====================================================================
+-- MEETING JOURNEY — Skema database Supabase
+-- Jalankan SELURUH file ini sekali di Supabase > SQL Editor > New query > Run
+-- Aman dijalankan ulang (idempotent sebagian besar).
+-- =====================================================================
+
+-- ---------------------------------------------------------------------
+-- 1. PROFIL PENGGUNA & PERAN
+--    pending  : baru daftar, belum disetujui admin (tidak bisa melihat apa pun)
+--    viewer   : hanya membaca
+--    editor   : mencatat/mengubah rapat (selama status DRAFT) & finalisasi
+--    admin    : semua + kelola pengguna + membuka kembali rapat final
+-- ---------------------------------------------------------------------
+create table if not exists public.profiles (
+  id          uuid primary key references auth.users(id) on delete cascade,
+  email       text,
+  full_name   text,
+  jabatan     text,
+  unit        text,
+  role        text not null default 'pending' check (role in ('pending','viewer','editor','admin')),
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+
+create or replace function public.app_role() returns text
+language sql stable security definer set search_path = public as $$
+  select coalesce((select role from public.profiles where id = auth.uid()), 'anon');
+$$;
+create or replace function public.is_viewer() returns boolean language sql stable as $$ select public.app_role() in ('viewer','editor','admin'); $$;
+create or replace function public.is_editor() returns boolean language sql stable as $$ select public.app_role() in ('editor','admin'); $$;
+create or replace function public.is_admin()  returns boolean language sql stable as $$ select public.app_role() = 'admin'; $$;
+
+-- Pengguna pertama otomatis menjadi admin, sisanya 'pending'
+create or replace function public.handle_new_user() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.profiles (id, email, full_name, role)
+  values (new.id, new.email,
+          coalesce(new.raw_user_meta_data->>'full_name', split_part(new.email,'@',1)),
+          case when not exists (select 1 from public.profiles) then 'admin' else 'pending' end)
+  on conflict (id) do nothing;
+  return new;
+end $$;
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- Hanya admin yang boleh mengubah peran; admin tidak bisa menurunkan dirinya sendiri
+create or replace function public.guard_profile_update() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then return new; end if; -- dijalankan dari SQL editor
+  if new.id <> old.id or new.email is distinct from old.email then
+    raise exception 'Kolom id/email tidak boleh diubah';
+  end if;
+  if new.role is distinct from old.role then
+    if not public.is_admin() then raise exception 'Hanya admin yang dapat mengubah peran'; end if;
+    if old.id = auth.uid() then raise exception 'Admin tidak dapat mengubah perannya sendiri'; end if;
+  end if;
+  new.updated_at := now();
+  return new;
+end $$;
+drop trigger if exists trg_guard_profile on public.profiles;
+create trigger trg_guard_profile before update on public.profiles
+  for each row execute function public.guard_profile_update();
+
+-- ---------------------------------------------------------------------
+-- 2. TABEL UTAMA
+-- ---------------------------------------------------------------------
+create table if not exists public.topics (
+  id           uuid primary key default gen_random_uuid(),
+  title        text not null,
+  description  text,
+  background   text,            -- latar belakang untuk pendatang baru
+  status       text not null default 'aktif' check (status in ('aktif','selesai','ditunda')),
+  created_by   uuid default auth.uid() references public.profiles(id),
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now()
+);
+
+create table if not exists public.meetings (
+  id            uuid primary key default gen_random_uuid(),
+  topic_id      uuid not null references public.topics(id) on delete cascade,
+  title         text not null,
+  meeting_date  date not null,
+  start_time    time,
+  end_time      time,
+  location      text,
+  mode          text default 'luring' check (mode in ('luring','daring','hybrid')),
+  chair         text,           -- pimpinan rapat
+  secretary     text,           -- notulis
+  invitation_ref text,          -- nomor undangan / ND
+  objective     text,           -- tujuan rapat
+  summary       text,           -- ringkasan eksekutif
+  minutes       text,           -- notulensi lengkap
+  status        text not null default 'draft' check (status in ('draft','final')),
+  finalized_at  timestamptz,
+  finalized_by  uuid references public.profiles(id),
+  content_hash  text,
+  reopen_reason text,
+  created_by    uuid default auth.uid() references public.profiles(id),
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now()
+);
+create index if not exists idx_meetings_topic on public.meetings(topic_id, meeting_date);
+
+create table if not exists public.meeting_participants (
+  id             uuid primary key default gen_random_uuid(),
+  meeting_id     uuid not null references public.meetings(id) on delete cascade,
+  name           text not null,
+  position       text,     -- jabatan
+  organization   text,     -- unit / instansi
+  role_in_meeting text default 'peserta' check (role_in_meeting in ('pimpinan','notulis','narasumber','peserta','pengamat')),
+  attendance     text default 'hadir' check (attendance in ('hadir','daring','izin','tidak_hadir','diwakilkan')),
+  represented_by text,
+  created_at     timestamptz not null default now(),
+  updated_at     timestamptz not null default now()
+);
+create index if not exists idx_part_meeting on public.meeting_participants(meeting_id);
+
+create table if not exists public.agenda_items (
+  id          uuid primary key default gen_random_uuid(),
+  meeting_id  uuid not null references public.meetings(id) on delete cascade,
+  seq         int not null default 1,
+  title       text not null,
+  discussion  text,       -- jalannya pembahasan
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+create index if not exists idx_agenda_meeting on public.agenda_items(meeting_id, seq);
+
+create table if not exists public.proposals (
+  id              uuid primary key default gen_random_uuid(),
+  meeting_id      uuid not null references public.meetings(id) on delete cascade,
+  agenda_item_id  uuid not null references public.agenda_items(id) on delete cascade,
+  proposed_by     uuid references public.meeting_participants(id),
+  content         text not null,
+  rationale       text,
+  outcome         text default 'dibahas' check (outcome in ('dibahas','diterima','diterima_revisi','ditolak','ditunda')),
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now()
+);
+
+create table if not exists public.proposal_positions (
+  id              uuid primary key default gen_random_uuid(),
+  meeting_id      uuid not null references public.meetings(id) on delete cascade,
+  proposal_id     uuid not null references public.proposals(id) on delete cascade,
+  participant_id  uuid not null references public.meeting_participants(id),
+  position        text not null check (position in ('setuju','setuju_bersyarat','tidak_setuju','abstain')),
+  note            text,
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now(),
+  unique (proposal_id, participant_id)
+);
+
+create table if not exists public.decisions (
+  id              uuid primary key default gen_random_uuid(),
+  meeting_id      uuid not null references public.meetings(id) on delete cascade,
+  agenda_item_id  uuid not null references public.agenda_items(id) on delete cascade,
+  proposal_id     uuid references public.proposals(id) on delete set null,
+  kind            text not null default 'keputusan' check (kind in ('keputusan','kesimpulan')),
+  content         text not null,
+  basis           text,   -- dasar pertimbangan
+  decided_by      uuid references public.meeting_participants(id),
+  concluded_by    uuid references public.meeting_participants(id),
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now()
+);
+
+-- Tindak lanjut TETAP bisa diperbarui setelah rapat final (status progres), semua perubahan diaudit
+create table if not exists public.action_items (
+  id           uuid primary key default gen_random_uuid(),
+  meeting_id   uuid not null references public.meetings(id) on delete cascade,
+  decision_id  uuid references public.decisions(id) on delete set null,
+  task         text not null,
+  pic          text,
+  due_date     date,
+  status       text not null default 'belum' check (status in ('belum','proses','selesai','batal')),
+  progress_note text,
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now()
+);
+
+create table if not exists public.transcripts (
+  id               uuid primary key default gen_random_uuid(),
+  meeting_id       uuid not null references public.meetings(id) on delete cascade,
+  title            text not null default 'Transkrip',
+  content          text not null,
+  speaker_map      jsonb not null default '{}'::jsonb,   -- {"Speaker 1": "Prof. X"}
+  source_filename  text,
+  sha256           text,
+  created_by       uuid default auth.uid() references public.profiles(id),
+  created_at       timestamptz not null default now(),
+  updated_at       timestamptz not null default now()
+);
+
+create table if not exists public.attachments (
+  id            uuid primary key default gen_random_uuid(),
+  meeting_id    uuid not null references public.meetings(id) on delete cascade,
+  kind          text not null default 'materi' check (kind in ('materi','undangan','daftar_hadir','notulen_ttd','foto','rekaman','lainnya')),
+  file_name     text not null,
+  storage_path  text not null unique,
+  mime_type     text,
+  size_bytes    bigint,
+  sha256        text,
+  description   text,
+  uploaded_by   uuid default auth.uid() references public.profiles(id),
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now()
+);
+
+-- Addendum: koreksi/tambahan setelah final. Append-only.
+create table if not exists public.amendments (
+  id          uuid primary key default gen_random_uuid(),
+  meeting_id  uuid not null references public.meetings(id) on delete cascade,
+  content     text not null,
+  reason      text,
+  author_name text,
+  created_by  uuid default auth.uid() references public.profiles(id),
+  created_at  timestamptz not null default now()
+);
+
+-- Paraf/konfirmasi elektronik atas notulen final. Append-only.
+create table if not exists public.meeting_acknowledgments (
+  id            uuid primary key default gen_random_uuid(),
+  meeting_id    uuid not null references public.meetings(id) on delete cascade,
+  user_id       uuid not null default auth.uid() references public.profiles(id),
+  full_name     text,
+  content_hash  text,
+  note          text,
+  created_at    timestamptz not null default now(),
+  unique (meeting_id, user_id, content_hash)
+);
+
+-- Snapshot notulen pada saat finalisasi (bukti isi pada waktu tertentu)
+create table if not exists public.meeting_snapshots (
+  id          bigserial primary key,
+  meeting_id  uuid not null references public.meetings(id) on delete cascade,
+  snapshot    jsonb not null,
+  hash        text not null,
+  created_by  uuid references public.profiles(id),
+  created_at  timestamptz not null default now()
+);
+
+-- Jejak audit berantai hash (tamper-evident). Tidak bisa diubah/dihapus.
+create table if not exists public.audit_log (
+  id          bigserial primary key,
+  table_name  text not null,
+  record_id   uuid,
+  meeting_id  uuid,
+  action      text not null,
+  old_data    jsonb,
+  new_data    jsonb,
+  actor       uuid,
+  actor_email text,
+  at          timestamptz not null,
+  prev_hash   text,
+  hash        text not null
+);
+create index if not exists idx_audit_meeting on public.audit_log(meeting_id, id);
+
+-- ---------------------------------------------------------------------
+-- 3. TRIGGER: updated_at, audit berantai, kunci rapat final
+-- ---------------------------------------------------------------------
+create or replace function public.touch_updated_at() returns trigger language plpgsql as $$
+begin new.updated_at := now(); return new; end $$;
+
+create or replace function public.audit_hash_input(
+  p_prev text, p_table text, p_action text, p_rid uuid, p_old jsonb, p_new jsonb, p_actor uuid, p_at timestamptz
+) returns text language sql stable as $$
+  select encode(sha256(convert_to(
+    coalesce(p_prev,'GENESIS') || '|' || p_table || '|' || p_action || '|' || coalesce(p_rid::text,'') || '|' ||
+    coalesce(p_old::text,'') || '|' || coalesce(p_new::text,'') || '|' || coalesce(p_actor::text,'') || '|' ||
+    to_char(p_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'), 'UTF8')), 'hex');
+$$;
+
+create or replace function public.audit_trigger() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  v_old jsonb; v_new jsonb; v_rid uuid; v_mid uuid; v_prev text; v_at timestamptz := clock_timestamp();
+  v_actor uuid := auth.uid();
+  v_email text := coalesce(auth.jwt() ->> 'email', current_user);
+begin
+  if tg_op <> 'INSERT' then v_old := to_jsonb(old); end if;
+  if tg_op <> 'DELETE' then v_new := to_jsonb(new); end if;
+  if tg_op = 'UPDATE' and (v_old - 'updated_at') = (v_new - 'updated_at') then return new; end if;
+  v_rid := nullif(coalesce(v_new->>'id', v_old->>'id'), '')::uuid;
+  if tg_table_name = 'meetings' then v_mid := v_rid;
+  else v_mid := nullif(coalesce(v_new->>'meeting_id', v_old->>'meeting_id'), '')::uuid; end if;
+
+  perform pg_advisory_xact_lock(732001);
+  select hash into v_prev from public.audit_log order by id desc limit 1;
+
+  insert into public.audit_log(table_name, record_id, meeting_id, action, old_data, new_data, actor, actor_email, at, prev_hash, hash)
+  values (tg_table_name, v_rid, v_mid, tg_op, v_old, v_new, v_actor, v_email, v_at, v_prev,
+          public.audit_hash_input(v_prev, tg_table_name, tg_op, v_rid, v_old, v_new, v_actor, v_at));
+  return coalesce(new, old);
+end $$;
+
+-- Pembuat data selalu diambil dari sesi login (tidak bisa dipalsukan dari klien)
+create or replace function public.set_creator() returns trigger language plpgsql as $$
+begin
+  if auth.uid() is not null then
+    if tg_table_name = 'attachments' then new.uploaded_by := auth.uid(); else new.created_by := auth.uid(); end if;
+  end if;
+  return new;
+end $$;
+
+create or replace function public.block_modification() returns trigger language plpgsql as $$
+begin raise exception 'Data % bersifat permanen dan tidak dapat diubah/dihapus', tg_table_name; end $$;
+
+-- Kunci baris rapat
+create or replace function public.enforce_meeting_row_lock() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'DELETE' then
+    if old.status = 'final' then raise exception 'Rapat sudah FINAL dan tidak dapat dihapus'; end if;
+    return old;
+  end if;
+  if tg_op = 'INSERT' then
+    new.status := 'draft'; new.content_hash := null; new.finalized_at := null; new.finalized_by := null;
+    return new;
+  end if;
+  if old.status = 'final' then
+    if coalesce(current_setting('app.allow_reopen', true), '') = 'on' then return new; end if;
+    raise exception 'Rapat sudah FINAL; data terkunci. Gunakan Addendum untuk koreksi.';
+  end if;
+  if coalesce(current_setting('app.allow_finalize', true), '') <> 'on' then
+    if new.status is distinct from old.status or new.content_hash is distinct from old.content_hash
+       or new.finalized_at is distinct from old.finalized_at or new.finalized_by is distinct from old.finalized_by then
+      raise exception 'Status final hanya dapat diubah melalui tombol Finalisasi';
+    end if;
+  end if;
+  return new;
+end $$;
+
+-- Kunci data turunan rapat (peserta, agenda, usulan, sikap, keputusan, transkrip, file)
+create or replace function public.enforce_child_lock() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare v_status text;
+begin
+  if tg_op in ('UPDATE','DELETE') then
+    select status into v_status from public.meetings where id = old.meeting_id;
+    if v_status = 'final' then raise exception 'Rapat sudah FINAL; data terkunci. Gunakan Addendum untuk koreksi.'; end if;
+  end if;
+  if tg_op in ('INSERT','UPDATE') then
+    select status into v_status from public.meetings where id = new.meeting_id;
+    if v_status = 'final' then raise exception 'Rapat sudah FINAL; data terkunci. Gunakan Addendum untuk koreksi.'; end if;
+  end if;
+  return coalesce(new, old);
+end $$;
+
+-- Konsistensi: usulan/keputusan/sikap harus berada pada rapat yang sama dengan agenda/usulan/peserta
+create or replace function public.enforce_same_meeting() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if tg_table_name in ('proposals','decisions') then
+    if not exists (select 1 from public.agenda_items where id = new.agenda_item_id and meeting_id = new.meeting_id) then
+      raise exception 'Agenda tidak berada pada rapat ini'; end if;
+  end if;
+  if tg_table_name = 'proposal_positions' then
+    if not exists (select 1 from public.proposals where id = new.proposal_id and meeting_id = new.meeting_id) then
+      raise exception 'Usulan tidak berada pada rapat ini'; end if;
+    if not exists (select 1 from public.meeting_participants where id = new.participant_id and meeting_id = new.meeting_id) then
+      raise exception 'Peserta tidak berada pada rapat ini'; end if;
+  end if;
+  return new;
+end $$;
+
+-- Paraf hanya untuk rapat final, hash dicatat otomatis
+create or replace function public.prepare_ack() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare v_status text; v_hash text;
+begin
+  select status, content_hash into v_status, v_hash from public.meetings where id = new.meeting_id;
+  if v_status <> 'final' then raise exception 'Paraf hanya dapat diberikan pada rapat yang sudah FINAL'; end if;
+  new.user_id := auth.uid();
+  new.content_hash := v_hash;
+  new.full_name := (select coalesce(full_name, email) from public.profiles where id = auth.uid());
+  new.created_at := now();
+  return new;
+end $$;
+
+create or replace function public.prepare_amendment() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  new.created_by := auth.uid();
+  new.author_name := (select coalesce(full_name, email) from public.profiles where id = auth.uid());
+  new.created_at := now();
+  return new;
+end $$;
+
+do $$
+declare t text;
+begin
+  -- updated_at
+  foreach t in array array['topics','meetings','meeting_participants','agenda_items','proposals','proposal_positions',
+                           'decisions','action_items','transcripts','attachments'] loop
+    execute format('drop trigger if exists trg_touch on public.%I', t);
+    execute format('create trigger trg_touch before update on public.%I for each row execute function public.touch_updated_at()', t);
+  end loop;
+  -- audit
+  foreach t in array array['profiles','topics','meetings','meeting_participants','agenda_items','proposals','proposal_positions',
+                           'decisions','action_items','transcripts','attachments','amendments','meeting_acknowledgments','meeting_snapshots'] loop
+    execute format('drop trigger if exists trg_audit on public.%I', t);
+    execute format('create trigger trg_audit after insert or update or delete on public.%I for each row execute function public.audit_trigger()', t);
+  end loop;
+  -- kunci data turunan rapat
+  foreach t in array array['meeting_participants','agenda_items','proposals','proposal_positions','decisions','transcripts','attachments'] loop
+    execute format('drop trigger if exists trg_lock on public.%I', t);
+    execute format('create trigger trg_lock before insert or update or delete on public.%I for each row execute function public.enforce_child_lock()', t);
+  end loop;
+  foreach t in array array['proposals','decisions','proposal_positions'] loop
+    execute format('drop trigger if exists trg_same_meeting on public.%I', t);
+    execute format('create trigger trg_same_meeting before insert or update on public.%I for each row execute function public.enforce_same_meeting()', t);
+  end loop;
+  foreach t in array array['topics','meetings','transcripts','attachments'] loop
+    execute format('drop trigger if exists trg_creator on public.%I', t);
+    execute format('create trigger trg_creator before insert on public.%I for each row execute function public.set_creator()', t);
+  end loop;
+  -- append-only
+  foreach t in array array['audit_log','amendments','meeting_acknowledgments','meeting_snapshots'] loop
+    execute format('drop trigger if exists trg_immutable on public.%I', t);
+    execute format('create trigger trg_immutable before update or delete on public.%I for each row execute function public.block_modification()', t);
+  end loop;
+end $$;
+
+-- Catatan: penghapusan rapat DRAFT dengan cascade tetap boleh; append-only di atas akan
+-- menolak penghapusan rapat yang sudah punya snapshot/paraf/addendum (sengaja, demi bukti).
+
+drop trigger if exists trg_meeting_lock on public.meetings;
+create trigger trg_meeting_lock before insert or update or delete on public.meetings
+  for each row execute function public.enforce_meeting_row_lock();
+
+drop trigger if exists trg_ack on public.meeting_acknowledgments;
+create trigger trg_ack before insert on public.meeting_acknowledgments
+  for each row execute function public.prepare_ack();
+
+drop trigger if exists trg_amend on public.amendments;
+create trigger trg_amend before insert on public.amendments
+  for each row execute function public.prepare_amendment();
+
+-- ---------------------------------------------------------------------
+-- 4. FUNGSI: snapshot, finalisasi, buka kembali, verifikasi
+-- ---------------------------------------------------------------------
+create or replace function public.meeting_snapshot(p_id uuid) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'meeting', (select to_jsonb(m) - 'status' - 'finalized_at' - 'finalized_by' - 'content_hash' - 'reopen_reason' - 'updated_at'
+                from public.meetings m where m.id = p_id),
+    'topic', (select jsonb_build_object('id', t.id, 'title', t.title) from public.topics t
+              join public.meetings m on m.topic_id = t.id where m.id = p_id),
+    'participants', coalesce((select jsonb_agg(to_jsonb(x) - 'updated_at' order by x.created_at, x.id) from public.meeting_participants x where x.meeting_id = p_id), '[]'::jsonb),
+    'agenda_items', coalesce((select jsonb_agg(to_jsonb(x) - 'updated_at' order by x.seq, x.created_at, x.id) from public.agenda_items x where x.meeting_id = p_id), '[]'::jsonb),
+    'proposals',    coalesce((select jsonb_agg(to_jsonb(x) - 'updated_at' order by x.created_at, x.id) from public.proposals x where x.meeting_id = p_id), '[]'::jsonb),
+    'positions',    coalesce((select jsonb_agg(to_jsonb(x) - 'updated_at' order by x.created_at, x.id) from public.proposal_positions x where x.meeting_id = p_id), '[]'::jsonb),
+    'decisions',    coalesce((select jsonb_agg(to_jsonb(x) - 'updated_at' order by x.created_at, x.id) from public.decisions x where x.meeting_id = p_id), '[]'::jsonb),
+    'transcripts',  coalesce((select jsonb_agg(to_jsonb(x) - 'updated_at' order by x.created_at, x.id) from public.transcripts x where x.meeting_id = p_id), '[]'::jsonb),
+    'attachments',  coalesce((select jsonb_agg(to_jsonb(x) - 'updated_at' order by x.created_at, x.id) from public.attachments x where x.meeting_id = p_id), '[]'::jsonb)
+  );
+$$;
+
+create or replace function public.finalize_meeting(p_id uuid) returns text
+language plpgsql security definer set search_path = public as $$
+declare v_snap jsonb; v_hash text; v_status text;
+begin
+  if not public.is_editor() then raise exception 'Hanya editor/admin yang dapat memfinalisasi'; end if;
+  select status into v_status from public.meetings where id = p_id for update;
+  if v_status is null then raise exception 'Rapat tidak ditemukan'; end if;
+  if v_status = 'final' then raise exception 'Rapat sudah final'; end if;
+  v_snap := public.meeting_snapshot(p_id);
+  v_hash := encode(sha256(convert_to(v_snap::text, 'UTF8')), 'hex');
+  perform set_config('app.allow_finalize', 'on', true);
+  update public.meetings set status = 'final', finalized_at = now(), finalized_by = auth.uid(),
+         content_hash = v_hash, reopen_reason = null where id = p_id;
+  perform set_config('app.allow_finalize', 'off', true);
+  insert into public.meeting_snapshots(meeting_id, snapshot, hash, created_by) values (p_id, v_snap, v_hash, auth.uid());
+  return v_hash;
+end $$;
+
+create or replace function public.reopen_meeting(p_id uuid, p_reason text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Hanya admin yang dapat membuka kembali rapat final'; end if;
+  if coalesce(trim(p_reason), '') = '' then raise exception 'Alasan wajib diisi'; end if;
+  perform set_config('app.allow_reopen', 'on', true);
+  update public.meetings set status = 'draft', content_hash = null, finalized_at = null, finalized_by = null,
+         reopen_reason = p_reason where id = p_id and status = 'final';
+  perform set_config('app.allow_reopen', 'off', true);
+end $$;
+
+create or replace function public.verify_meeting(p_id uuid)
+returns table (status text, stored_hash text, current_hash text, valid boolean)
+language sql stable security definer set search_path = public as $$
+  select m.status, m.content_hash,
+         encode(sha256(convert_to(public.meeting_snapshot(m.id)::text, 'UTF8')), 'hex'),
+         m.content_hash = encode(sha256(convert_to(public.meeting_snapshot(m.id)::text, 'UTF8')), 'hex')
+  from public.meetings m where m.id = p_id and public.is_viewer();
+$$;
+
+create or replace function public.verify_audit_chain()
+returns table (total bigint, valid boolean, first_broken_id bigint)
+language plpgsql stable security definer set search_path = public as $$
+declare r record; v_prev text := null; v_n bigint := 0; v_calc text;
+begin
+  if not public.is_viewer() then raise exception 'Tidak berwenang'; end if;
+  for r in select * from public.audit_log order by id loop
+    v_n := v_n + 1;
+    v_calc := public.audit_hash_input(v_prev, r.table_name, r.action, r.record_id, r.old_data, r.new_data, r.actor, r.at);
+    if r.prev_hash is distinct from v_prev or r.hash <> v_calc then
+      total := v_n; valid := false; first_broken_id := r.id; return next; return;
+    end if;
+    v_prev := r.hash;
+  end loop;
+  total := v_n; valid := true; first_broken_id := null; return next;
+end $$;
+
+grant execute on function public.finalize_meeting(uuid), public.reopen_meeting(uuid, text),
+  public.verify_meeting(uuid), public.verify_audit_chain() to authenticated;
+revoke execute on function public.meeting_snapshot(uuid) from anon, public;
+revoke execute on function public.meeting_snapshot(uuid) from authenticated;
+
+-- ---------------------------------------------------------------------
+-- 5. ROW LEVEL SECURITY
+-- ---------------------------------------------------------------------
+do $$
+declare t text;
+begin
+  foreach t in array array['profiles','topics','meetings','meeting_participants','agenda_items','proposals','proposal_positions',
+                           'decisions','action_items','transcripts','attachments','amendments','meeting_acknowledgments',
+                           'meeting_snapshots','audit_log'] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('drop policy if exists p_read on public.%I', t);
+    execute format('create policy p_read on public.%I for select to authenticated using (public.is_viewer())', t);
+  end loop;
+
+  foreach t in array array['topics','meetings','meeting_participants','agenda_items','proposals','proposal_positions',
+                           'decisions','action_items','transcripts','attachments'] loop
+    execute format('drop policy if exists p_ins on public.%I', t);
+    execute format('drop policy if exists p_upd on public.%I', t);
+    execute format('drop policy if exists p_del on public.%I', t);
+    execute format('create policy p_ins on public.%I for insert to authenticated with check (public.is_editor())', t);
+    execute format('create policy p_upd on public.%I for update to authenticated using (public.is_editor()) with check (public.is_editor())', t);
+    execute format('create policy p_del on public.%I for delete to authenticated using (public.is_editor())', t);
+  end loop;
+end $$;
+
+drop policy if exists p_read_own on public.profiles;
+create policy p_read_own on public.profiles for select to authenticated using (id = auth.uid());
+drop policy if exists p_upd_profile on public.profiles;
+create policy p_upd_profile on public.profiles for update to authenticated
+  using (id = auth.uid() or public.is_admin()) with check (id = auth.uid() or public.is_admin());
+
+drop policy if exists p_ins on public.amendments;
+create policy p_ins on public.amendments for insert to authenticated with check (public.is_editor());
+drop policy if exists p_ins on public.meeting_acknowledgments;
+create policy p_ins on public.meeting_acknowledgments for insert to authenticated with check (public.is_viewer());
+
+-- ---------------------------------------------------------------------
+-- 6. STORAGE (file materi) — bucket privat, maks 50 MB per file
+-- ---------------------------------------------------------------------
+insert into storage.buckets (id, name, public, file_size_limit)
+values ('meeting-files', 'meeting-files', false, 52428800)
+on conflict (id) do nothing;
+
+drop policy if exists "mf_read" on storage.objects;
+create policy "mf_read" on storage.objects for select to authenticated
+  using (bucket_id = 'meeting-files' and public.is_viewer());
+drop policy if exists "mf_insert" on storage.objects;
+create policy "mf_insert" on storage.objects for insert to authenticated
+  with check (bucket_id = 'meeting-files' and public.is_editor());
+drop policy if exists "mf_delete" on storage.objects;
+create policy "mf_delete" on storage.objects for delete to authenticated
+  using (bucket_id = 'meeting-files' and public.is_editor()
+         and not exists (select 1 from public.meetings m
+                         where m.id::text = (storage.foldername(name))[1] and m.status = 'final'));
+-- Tidak ada policy UPDATE: file yang sudah diunggah tidak dapat ditimpa.
+
+-- =====================================================================
+-- 7. VERSI 2: ekstraksi dokumen, laporan ND, pengaturan, log AI
+--    (aman dijalankan ulang di atas versi 1)
+-- =====================================================================
+alter table public.attachments add column if not exists extracted_text text;
+alter table public.attachments add column if not exists extract_note text;
+alter table public.attachments add column if not exists parsed jsonb;   -- hasil urai undangan/ND
+
+alter table public.meeting_participants drop constraint if exists meeting_participants_attendance_check;
+alter table public.meeting_participants add constraint meeting_participants_attendance_check
+  check (attendance in ('hadir','daring','izin','tidak_hadir','diwakilkan','diundang'));
+
+-- Laporan rapat format Nota Dinas (satu per rapat)
+create table if not exists public.meeting_reports (
+  id               uuid primary key default gen_random_uuid(),
+  meeting_id       uuid not null unique references public.meetings(id) on delete cascade,
+  nd_nomor         text default '[@NomorND]',
+  nd_tanggal       text default '[@TanggalND]',
+  yth              text,
+  dari             text,
+  sifat            text default 'Segera',
+  lampiran         text default '-',
+  hal              text,
+  pembuka          text,
+  butir            jsonb not null default '[]'::jsonb,  -- [{teks, sub:[{judul, teks, poin:[..]}]}]
+  penutup          text,
+  ttd_jabatan      text,
+  ttd_nama         text,
+  lampiran_tabel   text default 'none' check (lampiran_tabel in ('none','keputusan','tindak_lanjut','peserta')),
+  generated_by     text,           -- 'manual' | 'data' | 'claude:<model>' | 'gemini:<model>'
+  created_by       uuid default auth.uid() references public.profiles(id),
+  created_at       timestamptz not null default now(),
+  updated_at       timestamptz not null default now()
+);
+
+-- Pengaturan aplikasi (satu baris)
+create table if not exists public.app_settings (
+  id            int primary key default 1 check (id = 1),
+  ai_provider   text not null default 'none' check (ai_provider in ('none','claude','gemini')),
+  org_name      text,
+  nd_dari       text,
+  nd_yth        text,
+  nd_ttd_jabatan text,
+  nd_ttd_nama   text,
+  updated_at    timestamptz not null default now()
+);
+insert into public.app_settings (id) values (1) on conflict (id) do nothing;
+
+-- Catatan setiap pemakaian AI (transparansi: bagian mana yang disusun mesin)
+create table if not exists public.ai_runs (
+  id             bigserial primary key,
+  meeting_id     uuid references public.meetings(id) on delete cascade,
+  task           text not null,
+  provider       text not null,
+  model          text,
+  input_tokens   int,
+  output_tokens  int,
+  status         text,
+  created_by     uuid default auth.uid() references public.profiles(id),
+  created_at     timestamptz not null default now()
+);
+
+do $$
+declare t text;
+begin
+  execute 'drop trigger if exists trg_touch on public.meeting_reports';
+  execute 'create trigger trg_touch before update on public.meeting_reports for each row execute function public.touch_updated_at()';
+  execute 'drop trigger if exists trg_touch on public.app_settings';
+  execute 'create trigger trg_touch before update on public.app_settings for each row execute function public.touch_updated_at()';
+  foreach t in array array['meeting_reports','app_settings'] loop
+    execute format('drop trigger if exists trg_audit on public.%I', t);
+    execute format('create trigger trg_audit after insert or update or delete on public.%I for each row execute function public.audit_trigger()', t);
+  end loop;
+  execute 'drop trigger if exists trg_lock on public.meeting_reports';
+  execute 'create trigger trg_lock before insert or update or delete on public.meeting_reports for each row execute function public.enforce_child_lock()';
+  execute 'drop trigger if exists trg_creator on public.meeting_reports';
+  execute 'create trigger trg_creator before insert on public.meeting_reports for each row execute function public.set_creator()';
+  execute 'drop trigger if exists trg_creator on public.ai_runs';
+  execute 'create trigger trg_creator before insert on public.ai_runs for each row execute function public.set_creator()';
+  execute 'drop trigger if exists trg_immutable on public.ai_runs';
+  execute 'create trigger trg_immutable before update or delete on public.ai_runs for each row execute function public.block_modification()';
+
+  foreach t in array array['meeting_reports','app_settings','ai_runs'] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('drop policy if exists p_read on public.%I', t);
+    execute format('create policy p_read on public.%I for select to authenticated using (public.is_viewer())', t);
+    execute format('drop policy if exists p_ins on public.%I', t);
+    execute format('drop policy if exists p_upd on public.%I', t);
+    execute format('drop policy if exists p_del on public.%I', t);
+  end loop;
+  create policy p_ins on public.meeting_reports for insert to authenticated with check (public.is_editor());
+  create policy p_upd on public.meeting_reports for update to authenticated using (public.is_editor()) with check (public.is_editor());
+  create policy p_del on public.meeting_reports for delete to authenticated using (public.is_editor());
+  create policy p_upd on public.app_settings for update to authenticated using (public.is_admin()) with check (public.is_admin());
+  create policy p_ins on public.ai_runs for insert to authenticated with check (public.is_editor());
+end $$;
+
+-- set_creator menangani kolom created_by; ai_runs & meeting_reports memakai created_by
+-- Snapshot final kini juga mencakup laporan ND
+create or replace function public.meeting_snapshot(p_id uuid) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'meeting', (select to_jsonb(m) - 'status' - 'finalized_at' - 'finalized_by' - 'content_hash' - 'reopen_reason' - 'updated_at'
+                from public.meetings m where m.id = p_id),
+    'topic', (select jsonb_build_object('id', t.id, 'title', t.title) from public.topics t
+              join public.meetings m on m.topic_id = t.id where m.id = p_id),
+    'participants', coalesce((select jsonb_agg(to_jsonb(x) - 'updated_at' order by x.created_at, x.id) from public.meeting_participants x where x.meeting_id = p_id), '[]'::jsonb),
+    'agenda_items', coalesce((select jsonb_agg(to_jsonb(x) - 'updated_at' order by x.seq, x.created_at, x.id) from public.agenda_items x where x.meeting_id = p_id), '[]'::jsonb),
+    'proposals',    coalesce((select jsonb_agg(to_jsonb(x) - 'updated_at' order by x.created_at, x.id) from public.proposals x where x.meeting_id = p_id), '[]'::jsonb),
+    'positions',    coalesce((select jsonb_agg(to_jsonb(x) - 'updated_at' order by x.created_at, x.id) from public.proposal_positions x where x.meeting_id = p_id), '[]'::jsonb),
+    'decisions',    coalesce((select jsonb_agg(to_jsonb(x) - 'updated_at' order by x.created_at, x.id) from public.decisions x where x.meeting_id = p_id), '[]'::jsonb),
+    'transcripts',  coalesce((select jsonb_agg(to_jsonb(x) - 'updated_at' order by x.created_at, x.id) from public.transcripts x where x.meeting_id = p_id), '[]'::jsonb),
+    'attachments',  coalesce((select jsonb_agg(to_jsonb(x) - 'updated_at' order by x.created_at, x.id) from public.attachments x where x.meeting_id = p_id), '[]'::jsonb),
+    'report',       (select to_jsonb(x) - 'updated_at' from public.meeting_reports x where x.meeting_id = p_id)
+  );
+$$;
+revoke execute on function public.meeting_snapshot(uuid) from anon, public, authenticated;
+
+alter table public.attachments drop constraint if exists attachments_kind_check;
+alter table public.attachments add constraint attachments_kind_check
+  check (kind in ('materi','undangan','daftar_hadir','notulen_ttd','foto','rekaman','transkrip','lainnya'));
