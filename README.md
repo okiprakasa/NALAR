@@ -1,4 +1,6 @@
-# Meeting Journey
+# Nalar
+
+**N**otulen, **A**genda, **L**aporan, dan **A**rsip **R**apat.
 
 Aplikasi web untuk arsip rapat: notulensi, ringkasan, transkrip, materi presentasi, **siapa mengusulkan, siapa setuju / tidak setuju, siapa memutuskan dan menyimpulkan**, serta tindak lanjutnya. Rapat dikelompokkan per **topik**, jadi pengganti atau anggota baru bisa membaca seluruh perjalanannya dari rapat pertama sampai terakhir.
 
@@ -68,7 +70,7 @@ export const ORG_NAME = 'Nama Instansi Anda'; // opsional, tampil di kop cetakan
 ### 3. Upload ke GitHub & aktifkan GitHub Pages
 ```bash
 cd MeetingJourney
-git init && git add . && git commit -m "Meeting Journey"
+git init && git add . && git commit -m "Nalar"
 git branch -M main
 git remote add origin https://github.com/USERNAME/meeting-journey.git
 git push -u origin main
@@ -141,7 +143,7 @@ Contoh dari folder `ContohTopicPelatihanCPO`: setiap file *Undangan Rapat …* d
 
 ## Perawatan (penting untuk paket gratis)
 
-- **Project Supabase gratis akan di-*pause* jika tidak dipakai 7 hari.** Data tetap aman. Masuk ke dashboard Supabase lalu klik **Restore project**. Rapat rutin mingguan biasanya cukup untuk mencegahnya.
+- **Project Supabase gratis akan di-*pause* jika tidak dipakai 7 hari.** Data tetap aman. Masuk ke dashboard Supabase lalu klik **Resume project** (paling lambat 1 tahun setelah di-pause). Untuk mengurangi risikonya, [`ping-supabase.yml`](.github/workflows/ping-supabase.yml) memanggil database tiga kali sehari lewat GitHub Actions. Ini tidak menjamin: bila ada email peringatan dari Supabase, buka project-nya di dashboard. GitHub juga mematikan jadwal ini setelah 60 hari tanpa aktivitas repo; aktifkan lagi di tab **Actions → Ping Supabase → Enable workflow**.
 - **Cadangan:** paket gratis tidak menyediakan unduhan backup otomatis. Rutin buka **Admin → Unduh cadangan (JSON)**, misalnya tiap bulan atau setelah rapat penting, lalu simpan di tempat aman (Drive kantor, flashdisk). File materi bisa diunduh dari Supabase → Storage → `meeting-files`.
 - **Email:** layanan email bawaan Supabase dibatasi beberapa email per jam. Jika pengguna banyak, atur SMTP sendiri di *Authentication → SMTP Settings* (mis. Gmail atau Resend gratis), atau matikan "Confirm email" dan biarkan admin yang menyetujui akun.
 
@@ -163,4 +165,5 @@ js/ndreport.js        penyusun ND Laporan Rapat (pratinjau & .docx)
 assets/               logo
 supabase/schema.sql   tabel, keamanan (RLS), kunci final, audit berantai, storage
 supabase/functions/notulen-ai/index.ts   Edge Function AI (Claude / Gemini)
+.github/workflows/ping-supabase.yml      ping harian agar Supabase gratis tidak di-pause
 ```

@@ -63,6 +63,8 @@ function add(el, kids) {
   }
   return el;
 }
+/** Ganti isi elemen; null dilewati dan daftar bersarang diratakan (replaceChildren biasa mencetaknya sebagai teks). */
+const setKids = (el, ...kids) => { el.replaceChildren(); return add(el, kids); };
 const badge = (text, cls = '') => h('span', { class: `badge ${cls}` }, text);
 const btn = (label, onclick, cls = '') => h('button', { type: 'button', class: cls, onclick }, label);
 const pre = (text, cls = '') => text ? h('div', { class: `pre ${cls}` }, text) : null;
@@ -318,7 +320,7 @@ function viewLogin() {
     h('img', { src: 'assets/logo.png', alt: 'Logo', style: 'width:120px;height:120px;display:block;margin:0 auto 4px' }),
     h('div', { class: 'brand', style: 'color:var(--primary)' }, APP_NAME),
     ORG_NAME ? h('p', { class: 'muted small', style: 'text-align:center' }, ORG_NAME) : null,
-    h('p', { class: 'muted small', style: 'text-align:center' }, 'Arsip rapat, notulensi, keputusan & jejak audit'),
+    h('p', { class: 'muted small', style: 'text-align:center' }, 'Notulen, Agenda, Laporan, dan Arsip Rapat'),
     fields.map((f) => fieldEl(f, '', inputs)),
     submit,
     h('div', { style: 'display:flex;justify-content:space-between;margin-top:14px;font-size:.88rem' },
@@ -556,7 +558,10 @@ async function viewTopic(id) {
     people.set(key, cur);
   }
 
-  const editTopic = () => formModal({ title: 'Ubah topik', fields: topicFields(), values: topic, wide: true,
+  const titleLocked = meetings.some((m) => m.status === 'final');
+  const editTopic = () => formModal({ title: 'Ubah topik', values: topic, wide: true,
+    intro: titleLocked ? 'Judul topik terkunci karena sudah ada rapat FINAL di dalamnya. Bagian lain tetap dapat diubah.' : null,
+    fields: topicFields().filter((f) => !(titleLocked && f.name === 'title')),
     onSubmit: (v) => run(sb.from('topics').update(v).eq('id', id)) }).then((r) => r && rerender());
   const delTopic = async () => {
     if (!await confirmDialog(`Hapus topik "${topic.title}" beserta seluruh rapat DRAFT di dalamnya?\nRapat FINAL tidak dapat dihapus.`, { danger: true, okLabel: 'Hapus' })) return;
@@ -1131,7 +1136,7 @@ async function viewPrint(id) {
   const T = (headers, rows) => h('table', null, h('thead', null, h('tr', null, headers.map((x) => h('th', null, x)))), h('tbody', null, rows));
   const draw = () => {
     let sec = 0; const S = (t) => h('h2', null, `${['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][sec++]}. ${t}`);
-    doc.replaceChildren(
+    setKids(doc,
       ORG_NAME ? h('div', { style: 'text-align:center;font-weight:600' }, ORG_NAME) : null,
       h('h1', null, 'Notulen Rapat'),
       h('div', { style: 'text-align:center;margin-bottom:12px' }, h('b', null, m.title), h('div', null, `Topik: ${m.topic?.title} — Rapat ke-${idx + 1}`)),
@@ -1259,7 +1264,7 @@ async function viewAdmin() {
       }
       const text = JSON.stringify(out, null, 1);
       out.sha256 = await sha256Hex(text);
-      download(`backup-meeting-journey-${new Date().toISOString().slice(0, 10)}.json`, text);
+      download(`backup-nalar-${new Date().toISOString().slice(0, 10)}.json`, text);
       toast(`Cadangan diunduh. SHA-256: ${out.sha256.slice(0, 16)}…`, 'ok');
     } catch (e) { showError(e); } finally { b.disabled = false; b.textContent = 'Unduh cadangan (JSON)'; }
   };
@@ -1416,7 +1421,7 @@ function pickAndAnalyze({ title, intro }) {
         return h('tr', null, h('td', null, h('b', { class: 'small' }, it.file.name), h('div', { class: 'meta-line' }, fmtSize(it.file.size))), h('td', null, sel), info);
       });
       const att = items.filter((it) => it.kind === 'daftar_hadir' && it.attendees?.length);
-      body.replaceChildren(
+      setKids(body,
         h('div', { class: 'notice info' }, 'Periksa jenis setiap dokumen. Isi teksnya disimpan untuk pencarian dan penyusunan notulen. Sidik digital SHA-256 dihitung untuk setiap file.'),
         h('div', { class: 'table-wrap' }, h('table', null, h('thead', null, h('tr', null, ['File', 'Jenis', 'Hasil baca'].map((x) => h('th', null, x)))), h('tbody', null, rows))),
         att.length ? h('label', { style: 'display:flex;gap:8px;margin-top:10px;font-weight:500' },

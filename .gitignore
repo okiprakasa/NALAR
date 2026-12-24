@@ -4,4 +4,6 @@ ContohTopicPelatihanCPO/
 *.pptx
 *.xlsx
 *.pdf
+*.mov
+Screenshot *
 .DS_Store

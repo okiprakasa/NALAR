@@ -1,5 +1,5 @@
 -- =====================================================================
--- MEETING JOURNEY — Skema database Supabase
+-- NALAR — Skema database Supabase
 -- Jalankan SELURUH file ini sekali di Supabase > SQL Editor > New query > Run
 -- Aman dijalankan ulang (idempotent sebagian besar).
 -- =====================================================================
@@ -284,7 +284,9 @@ begin
   if tg_op <> 'INSERT' then v_old := to_jsonb(old); end if;
   if tg_op <> 'DELETE' then v_new := to_jsonb(new); end if;
   if tg_op = 'UPDATE' and (v_old - 'updated_at') = (v_new - 'updated_at') then return new; end if;
-  v_rid := nullif(coalesce(v_new->>'id', v_old->>'id'), '')::uuid;
+  -- meeting_snapshots & app_settings ber-id angka: record_id dikosongkan, id tetap ada di old_data/new_data
+  v_rid := case when coalesce(v_new->>'id', v_old->>'id') ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+                then coalesce(v_new->>'id', v_old->>'id')::uuid end;
   if tg_table_name = 'meetings' then v_mid := v_rid;
   else v_mid := nullif(coalesce(v_new->>'meeting_id', v_old->>'meeting_id'), '')::uuid; end if;
 
@@ -333,6 +335,19 @@ begin
   end if;
   return new;
 end $$;
+
+-- Judul topik ikut dalam sidik digital notulen final; kunci agar verifikasi tidak rusak
+create or replace function public.enforce_topic_title_lock() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.title is distinct from old.title
+     and exists (select 1 from public.meetings where topic_id = old.id and status = 'final') then
+    raise exception 'Judul topik terkunci karena sudah ada rapat FINAL di dalamnya';
+  end if;
+  return new;
+end $$;
+drop trigger if exists trg_title_lock on public.topics;
+create trigger trg_title_lock before update on public.topics for each row execute function public.enforce_topic_title_lock();
 
 -- Kunci data turunan rapat (peserta, agenda, usulan, sikap, keputusan, transkrip, file)
 create or replace function public.enforce_child_lock() returns trigger
@@ -638,6 +653,17 @@ create table if not exists public.ai_runs (
   created_at     timestamptz not null default now()
 );
 
+-- Log AI permanen, kecuali ikut terhapus bersama rapat DRAFT-nya (cascade: baris rapat sudah tidak ada)
+create or replace function public.protect_ai_runs() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'DELETE' and old.meeting_id is not null
+     and not exists (select 1 from public.meetings where id = old.meeting_id) then
+    return old;
+  end if;
+  raise exception 'Data % bersifat permanen dan tidak dapat diubah/dihapus', tg_table_name;
+end $$;
+
 do $$
 declare t text;
 begin
@@ -656,7 +682,7 @@ begin
   execute 'drop trigger if exists trg_creator on public.ai_runs';
   execute 'create trigger trg_creator before insert on public.ai_runs for each row execute function public.set_creator()';
   execute 'drop trigger if exists trg_immutable on public.ai_runs';
-  execute 'create trigger trg_immutable before update or delete on public.ai_runs for each row execute function public.block_modification()';
+  execute 'create trigger trg_immutable before update or delete on public.ai_runs for each row execute function public.protect_ai_runs()';
 
   foreach t in array array['meeting_reports','app_settings','ai_runs'] loop
     execute format('alter table public.%I enable row level security', t);
@@ -697,3 +723,39 @@ revoke execute on function public.meeting_snapshot(uuid) from anon, public, auth
 alter table public.attachments drop constraint if exists attachments_kind_check;
 alter table public.attachments add constraint attachments_kind_check
   check (kind in ('materi','undangan','daftar_hadir','notulen_ttd','foto','rekaman','transkrip','lainnya'));
+
+-- =====================================================================
+-- 8. IZIN AKSES API (GRANT)
+--    Sejak 30-10-2026 Supabase tidak lagi memberi izin otomatis untuk tabel baru.
+--    GRANT hanya membuka pintu ke tabel; baris yang boleh dilihat/diubah tetap diatur RLS di atas.
+--    anon (belum login) sengaja tidak diberi izin ke tabel mana pun.
+-- =====================================================================
+do $$
+declare t text;
+begin
+  foreach t in array array['profiles','topics','meetings','meeting_participants','agenda_items','proposals','proposal_positions',
+                           'decisions','action_items','transcripts','attachments','amendments','meeting_acknowledgments',
+                           'meeting_snapshots','audit_log','meeting_reports','app_settings','ai_runs'] loop
+    execute format('revoke all on table public.%I from anon, authenticated', t);
+    execute format('grant select on table public.%I to authenticated', t);
+    execute format('grant all on table public.%I to service_role', t);
+  end loop;
+  foreach t in array array['topics','meetings','meeting_participants','agenda_items','proposals','proposal_positions',
+                           'decisions','action_items','transcripts','attachments','meeting_reports'] loop
+    execute format('grant insert, update, delete on table public.%I to authenticated', t);
+  end loop;
+  foreach t in array array['amendments','meeting_acknowledgments','ai_runs'] loop
+    execute format('grant insert on table public.%I to authenticated', t);
+  end loop;
+  foreach t in array array['profiles','app_settings'] loop
+    execute format('grant update on table public.%I to authenticated', t);
+  end loop;
+end $$;
+grant usage on sequence public.ai_runs_id_seq to authenticated;
+grant usage, select on all sequences in schema public to service_role;
+
+-- Dipanggil harian oleh .github/workflows/ping-supabase.yml agar project gratis tidak di-pause.
+-- Tidak membuka data apa pun.
+create or replace function public.ping() returns text
+language sql volatile set search_path = public as $$ select 'ok ' || now()::text; $$;
+grant execute on function public.ping() to anon, authenticated;
