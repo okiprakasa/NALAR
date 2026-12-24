@@ -24,11 +24,13 @@ Nama ditulis **NALAR** (huruf besar semua) di aplikasi, dokumen, dan repo GitHub
 | `supabase/schema.sql` | Seluruh skema dalam satu file yang aman dijalankan ulang |
 | `supabase/functions/notulen-ai/index.ts` | Edge Function AI (Claude/Gemini), Deno |
 | `alat/pratinjau.mjs` | Server lokal dengan tiruan Supabase dan data fiktif, untuk melihat tampilan |
+| `alat/coba.mjs` | Memakai pratinjau seperti orang biasa (lihat, ketuk, ketik, gulir) dari terminal. Dipakai agen `penguji-awam` |
 
 Pustaka diambil dari CDN dengan versi terkunci: supabase-js di `app.js`, sisanya di `CDN` pada `docparse.js`. URL mammoth tertulis di kedua file; ubah bersamaan.
 
 ## Kebiasaan kode
 
+- Jangan menyebut nama unit tertentu di aplikasi (halaman masuk, bilah atas, contoh isian). NALAR bisa dipakai unit lain. Nama unit hanya muncul di kop cetakan dan ND, dari isian admin.
 - Teks antarmuka, komentar, pesan error, dan commit berbahasa Indonesia baku.
 - Buat elemen dengan `h(tag, props, ...anak)`, bukan `innerHTML` berisi data pengguna.
 - Panggilan Supabase dibungkus `run(...)` supaya error terlempar, lalu ditampilkan lewat `showError`.
@@ -83,6 +85,10 @@ Urutan periksa:
 4. data rapat atau kunci rahasia masuk repo
 
 Supaya hemat: panggil sekali saja, setelah semua perubahan selesai dan ujinya lulus. Sebutkan berkas yang berubah, maksudnya, dan hasil ujinya; agen membaca diff sendiri dan tidak mengulang uji. Setelah temuan diperbaiki, lanjutkan agen yang sama dengan nomor temuannya, jangan memanggil yang baru. Perubahan teks, dokumen, atau tampilan saja tidak perlu ditinjau.
+
+## Uji orang awam
+
+Agen `penguji-awam` mencoba aplikasi sebagai pegawai yang belum pernah memakainya, lalu melaporkan di mana ia bingung. Panggil bila pengguna memintanya, atau setelah alur atau istilah di layar banyak berubah; tidak perlu untuk setiap push. Jalankan `alat/pratinjau.mjs` dulu. Sebutkan tugasnya dengan bahasa sehari-hari; jangan menyebut nama tombol, tab, atau letaknya, karena itu membocorkan jawabannya. Temuannya dugaan dari satu penguji tiruan: cocokkan dengan layar sebelum mengubah apa pun.
 
 ## Tampilan
 

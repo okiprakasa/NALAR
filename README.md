@@ -38,7 +38,7 @@ Repo GitHub hanya berisi **kode**. Data rapat tersimpan di Supabase dan hanya bi
 
 | Kebutuhan | Fitur |
 |---|---|
-| Alur yang jelas untuk pengganti | Halaman **Topik**: panduan cepat, latar belakang, posisi terakhir, timeline rapat ke-1…n, rekap seluruh keputusan, tindak lanjut terbuka, daftar pihak yang terlibat |
+| Alur yang jelas untuk pengganti | Halaman **Topik**: gambaran umum, latar belakang, posisi terakhir, timeline rapat ke-1…n, rekap seluruh keputusan, tindak lanjut terbuka, daftar pihak yang terlibat |
 | Notulensi lengkap | Info rapat, tujuan, ringkasan eksekutif, notulensi, peserta & kehadiran |
 | Siapa mengusulkan / setuju / menolak | Per agenda: **usulan** (pengusul, alasan, hasil) → **sikap tiap peserta** (setuju, setuju bersyarat, tidak setuju, abstain + alasan) |
 | Siapa memutuskan & menyimpulkan | **Keputusan/kesimpulan** wajib mencatat *diputuskan oleh* dan/atau *kesimpulan oleh*, ditambah dasar pertimbangannya |
@@ -82,7 +82,7 @@ Edit `js/config.js`:
 ```js
 export const SUPABASE_URL = 'https://abcdxyz.supabase.co';
 export const SUPABASE_ANON_KEY = 'sb_publishable_...';
-export const ORG_NAME = 'Nama Instansi Anda'; // opsional, tampil di kop cetakan
+export const ORG_NAME = ''; // opsional; nama unit di kop cetakan lebih mudah diisi lewat menu Admin
 ```
 *Publishable/anon key memang aman ditaruh di repo publik karena semua akses dilindungi Row Level Security. Jangan pernah memasukkan secret key atau `service_role` key.*
 

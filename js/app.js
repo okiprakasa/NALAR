@@ -103,11 +103,13 @@ document.addEventListener('click', (e) => document.querySelectorAll('details.men
 /** Di layar HP setiap baris tabel ditumpuk menjadi kartu (lihat .stack di style.css); judul kolomnya diambil dari sini. */
 function labelTables(root) {
   root.querySelectorAll('main table').forEach((tb) => {
-    if (!tb.tHead || tb.closest('.nd-doc')) return;
-    const names = [...tb.tHead.rows[0].cells].map((c) => c.textContent);
-    tb.classList.add('stack');
-    for (const row of tb.tBodies[0]?.rows || []) [...row.cells].forEach((c, i) => c.setAttribute('data-label', names[i] || ''));
+    if (tb.tHead && !tb.closest('.nd-doc')) labelTable(tb);
   });
+}
+function labelTable(tb) {
+  const names = [...tb.tHead.rows[0].cells].map((c) => c.textContent);
+  tb.classList.add('stack');
+  for (const row of tb.tBodies[0]?.rows || []) [...row.cells].forEach((c, i) => c.setAttribute('data-label', names[i] || ''));
 }
 
 function fmtDate(d, long = true) {
@@ -368,8 +370,7 @@ function viewLogin() {
     },
     h('img', { src: 'assets/logo.png', alt: 'Logo', style: 'width:88px;height:88px;display:block;margin:0 auto 12px' }),
     h('div', { class: 'brand', style: 'color:var(--primary)' }, APP_NAME),
-    ORG_NAME ? h('p', { class: 'muted small', style: 'text-align:center' }, ORG_NAME) : null,
-    h('p', { class: 'muted small', style: 'text-align:center' }, 'Notulen, Agenda, Laporan, dan Arsip Rapat'),
+    h('p', { class: 'acronym' }, h('b', null, 'N'), 'otulen, ', h('b', null, 'A'), 'genda, ', h('b', null, 'L'), 'aporan, dan ', h('b', null, 'A'), 'rsip ', h('b', null, 'R'), 'apat'),
     fields.map((f) => fieldEl(f, '', inputs)),
     submit,
     h('div', { style: 'display:flex;justify-content:space-between;margin-top:14px;font-size:.88rem' },
@@ -411,7 +412,7 @@ function layout(content, active) {
   const link = (href, label, key, ic) => h('a', { href, class: active === key ? 'active' : '', 'aria-current': active === key ? 'page' : null }, icon(ic), label);
   return h('div', null,
     h('header', { class: 'topbar' }, h('div', { class: 'topbar-inner' },
-      h('a', { class: 'brand', href: '#/' }, h('img', { class: 'brand-logo', src: 'assets/logo-mark.png', alt: '' }), h('span', null, APP_NAME, h('small', null, state.settings?.org_name || ORG_NAME || 'Klasifikasi Barang'))),
+      h('a', { class: 'brand', href: '#/' }, h('img', { class: 'brand-logo', src: 'assets/logo-mark.png', alt: '' }), h('span', null, APP_NAME, h('small', null, 'Arsip rapat'))),
       h('nav', { class: 'nav', 'aria-label': 'Menu utama' },
         link('#/', 'Beranda', 'home', 'home'),
         link('#/search', 'Cari', 'search', 'search'),
@@ -1578,11 +1579,13 @@ async function viewPrint(id) {
   const idx = siblings.findIndex((s) => s.id === id);
   let withTranscript = false;
   const doc = h('div', { class: 'print-doc' });
-  const T = (headers, rows) => h('table', null, h('thead', null, h('tr', null, headers.map((x) => h('th', null, x)))), h('tbody', null, rows));
+  // Tabel berjudul kolom ditumpuk menjadi kartu di layar HP (.stack); di kertas tetap berkolom
+  const T = (headers, rows) => { const tb = h('table', null, h('thead', null, h('tr', null, headers.map((x) => h('th', null, x)))), h('tbody', null, rows)); if (headers[0]) labelTable(tb); return tb; };
+  const unit = state.settings?.org_name || ORG_NAME;
   const draw = () => {
     let sec = 0; const S = (t) => h('h2', null, `${['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][sec++]}. ${t}`);
     setKids(doc,
-      ORG_NAME ? h('div', { style: 'text-align:center;font-weight:600' }, ORG_NAME) : null,
+      unit ? h('div', { style: 'text-align:center;font-weight:600' }, unit) : null,
       h('h1', null, 'Notulen Rapat'),
       h('div', { style: 'text-align:center;margin-bottom:12px' }, h('b', null, m.title), h('div', null, `Topik: ${m.topic?.title} — Rapat ke-${idx + 1}`)),
       m.status !== 'final' ? h('div', { style: 'border:2px solid #b3261e;color:#b3261e;padding:6px;text-align:center;font-weight:700;margin-bottom:10px' }, 'DRAFT — BELUM FINAL') : null,
@@ -1632,7 +1635,8 @@ async function viewPrint(id) {
   return h('div', null,
     h('div', { class: 'no-print', style: 'max-width:820px;margin:16px auto;padding:0 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap' },
       h('a', { class: 'btn', href: `#/meeting/${id}` }, '← Kembali'), btn('Cetak / simpan PDF', () => window.print(), 'btn-primary'),
-      h('label', { style: 'display:flex;gap:6px;align-items:center;font-weight:500;margin:0' }, toggle, 'Sertakan transkrip lengkap')),
+      h('label', { style: 'display:flex;gap:6px;align-items:center;font-weight:500;margin:0' }, toggle, 'Sertakan transkrip lengkap'),
+      h('p', { class: 'phone-only muted small' }, 'Di HP tabel ditampilkan menurun. Di kertas atau PDF tetap berbentuk kolom.')),
     doc);
 }
 
@@ -2153,7 +2157,7 @@ function tabReport(D, editable) {
     const opt = await formModal({ title: 'Susun ND Laporan Rapat dengan AI',
       intro: 'AI menyusun nota dinas laporan dengan format: pelaksanaan, pimpinan & peserta, konteks, pokok-pokok pembahasan, kesimpulan, serta pertimbangan & usulan tindak lanjut. Notulen terstruktur yang sudah Anda periksa diprioritaskan sebagai sumber.',
       fields: [{ name: 'provider', label: 'Mesin AI', type: 'select', options: PROVIDER_OPTS },
-        { name: 'instructions', label: 'Petunjuk tambahan (opsional)', type: 'textarea', rows: 3, placeholder: 'mis. tekankan posisi DJBC; usulkan agar Subdit Klasifikasi Barang menyiapkan modul praktik' }],
+        { name: 'instructions', label: 'Petunjuk tambahan (opsional)', type: 'textarea', rows: 3, placeholder: 'mis. tekankan posisi unit kita; usulkan agar unit penyelenggara menyiapkan modul praktik' }],
       values: { provider: state.settings.ai_provider }, submitLabel: 'Mulai' });
     if (!opt) return false;
     const res = await callAi(D.m.id, 'laporan', opt.provider, opt.instructions);
@@ -2214,10 +2218,10 @@ function settingsCard() {
   const inputs = {};
   const fields = [
     { name: 'ai_provider', label: 'Mesin AI bawaan', type: 'select', options: [['none', 'Nonaktif (tanpa AI)'], ...PROVIDER_OPTS], hint: 'Kunci API diatur di Supabase (lihat README). Editor tetap dapat memilih mesin lain per penyusunan.' },
-    { name: 'org_name', label: 'Nama unit (tampil di aplikasi)', placeholder: 'Subdirektorat Klasifikasi Barang' },
-    { name: 'nd_yth', label: 'ND laporan — Yth. (bawaan)', placeholder: 'Direktur Teknis Kepabeanan' },
-    { name: 'nd_dari', label: 'ND laporan — Dari (bawaan)', placeholder: 'Kepala Subdirektorat Klasifikasi Barang' },
-    { name: 'nd_ttd_jabatan', label: 'Jabatan penandatangan (bawaan)', placeholder: 'Kepala Subdirektorat Klasifikasi Barang' },
+    { name: 'org_name', label: 'Nama unit (kop cetakan notulen)', placeholder: 'mis. Subdirektorat …' },
+    { name: 'nd_yth', label: 'ND laporan — Yth. (bawaan)', placeholder: 'mis. Direktur …' },
+    { name: 'nd_dari', label: 'ND laporan — Dari (bawaan)', placeholder: 'mis. Kepala Subdirektorat …' },
+    { name: 'nd_ttd_jabatan', label: 'Jabatan penandatangan (bawaan)', placeholder: 'mis. Kepala Subdirektorat …' },
     { name: 'nd_ttd_nama', label: 'Nama penandatangan (bawaan)' },
   ];
   const b = h('button', { type: 'submit', class: 'btn-primary' }, 'Simpan pengaturan');

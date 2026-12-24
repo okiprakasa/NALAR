@@ -11,4 +11,5 @@ export const SUPABASE_URL = 'https://dicfilhgflnjvsrvydsa.supabase.co';
 export const SUPABASE_ANON_KEY = 'sb_publishable_AkzXjDkdJl4JSlq19ZyZnw_c4kNzE_5';
 
 export const APP_NAME = 'NALAR';
-export const ORG_NAME = 'Subdirektorat Klasifikasi Barang'; // contoh: 'Balai Laboratorium Bea dan Cukai'
+// Opsional: nama unit di kop cetakan notulen bila "Nama unit" di menu Admin kosong. Tidak tampil di halaman lain.
+export const ORG_NAME = '';
