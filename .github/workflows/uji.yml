@@ -1,0 +1,43 @@
+name: Uji
+
+# Pemeriksaan otomatis setiap push. Tidak menyentuh Supabase dan tidak memakai kunci apa pun.
+# Push ke main tetap langsung tayang; hasil merah di sini berarti versi yang tayang perlu segera diperbaiki.
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: uji-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kode:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Sintaks js/
+        # Tanpa "&& echo": dengan itu berkas yang salah tidak menggagalkan langkah ini
+        run: |
+          for f in js/*.js; do
+            echo "$f"
+            node --input-type=module --check < "$f"
+          done
+      - name: Uji pembaca naskah
+        if: ${{ !cancelled() }}
+        run: node --test tests/naskah.test.mjs
+
+  skema:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PG_IMAGE: postgres:18-alpine
+    steps:
+      - uses: actions/checkout@v7
+      - name: Unduh Postgres
+        run: docker pull -q "$PG_IMAGE"
+      - name: Uji schema.sql
+        run: .claude/skills/uji-skema/scripts/uji-skema.sh

@@ -23,6 +23,7 @@ Nama ditulis **NALAR** (huruf besar semua) di aplikasi, dokumen, dan repo GitHub
 | `js/config.js` | URL dan key Supabase, `APP_NAME`, `ORG_NAME`. `ping-supabase.yml` membaca URL dan key dari sini dengan `sed`; pertahankan bentuk barisnya |
 | `supabase/schema.sql` | Seluruh skema dalam satu file yang aman dijalankan ulang |
 | `supabase/functions/notulen-ai/index.ts` | Edge Function AI (Claude/Gemini), Deno |
+| `alat/pratinjau.mjs` | Server lokal dengan tiruan Supabase dan data fiktif, untuk melihat tampilan |
 
 Pustaka diambil dari CDN dengan versi terkunci: supabase-js di `app.js`, sisanya di `CDN` pada `docparse.js`. URL mammoth tertulis di kedua file; ubah bersamaan.
 
@@ -58,8 +59,38 @@ node --test tests/naskah.test.mjs
 .claude/skills/uji-skema/scripts/uji-skema.sh
 ```
 
+Ketiganya juga berjalan di GitHub setiap push (`.github/workflows/uji.yml`), tetapi hasilnya baru keluar setelah aplikasi tayang. Jalankan dulu yang terkait di komputer ini.
+
 ```bash
-python3 -m http.server 8000
+node alat/pratinjau.mjs
 ```
 
-Server lokal memakai database Supabase yang **asli**; perlakukan setiap simpan sebagai data sungguhan.
+Pratinjau memakai data fiktif dan menolak semua simpanan. Bila `js/app.js` memakai tabel atau jenis saringan baru, tambahkan di sana juga. `python3 -m http.server 8000` memakai database Supabase yang **asli**; perlakukan setiap simpan sebagai data sungguhan.
+
+## Wajib ditinjau
+
+Sebelum push, panggil agen `peninjau` bila yang berubah:
+
+- `supabase/`. Bila `schema.sql` berubah, `uji-skema` harus lulus dulu.
+- `js/naskah.js`
+- alur simpan, finalisasi, dan paraf di `js/app.js`: panggilan `insert`, `update`, `upsert`, `delete`, `rpc`, atau `storage`, serta fungsi yang menyiapkan datanya (`finalize`, `reopen`, `doAck`, `addAmend`, `uploadSigned`, `saveReport`, `saveAnalyzedItems`, `pasteLetters`, `readLetter`)
+
+Urutan periksa:
+
+1. celah RLS, GRANT, atau policy
+2. rapat final masih bisa diubah, atau sidik digitalnya berubah
+3. naskah rahasia atau terbatas ikut tersimpan
+4. data rapat atau kunci rahasia masuk repo
+
+Supaya hemat: panggil sekali saja, setelah semua perubahan selesai dan ujinya lulus. Sebutkan berkas yang berubah, maksudnya, dan hasil ujinya; agen membaca diff sendiri dan tidak mengulang uji. Setelah temuan diperbaiki, lanjutkan agen yang sama dengan nomor temuannya, jangan memanggil yang baru. Perubahan teks, dokumen, atau tampilan saja tidak perlu ditinjau.
+
+## Tampilan
+
+- Sebelum push, panggil agen `penata-tampilan` (periksa) bila tata letak satu halaman atau lebih berubah. Sebutkan halaman dan tab yang berubah; hanya itu yang dipotret.
+- Memotret hanya lewat `alat/pratinjau.mjs`, jangan dari `http.server`. Jalankan di latar belakang, potret, lalu hentikan. Daftar halaman dan tabnya tercetak saat server mulai. Alamat harus diapit tanda kutip:
+
+```bash
+node ~/.claude/alat/potret.mjs "http://localhost:8899/#/topic/utama?tab=letters" "#/meeting/draf?tab=files" --tema=terang,gelap
+```
+
+- Acuan: variabel di awal `css/style.css`. Tampilan cetak dan ND tidak boleh ikut berubah; bila `css/style.css` berubah, potret juga `#/meeting/final/print` dan `#/meeting/final?tab=report`.

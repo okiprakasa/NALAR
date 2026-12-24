@@ -191,6 +191,13 @@ Contoh dari folder `ContohTopicPelatihanCPO` (hanya ada di komputer pengelola, t
 
 ## Pengembangan
 
+### Melihat tampilan dengan data fiktif
+```bash
+node alat/pratinjau.mjs
+# buka http://localhost:8899
+```
+Tidak perlu akun dan tidak menyentuh Supabase. Semua simpanan ditolak.
+
 ### Menjalankan di komputer sendiri
 ```bash
 python3 -m http.server 8000
@@ -216,6 +223,8 @@ assets/               logo dan gambar README
 supabase/schema.sql   tabel, keamanan (RLS), kunci final, audit berantai, storage
 supabase/functions/notulen-ai/index.ts   Edge Function AI (Claude / Gemini)
 .github/workflows/ping-supabase.yml      ping harian agar Supabase gratis tidak di-pause
+.github/workflows/uji.yml                uji sintaks, pembaca naskah, dan skema setiap push
+alat/pratinjau.mjs                       server lokal dengan data fiktif untuk melihat tampilan
 CLAUDE.md             aturan dan peta kode untuk Claude Code
 .claude/skills/uji-skema/                uji schema.sql di Postgres sekali pakai
 ```
