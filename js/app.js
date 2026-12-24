@@ -74,6 +74,42 @@ const btn = (label, onclick, cls = '') => h('button', { type: 'button', class: c
 const pre = (text, cls = '') => text ? h('div', { class: `pre ${cls}` }, text) : null;
 const empty = (text) => h('div', { class: 'empty' }, text);
 
+/** Ikon garis 24x24 yang mengikuti warna teks. */
+const ICON = {
+  home: 'M3.5 11 12 4l8.5 7M6 9.5V20h12V9.5', search: 'M11 4.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM16 16l4.5 4.5',
+  admin: 'M12 3.5 19 6v5.5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6Z', user: 'M12 4.5a3.75 3.75 0 1 0 0 7.5 3.75 3.75 0 0 0 0-7.5ZM4.5 20c.8-3.5 3.8-5.2 7.5-5.2s6.7 1.7 7.5 5.2',
+  upload: 'M12 15.5V4.5M7.5 9 12 4.5 16.5 9M4.5 15v4.5h15V15', download: 'M12 4.5v11M7.5 11l4.5 4.5 4.5-4.5M4.5 15v4.5h15V15',
+  letter: 'M3.5 6h17v12.5h-17ZM3.5 7l8.5 6.5L20.5 7', spark: 'M11 4l1.9 5.6L18.5 11.5l-5.6 1.9L11 19l-1.9-5.6L3.5 11.5l5.6-1.9ZM18.5 16v4M16.5 18h4',
+  print: 'M7 9V4.5h10V9M7 16.5H4V9h16v7.5h-3M7 13.5h10v6H7Z', check: 'M5.5 12.5 10 17l8.5-9.5',
+  down: 'M6.5 9.5 12 15l5.5-5.5', left: 'M14.5 5.5 8 12l6.5 6.5', right: 'M9.5 5.5 16 12l-6.5 6.5',
+  calendar: 'M4.5 6h15v13.5h-15ZM4.5 10.5h15M8.5 3.5v4M15.5 3.5v4', clock: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16ZM12 7.5V12l3 2',
+  pin: 'M12 20.5c4-4.2 6-7.3 6-10.2a6 6 0 0 0-12 0c0 2.9 2 6 6 10.2ZM12 8.2a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z', lock: 'M6 11h12v8.5H6ZM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
+};
+function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('class', 'icon'); svg.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', ICON[name]); svg.append(p);
+  return svg;
+}
+/** Menu untuk tindakan yang jarang dipakai. Isinya tombol atau tautan; null dilewati. */
+function menu(label, ...items) {
+  const list = items.filter(Boolean); if (!list.length) return null;
+  const box = h('details', { class: 'menu no-print' }, h('summary', { class: 'btn' }, label, icon('down')), h('div', { class: 'menu-list' }, list));
+  box.addEventListener('click', (e) => { if (e.target.closest('.menu-list')) box.open = false; });
+  box.addEventListener('keydown', (e) => { if (e.key === 'Escape' && box.open) { box.open = false; box.firstChild.focus(); } });
+  return box;
+}
+document.addEventListener('click', (e) => document.querySelectorAll('details.menu[open]').forEach((d) => { if (!d.contains(e.target)) d.open = false; }));
+/** Di layar HP setiap baris tabel ditumpuk menjadi kartu (lihat .stack di style.css); judul kolomnya diambil dari sini. */
+function labelTables(root) {
+  root.querySelectorAll('main table').forEach((tb) => {
+    if (!tb.tHead || tb.closest('.nd-doc')) return;
+    const names = [...tb.tHead.rows[0].cells].map((c) => c.textContent);
+    tb.classList.add('stack');
+    for (const row of tb.tBodies[0]?.rows || []) [...row.cells].forEach((c, i) => c.setAttribute('data-label', names[i] || ''));
+  });
+}
+
 function fmtDate(d, long = true) {
   if (!d) return '-';
   const dt = new Date(String(d).length <= 10 ? d + 'T00:00:00' : d);
@@ -246,17 +282,17 @@ function tabs(key, defs) {
   const bar = h('div', { class: 'tabs no-print' });
   const panels = h('div');
   for (const d of defs) {
-    const b = h('button', { type: 'button', class: d.id === active ? 'active' : '' }, d.label, d.count != null ? h('span', { class: 'count' }, String(d.count)) : null);
+    const b = h('button', { type: 'button', class: d.id === active ? 'active' : '', 'data-id': d.id, 'aria-current': d.id === active ? 'true' : null }, h('span', null, d.label), d.count != null ? h('span', { class: 'count' }, String(d.count)) : null);
     b.addEventListener('click', () => {
       ui.tabs[key] = d.id;
-      bar.querySelectorAll('button').forEach((x) => x.classList.toggle('active', x === b));
+      bar.querySelectorAll('button').forEach((x) => { x.classList.toggle('active', x === b); if (x === b) x.setAttribute('aria-current', 'true'); else x.removeAttribute('aria-current'); });
       panels.querySelectorAll(':scope > .tab-panel').forEach((p) => p.classList.toggle('hidden', p.dataset.id !== d.id));
     });
     bar.append(b);
     panels.append(h('section', { class: 'tab-panel' + (d.id === active ? '' : ' hidden'), 'data-id': d.id },
       h('h2', { class: 'print-only' }, d.label), d.render()));
   }
-  return h('div', null, bar, panels);
+  return h('div', { class: 'sections' }, bar, panels);
 }
 
 // =====================================================================
@@ -330,7 +366,7 @@ function viewLogin() {
         } catch (err) { showError(err); } finally { submit.disabled = false; }
       },
     },
-    h('img', { src: 'assets/logo.png', alt: 'Logo', style: 'width:120px;height:120px;display:block;margin:0 auto 4px' }),
+    h('img', { src: 'assets/logo.png', alt: 'Logo', style: 'width:88px;height:88px;display:block;margin:0 auto 12px' }),
     h('div', { class: 'brand', style: 'color:var(--primary)' }, APP_NAME),
     ORG_NAME ? h('p', { class: 'muted small', style: 'text-align:center' }, ORG_NAME) : null,
     h('p', { class: 'muted small', style: 'text-align:center' }, 'Notulen, Agenda, Laporan, dan Arsip Rapat'),
@@ -372,18 +408,18 @@ function askNewPassword() {
 // Layout & router
 // =====================================================================
 function layout(content, active) {
-  const link = (href, label, key) => h('a', { href, class: active === key ? 'active' : '' }, label);
+  const link = (href, label, key, ic) => h('a', { href, class: active === key ? 'active' : '', 'aria-current': active === key ? 'page' : null }, icon(ic), label);
   return h('div', null,
     h('header', { class: 'topbar' }, h('div', { class: 'topbar-inner' },
       h('a', { class: 'brand', href: '#/' }, h('img', { class: 'brand-logo', src: 'assets/logo-mark.png', alt: '' }), h('span', null, APP_NAME, h('small', null, state.settings?.org_name || ORG_NAME || 'Klasifikasi Barang'))),
-      h('nav', { class: 'nav' },
-        link('#/', 'Beranda', 'home'),
-        link('#/search', 'Cari', 'search'),
-        isAdmin() ? link('#/admin', 'Admin', 'admin') : null,
-        link('#/profile', 'Profil', 'profile')),
+      h('nav', { class: 'nav', 'aria-label': 'Menu utama' },
+        link('#/', 'Beranda', 'home', 'home'),
+        link('#/search', 'Cari', 'search', 'search'),
+        isAdmin() ? link('#/admin', 'Admin', 'admin', 'admin') : null,
+        link('#/profile', 'Profil', 'profile', 'user')),
       h('div', { class: 'spacer' }),
       h('div', { class: 'user-chip' },
-        h('span', null, state.profile?.full_name || state.session.user.email), badge(L.role[role()], 'info'),
+        h('span', { class: 'user-name' }, state.profile?.full_name || state.session.user.email, h('small', null, L.role[role()])),
         btn('Keluar', () => sb.auth.signOut(), 'btn-sm')))),
     h('main', null, content));
 }
@@ -421,6 +457,7 @@ async function route({ keepScroll = false } = {}) {
     const content = await view(...args, params);
     if (seq !== routeSeq) return;
     $app.replaceChildren(key === 'print' ? content : layout(content, key));
+    labelTables($app);
     window.scrollTo(0, keepScroll ? y : 0);
   } catch (e) {
     if (seq !== routeSeq) return;
@@ -513,32 +550,37 @@ async function viewDashboard() {
 
   return h('div', null,
     h('div', { class: 'page-head' },
-      h('div', null, h('h1', null, 'Beranda'), h('p', { class: 'muted' }, 'Semua topik rapat dan perjalanan pembahasannya.')),
-      isEditor() ? h('div', { class: 'actions' }, btn('+ Topik baru', newTopic), btn('+ Rapat baru', () => newMeeting().catch(showError)), letterCounts ? btn('✉ Tempel dari Nadine', () => pasteLetters().catch(showError)) : null, btn('⬆ Rapat dari dokumen', () => meetingFromDocuments().catch(showError), 'btn-primary')) : null),
-    h('form', { class: 'searchbar card', onsubmit: (e) => { e.preventDefault(); location.hash = `#/search?q=${encodeURIComponent(searchInput.value.trim())}`; } },
-      searchInput, h('button', { type: 'submit', class: 'btn-primary' }, 'Cari')),
+      h('h1', null, 'Beranda'),
+      isEditor() ? h('div', { class: 'actions' },
+        btn([icon('upload'), 'Rapat dari dokumen'], () => meetingFromDocuments().catch(showError), 'btn-primary'),
+        letterCounts ? btn([icon('letter'), 'Tempel dari Nadine'], () => pasteLetters().catch(showError)) : null,
+        menu('Buat baru', btn('Topik baru', newTopic), btn('Rapat baru', () => newMeeting().catch(showError)))) : null),
+    h('form', { class: 'searchbar', onsubmit: (e) => { e.preventDefault(); location.hash = `#/search?q=${encodeURIComponent(searchInput.value.trim())}`; } },
+      icon('search'), searchInput, h('button', { type: 'submit' }, 'Cari')),
     h('div', { class: 'grid grid-main' },
-      h('div', null,
-        h('h2', null, 'Topik / Proyek'),
-        topics.length ? h('div', { class: 'grid grid-2' }, topics.map((t) => {
+      h('section', null,
+        h('h2', null, 'Topik'),
+        topics.length ? h('div', { class: 'card list' }, topics.map((t) => {
           const ms = (t.meetings || []).slice().sort((a, b) => a.meeting_date.localeCompare(b.meeting_date));
-          const last = ms[ms.length - 1];
+          const last = ms[ms.length - 1]; const next = ms.find((m) => m.meeting_date >= today);
           const nl = nLetters.get(t.id) || 0;
-          return h('a', { class: 'card topic-card', href: `#/topic/${t.id}` }, folder3D(ms.length + nl, t.status === 'selesai'), h('div', null,
-            h('div', { class: 'card-head' }, h('h3', { style: 'margin:0' }, t.title), badge(L.topicStatus[t.status], t.status === 'aktif' ? 'ok' : '')),
+          return h('a', { class: 'topic-card', href: `#/topic/${t.id}` }, folder3D(ms.length + nl, t.status === 'selesai'), h('div', null,
+            h('div', { class: 'topic-title' }, h('h3', null, t.title), badge(L.topicStatus[t.status], t.status === 'aktif' ? 'ok' : '')),
             t.description ? h('p', { class: 'muted small' }, short(t.description, 160)) : null,
-            h('div', { class: 'meta-line' }, `${ms.length} rapat`, nl ? ` · ${nl} naskah` : '', last ? ` · terakhir ${fmtDate(last.meeting_date, false)}` : '')));
-        })) : h('div', { class: 'card' }, empty(isEditor() ? 'Belum ada topik. Klik "+ Topik baru" untuk mulai.' : 'Belum ada topik.'))),
+            h('div', { class: 'meta-line' }, [`${ms.length} rapat`, nl ? `${nl} naskah` : null,
+              next ? `berikutnya ${fmtDate(next.meeting_date, false)}` : last ? `terakhir ${fmtDate(last.meeting_date, false)}` : null].filter(Boolean).join(', '))));
+        })) : h('div', { class: 'card' }, empty(isEditor() ? 'Belum ada topik. Pilih "Buat baru", lalu "Topik baru".' : 'Belum ada topik.'))),
       h('div', null,
-        h('h2', null, 'Rapat terbaru'),
-        h('div', { class: 'card' }, recent.length ? recent.map((m) => h('div', { style: 'padding:6px 0;border-bottom:1px solid var(--border)' },
-          h('a', { href: `#/meeting/${m.id}`, class: 'who' }, m.title), ' ', m.status === 'final' ? badge('Final', 'ok') : badge('Draft', 'warn'),
-          h('div', { class: 'meta-line' }, fmtDate(m.meeting_date, false), ' · ', m.topic?.title || ''))) : empty('Belum ada rapat')),
         h('h2', null, 'Tindak lanjut terbuka'),
-        h('div', { class: 'card' }, openActions.length ? openActions.map((a) => h('div', { style: 'padding:6px 0;border-bottom:1px solid var(--border)' },
-          h('div', null, a.task), h('div', { class: 'meta-line' },
-            a.pic ? `PIC: ${a.pic} · ` : '', a.due_date ? h('span', { style: a.due_date < today ? 'color:var(--bad);font-weight:600' : '' }, `tenggat ${fmtDate(a.due_date, false)}`) : 'tanpa tenggat',
-            ' · ', a.topic ? h('a', { href: `#/topic/${a.topic.id}?tab=actions` }, short(a.topic.title, 40)) : h('a', { href: `#/meeting/${a.meeting?.id}` }, short(a.meeting?.title, 40))))) : empty('Tidak ada tindak lanjut terbuka')))));
+        openActions.length ? h('div', { class: 'card list' }, openActions.map((a) => h('div', { class: 'list-row' },
+          h('div', null, a.task),
+          h('div', { class: 'meta-line' }, a.pic ? `${a.pic}, ` : '', a.due_date ? `tenggat ${fmtDate(a.due_date, false)}` : 'tanpa tenggat'),
+          h('div', { class: 'list-foot' }, a.topic ? h('a', { href: `#/topic/${a.topic.id}?tab=actions`, title: a.topic.title }, a.topic.title) : h('a', { href: `#/meeting/${a.meeting?.id}`, title: a.meeting?.title }, a.meeting?.title), dueBadge(a)))))
+          : h('div', { class: 'card' }, empty('Tidak ada tindak lanjut terbuka')),
+        h('h2', null, 'Rapat terbaru'),
+        recent.length ? h('div', { class: 'card list' }, recent.map((m) => h('a', { class: 'list-row', href: `#/meeting/${m.id}` },
+          h('div', { class: 'who' }, m.title), h('div', { class: 'list-foot' }, h('span', { class: 'meta-line' }, fmtDate(m.meeting_date, false)), m.status === 'final' ? badge('Final', 'ok') : badge('Draft', 'warn')))))
+          : h('div', { class: 'card' }, empty('Belum ada rapat')))));
 }
 
 // =====================================================================
@@ -605,7 +647,7 @@ async function viewTopic(id, params) {
     return h('div', { class: 'tl-item' + (m.status === 'final' ? ' final' : ''), id: 'tl-' + m.id }, h('div', { class: 'tl-dot' }),
       h('div', { class: 'card' },
         h('div', { class: 'card-head' },
-          h('div', null, h('div', { class: 'tl-num' }, `Rapat ke-${i + 1} · ${fmtDate(m.meeting_date)}`),
+          h('div', null, h('div', { class: 'tl-num' }, `Rapat ke-${i + 1}, ${fmtDate(m.meeting_date)}`),
             h('h3', { style: 'margin:2px 0' }, h('a', { href: `#/meeting/${m.id}` }, m.title))),
           m.status === 'final' ? badge('Final', 'ok') : badge('Draft', 'warn')),
         h('div', { class: 'meta-line' }, [m.chair && `Pimpinan: ${m.chair}`, `${pp.filter((p) => ['hadir', 'daring'].includes(p.attendance)).length} hadir`, m.location].filter(Boolean).join(' · ')),
@@ -646,34 +688,36 @@ async function viewTopic(id, params) {
   };
 
   const peopleTable = () => people.size ? h('div', { class: 'table-wrap' }, h('table', null,
-    h('thead', null, h('tr', null, ['Nama', 'Jabatan / Unit', 'Peran', 'Kehadiran', 'Usulan', 'Memutuskan/menyimpulkan'].map((x) => h('th', null, x)))),
+    h('thead', null, h('tr', null, ['Nama', 'Jabatan / Unit', 'Peran', 'Kehadiran', 'Usulan', 'Memutuskan / menyimpulkan'].map((x) => h('th', null, x)))),
     h('tbody', null, [...people.values()].sort((a, b) => b.attended - a.attended).map((p) => h('tr', null,
       h('td', { class: 'who' }, p.name), h('td', null, [p.position, p.organization].filter(Boolean).join(' — ') || '-'),
       h('td', null, [...p.roles].join(', ')), h('td', null, `${p.attended} / ${p.invited} rapat`), h('td', null, p.proposals), h('td', null, p.decided)))))) : empty('Belum ada data peserta.');
 
+  /** Pegangan bagi pengganti atau anggota baru. */
+  const overview = () => h('div', { class: 'card' },
+    h('h3', null, 'Latar belakang'),
+    topic.background ? pre(topic.background, 'prose') : h('p', { class: 'muted' }, 'Belum diisi. Pilih "Lainnya", lalu "Ubah topik" untuk menambahkan konteks bagi anggota baru.'),
+    lastFinal ? [h('h3', { class: 'gap-top' }, 'Posisi terakhir'),
+      h('p', { class: 'meta-line' }, h('a', { href: `#/meeting/${lastFinal.id}` }, `Rapat ke-${mIndex.get(lastFinal.id)}`), `, ${fmtDate(lastFinal.meeting_date, false)}`), pre(lastFinal.summary, 'prose')] : null,
+    h('p', { class: 'muted small gap-top' }, `${meetings.length} rapat, ${decisions.length} keputusan dan kesimpulan, ${openActs.length} tindak lanjut terbuka. `,
+      'Baru di topik ini? Baca Perjalanan dari atas ke bawah, lalu Keputusan dan Tindak lanjut.'));
+
   return h('div', null,
     h('div', { class: 'breadcrumb' }, h('a', { href: '#/' }, 'Beranda'), ' / Topik'),
     h('div', { class: 'page-head' },
-      h('div', null, h('h1', null, topic.title), h('div', { class: 'btn-row' }, badge(L.topicStatus[topic.status], topic.status === 'aktif' ? 'ok' : ''), badge(`${meetings.length} rapat`), (topic.nadine_tags || []).map((t) => badge(`Tag ${t}`, 'info')))),
+      h('div', null, h('h1', null, topic.title), topic.description ? h('p', { class: 'lead' }, topic.description) : null,
+        h('div', { class: 'btn-row' }, badge(L.topicStatus[topic.status], topic.status === 'aktif' ? 'ok' : ''), (topic.nadine_tags || []).map((t) => badge(`Tag ${t}`)))),
       h('div', { class: 'actions no-print' },
-        btn('Cetak perjalanan', () => window.print()),
-        isEditor() ? btn('Ubah topik', editTopic) : null,
-        isAdmin() ? btn('Hapus', delTopic, 'btn-danger') : null,
-        isEditor() ? btn('+ Rapat manual', () => newMeeting(id).catch(showError)) : null,
-        letters && isEditor() ? btn('✉ Tempel dari Nadine', () => pasteLetters({ topicId: id }).catch(showError)) : null,
-        isEditor() ? btn('⬆ Rapat dari dokumen', () => meetingFromDocuments(id).catch(showError), 'btn-primary') : null)),
+        isEditor() ? btn([icon('upload'), 'Rapat dari dokumen'], () => meetingFromDocuments(id).catch(showError), 'btn-primary') : null,
+        letters && isEditor() ? btn([icon('letter'), 'Tempel dari Nadine'], () => pasteLetters({ topicId: id }).catch(showError)) : null,
+        isEditor() ? menu('Lainnya',
+          btn('Rapat manual', () => newMeeting(id).catch(showError)),
+          btn('Ubah topik', editTopic),
+          btn('Cetak perjalanan', () => window.print()),
+          isAdmin() ? btn('Hapus topik', delTopic, 'btn-danger') : null) : btn([icon('print'), 'Cetak perjalanan'], () => window.print()))),
     timelineGraphic(meetings, decisions, actions),
-    topic.description ? h('p', null, topic.description) : null,
-    h('div', { class: 'card soft' },
-      h('h3', null, '🧭 Panduan cepat untuk pengganti / anggota baru'),
-      h('div', { class: 'grid grid-3', style: 'margin:10px 0' },
-        h('div', { class: 'stat' }, h('b', null, meetings.length), h('span', { class: 'muted small' }, 'rapat tercatat')),
-        h('div', { class: 'stat' }, h('b', null, decisions.length), h('span', { class: 'muted small' }, 'keputusan & kesimpulan')),
-        h('div', { class: 'stat' }, h('b', { style: openActs.length ? 'color:var(--warn)' : '' }, openActs.length), h('span', { class: 'muted small' }, 'tindak lanjut masih terbuka'))),
-      topic.background ? [h('h4', null, 'Latar belakang & konteks'), pre(topic.background)] : h('p', { class: 'muted small' }, 'Latar belakang belum diisi. Klik "Ubah topik" untuk menambahkan konteks bagi pendatang baru.'),
-      lastFinal ? [h('h4', { style: 'margin-top:12px' }, `Posisi terakhir (Rapat ke-${mIndex.get(lastFinal.id)}, ${fmtDate(lastFinal.meeting_date, false)})`), pre(lastFinal.summary)] : null,
-      h('p', { class: 'muted small', style: 'margin-top:10px' }, 'Cara membaca: ikuti tab "Perjalanan" dari atas ke bawah, lalu lihat "Keputusan" untuk rekap semua yang sudah diputuskan, dan "Tindak lanjut" untuk pekerjaan yang masih berjalan.')),
     tabs('topic:' + id, [
+      { id: 'overview', label: 'Gambaran umum', render: overview },
       { id: 'journey', label: 'Perjalanan', count: meetings.length, render: journey },
       { id: 'letters', label: 'Naskah', count: letters ? letters.length : null, render: () => (letters ? tabLetters(T) : lettersNotReady()) },
       { id: 'decisions', label: 'Keputusan', count: decisions.length, render: decisionTable },
@@ -767,7 +811,7 @@ function tabLetters(T) {
       h('li', null, 'Di Nadine, saring daftar disposisi atau konsep dengan tagnya.'),
       h('li', null, 'Blok kartu suratnya, lalu salin. Satu halaman sekaligus juga boleh.'),
       h('li', null, 'Kembali ke halaman ini, lalu tekan Ctrl+V atau Cmd+V. Di HP, ketuk tombol di bawah.')),
-    h('div', { class: 'btn-row' }, btn('✉ Tempel dari Nadine', () => pasteLetters({ topicId: topic.id }).catch(showError), 'btn-primary'), btn('Isi manual', () => editLetter(topic.id).then((r) => r && rerender()).catch(showError)))]
+    h('div', { class: 'btn-row' }, btn([icon('letter'), 'Tempel dari Nadine'], () => pasteLetters({ topicId: topic.id }).catch(showError), 'btn-primary'), btn('Isi manual', () => editLetter(topic.id).then((r) => r && rerender()).catch(showError)))]
       : empty('Belum ada naskah.'));
 
   const byId = new Map(letters.map((l) => [l.id, l])); const byKey = new Map(letters.map((l) => [l.kunci, l]));
@@ -1342,7 +1386,7 @@ async function viewMeeting(id) {
     if (m.status !== 'final' && !signed.length) return null;
     return h('div', { class: 'card' },
       h('div', { class: 'card-head' }, h('h3', null, 'Notulen bertanda tangan'),
-        m.status === 'final' && isEditor() ? btn('⬆ Unggah pindaian', uploadSigned, 'btn-sm btn-primary no-print') : null),
+        m.status === 'final' && isEditor() ? btn([icon('upload'), 'Unggah pindaian'], uploadSigned, 'btn-sm btn-primary no-print') : null),
       h('p', { class: 'muted small' }, 'Pindaian notulen final yang sudah ditandatangani. Disimpan permanen dan tidak memengaruhi sidik digital notulen.'),
       signed.length ? h('div', { class: 'table-wrap' }, h('table', null,
         h('thead', null, h('tr', null, ['Nama file', 'Ukuran', 'Diunggah', 'SHA-256', 'Untuk versi (hash)', ''].map((x) => h('th', null, x)))),
@@ -1355,7 +1399,7 @@ async function viewMeeting(id) {
   };
   const tabFiles = () => h('div', null, signedCard(), h('div', { class: 'card' },
     h('div', { class: 'card-head' }, h('h3', null, 'Materi & file'),
-      h('div', { class: 'btn-row no-print' }, atts.length || signed?.length ? btn('Cek keaslian file', checkFile, 'btn-sm') : null, editable ? btn('⬆ Unggah dokumen', uploadFiles, 'btn-sm btn-primary') : null)),
+      h('div', { class: 'btn-row no-print' }, atts.length || signed?.length ? btn('Cek keaslian file', checkFile, 'btn-sm') : null, editable ? btn([icon('upload'), 'Unggah dokumen'], uploadFiles, 'btn-sm btn-primary') : null)),
     editable ? h('p', { class: 'muted small no-print' }, 'Undangan/ND (PDF Nadine atau Word), materi (Word, Excel, PowerPoint, PDF), transkrip (TXT/Word), daftar hadir, dan foto bisa diunggah sekaligus. Jenis dokumen dikenali otomatis; isi undangan dipakai untuk melengkapi info rapat, transkrip langsung masuk ke tab Transkrip, dan daftar hadir ke tab Peserta.') : null,
     atts.length ? h('div', { class: 'table-wrap' }, h('table', null,
       h('thead', null, h('tr', null, ['Nama file', 'Jenis', 'Ukuran', 'Diunggah', 'SHA-256', ''].map((x) => h('th', null, x)))),
@@ -1421,24 +1465,29 @@ async function viewMeeting(id) {
 
   // ---------- Render ----------
   return h('div', null,
-    h('div', { class: 'breadcrumb' }, h('a', { href: '#/' }, 'Beranda'), ' / ', h('a', { href: `#/topic/${m.topic_id}` }, m.topic?.title), ` / Rapat ke-${idx + 1}`),
+    h('div', { class: 'crumbs' },
+      h('div', { class: 'breadcrumb' }, h('a', { href: '#/' }, 'Beranda'), ' / ', h('a', { href: `#/topic/${m.topic_id}` }, m.topic?.title), ` / Rapat ke-${idx + 1}`),
+      prev || next ? h('nav', { class: 'pager no-print', 'aria-label': 'Rapat lain pada topik ini' },
+        prev ? h('a', { href: `#/meeting/${prev.id}`, title: prev.title, 'aria-label': `Rapat sebelumnya: ${prev.title}` }, icon('left'), h('span', null, 'Sebelumnya')) : null,
+        next ? h('a', { href: `#/meeting/${next.id}`, title: next.title, 'aria-label': `Rapat berikutnya: ${next.title}` }, h('span', null, 'Berikutnya'), icon('right')) : null) : null),
     h('div', { class: 'page-head' },
       h('div', null, h('h1', null, m.title),
-        h('div', { class: 'btn-row' }, m.status === 'final' ? badge('FINAL · terkunci', 'ok') : badge('DRAFT', 'warn'), badge(fmtDate(m.meeting_date)),
-          m.start_time ? badge(`${fmtTime(m.start_time)}${m.end_time ? '–' + fmtTime(m.end_time) : ''}`) : null, m.location ? badge(m.location) : null)),
+        h('div', { class: 'facts' }, m.status === 'final' ? badge([icon('lock'), 'Final, terkunci'], 'ok') : badge('Draft', 'warn'), h('span', null, icon('calendar'), fmtDate(m.meeting_date)),
+          m.start_time ? h('span', null, icon('clock'), `${fmtTime(m.start_time)}${m.end_time ? '–' + fmtTime(m.end_time) : ''}`) : null, m.location ? h('span', null, icon('pin'), h('span', null, m.location)) : null)),
       h('div', { class: 'actions no-print' },
-        h('a', { class: 'btn', href: `#/meeting/${id}/print` }, 'Cetak notulen'),
-        editable ? btn('Ubah info', editInfo) : null,
-        editable ? btn('Hapus', delMeeting, 'btn-danger') : null,
-        m.status === 'final' && isAdmin() ? btn('Buka kembali', reopen) : null,
-        editable && aiEnabled() ? btn('✨ Susun notulen (AI)', () => runAiNotulen(D).catch(showError), 'btn-gold') : null,
-        editable ? btn('Finalisasi', finalize, 'btn-ok') : null)),
+        editable && aiEnabled() ? btn([icon('spark'), 'Susun notulen (AI)'], () => runAiNotulen(D).catch(showError), 'btn-gold') : null,
+        h('a', { class: 'btn', href: `#/meeting/${id}/print` }, icon('print'), 'Cetak notulen'),
+        menu('Lainnya',
+          editable ? btn('Ubah info rapat', editInfo) : null,
+          m.status === 'final' && isAdmin() ? btn('Buka kembali', reopen) : null,
+          editable ? btn('Hapus rapat', delMeeting, 'btn-danger') : null))),
     m.status === 'final' ? h('div', { class: 'notice ok' }, `Notulen FINAL sejak ${fmtDT(m.finalized_at)} oleh ${personName(m.finalized_by)}. Data terkunci; koreksi melalui Addendum. Hash: `, h('span', { class: 'mono' }, m.content_hash)) : null,
     m.status === 'draft' && m.reopen_reason ? h('div', { class: 'notice' }, 'Rapat ini dibuka kembali oleh admin. Alasan: ' + m.reopen_reason) : null,
-    m.status === 'draft' && isEditor() ? h('div', { class: 'notice info no-print' }, 'Urutan pengisian: 1) Peserta → 2) Pembahasan (agenda, usulan, sikap, keputusan) → 3) Ringkasan → 4) Transkrip & file → 5) Finalisasi.') : null,
-    h('div', { class: 'btn-row no-print', style: 'justify-content:space-between;margin-bottom:10px' },
-      prev ? h('a', { href: `#/meeting/${prev.id}`, class: 'small' }, `← Rapat sebelumnya: ${short(prev.title, 50)}`) : h('span'),
-      next ? h('a', { href: `#/meeting/${next.id}`, class: 'small' }, `Rapat berikutnya: ${short(next.title, 50)} →`) : h('span')),
+    editable ? h('div', { class: 'steps no-print' },
+      h('ol', null, [['parts', 'Peserta', parts.length], ['discussion', 'Pembahasan', agenda.length], ['summary', 'Ringkasan', m.summary], ['transcripts', 'Transkrip', trans.length], ['files', 'Materi & file', atts.length]]
+        .map(([tab, label, done], i) => h('li', { class: done ? 'done' : '' }, btn([h('span', { class: 'step-no' }, done ? icon('check') : i + 1), label, h('span', { class: 'sr-only' }, done ? ' (sudah diisi)' : ' (belum diisi)')],
+          () => document.querySelector(`.tabs [data-id="${tab}"]`)?.click())))),
+      btn([icon('lock'), 'Finalisasi'], finalize, 'btn-ok')) : null,
     tabs('meeting', [
       { id: 'summary', label: 'Ringkasan', render: tabSummary },
       { id: 'parts', label: 'Peserta', count: parts.length, render: tabParts },
@@ -1594,7 +1643,7 @@ async function viewSearch(params) {
   const q = (params.get('q') || '').trim();
   const input = h('input', { type: 'search', value: q, placeholder: 'Kata kunci…' });
   const head = h('div', null, h('h1', null, 'Pencarian'),
-    h('form', { class: 'searchbar card', onsubmit: (e) => { e.preventDefault(); location.hash = `#/search?q=${encodeURIComponent(input.value.trim())}`; } }, input, h('button', { type: 'submit', class: 'btn-primary' }, 'Cari')));
+    h('form', { class: 'searchbar', onsubmit: (e) => { e.preventDefault(); location.hash = `#/search?q=${encodeURIComponent(input.value.trim())}`; } }, icon('search'), input, h('button', { type: 'submit' }, 'Cari')));
   if (q.length < 2) return h('div', null, head, h('p', { class: 'muted' }, 'Masukkan minimal 2 karakter. Pencarian mencakup judul & ringkasan rapat, notulensi, agenda, usulan, keputusan, tindak lanjut, naskah, dan isi transkrip.'));
   const s = q.replace(/[,()%*\\]/g, ' ').trim();
   const like = `%${s}%`;
@@ -1611,8 +1660,8 @@ async function viewSearch(params) {
     runOptional(sb.from('topic_actions').select('id,task,progress_note,pic,topic:topics(id,title)').or(`task.ilike.${like},progress_note.ilike.${like},pic.ilike.${like}`).limit(30)).then((r) => r || []),
   ]);
   const total = topics.length + meetings.length + agendas.length + proposals.length + decisions.length + actions.length + transcripts.length + docs.length + letters.length + topicActs.length;
-  const item = (href, title, sub, text) => h('div', { style: 'padding:8px 0;border-bottom:1px solid var(--border)' },
-    h('a', { href, class: 'who' }, title), sub ? h('span', { class: 'meta-line' }, ' · ', sub) : null, text ? h('div', { class: 'small pre' }, highlight(snippet(text, s), s)) : null);
+  const item = (href, title, sub, text) => h('div', { class: 'hit' },
+    h('a', { href, class: 'who' }, title), sub ? h('div', { class: 'meta-line' }, sub) : null, text ? h('div', { class: 'small pre' }, highlight(snippet(text, s), s)) : null);
   const mSub = (mm) => mm ? `${mm.title} (${fmtDate(mm.meeting_date, false)})` : '';
   const group = (title, rows, fn) => rows.length ? h('div', { class: 'card' }, h('h3', null, `${title} (${rows.length})`), rows.map(fn)) : null;
   const pick = (...vals) => vals.find((v) => v && v.toLowerCase().includes(s.toLowerCase())) || vals.find(Boolean);
@@ -1717,7 +1766,7 @@ function timelineGraphic(meetings, decisions, actions) {
   if (!meetings.length) return null;
   const days = (a, b) => Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 86400000);
   const first = meetings[0].meeting_date; const last = meetings.at(-1).meeting_date;
-  const track = h('div', { class: 'tlg-track', style: `min-width:${meetings.length * 150}px` });
+  const track = h('div', { class: 'tlg-track' + (meetings.length <= 4 ? ' few' : ''), style: `min-width:${meetings.length * 150}px` });
   meetings.forEach((m, i) => {
     const nd = decisions.filter((d) => d.meeting_id === m.id).length;
     const na = actions.filter((a) => a.meeting_id === m.id && ['belum', 'proses'].includes(a.status)).length;
@@ -1740,9 +1789,9 @@ function timelineGraphic(meetings, decisions, actions) {
   });
   return h('div', { class: 'card tlg' },
     h('div', { class: 'card-head' }, h('h3', { style: 'margin:0' }, 'Lini masa'),
-      h('span', { class: 'muted small' }, `${fmtDate(first, false)} – ${fmtDate(last, false)} · ${days(first, last)} hari · ${meetings.length} rapat`)),
+      h('span', { class: 'muted small' }, `${meetings.length} rapat dalam ${days(first, last)} hari`)),
     h('div', { class: 'tlg-scroll' }, track),
-    h('div', { class: 'tlg-legend' }, h('span', { class: 'tlg-key final' }), 'Final (terkunci)', h('span', { class: 'tlg-key' }), 'Draft', h('span', { class: 'muted' }, ' · klik untuk melihat ringkasan rapat')));
+    h('div', { class: 'tlg-legend' }, h('span', { class: 'tlg-key final' }), 'Final (terkunci)', h('span', { class: 'tlg-key' }), 'Draft', h('span', { class: 'muted no-print' }, 'Pilih rapat untuk melihatnya')));
 }
 
 // =====================================================================
@@ -1784,7 +1833,7 @@ function pickAndAnalyze({ title, intro }) {
   return new Promise((resolve) => {
     const input = h('input', { type: 'file', multiple: true });
     const drop = h('label', { class: 'dropzone' }, input,
-      h('div', { style: 'font-size:1.6rem' }, '⬆'),
+      icon('upload'),
       h('b', null, 'Klik atau seret file ke sini'),
       h('div', { class: 'muted small' }, 'PDF (Nadine), Word, Excel, PowerPoint, TXT/VTT, foto — boleh banyak sekaligus, maks. 50 MB per file'));
     ['dragover', 'dragenter'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
@@ -1942,7 +1991,7 @@ async function callAi(meetingId, task, provider, instructions) {
 async function runAiNotulen(D) {
   const nDoc = D.atts.filter((a) => a.extracted_text).length;
   const opt = await formModal({
-    title: '✨ Susun notulen dengan AI',
+    title: 'Susun notulen dengan AI',
     intro: `AI akan membaca ${D.trans.length} transkrip, ${nDoc} dokumen, data rapat, dan ringkasan rapat-rapat sebelumnya pada topik ini, lalu menyusun draf ringkasan, notulensi, agenda, usulan & sikap peserta, keputusan, dan tindak lanjut. Hasilnya ditampilkan dulu untuk Anda periksa.${!D.trans.length && !nDoc ? ' ⚠ Belum ada transkrip/dokumen sehingga hasil akan terbatas.' : ''}`,
     fields: [
       { name: 'provider', label: 'Mesin AI', type: 'select', options: PROVIDER_OPTS },
@@ -2101,7 +2150,7 @@ function tabReport(D, editable) {
     toast('Laporan disusun dari data rapat', 'ok');
   });
   const withAi = go(async () => {
-    const opt = await formModal({ title: '✨ Susun ND Laporan Rapat dengan AI',
+    const opt = await formModal({ title: 'Susun ND Laporan Rapat dengan AI',
       intro: 'AI menyusun nota dinas laporan dengan format: pelaksanaan, pimpinan & peserta, konteks, pokok-pokok pembahasan, kesimpulan, serta pertimbangan & usulan tindak lanjut. Notulen terstruktur yang sudah Anda periksa diprioritaskan sebagai sumber.',
       fields: [{ name: 'provider', label: 'Mesin AI', type: 'select', options: PROVIDER_OPTS },
         { name: 'instructions', label: 'Petunjuk tambahan (opsional)', type: 'textarea', rows: 3, placeholder: 'mis. tekankan posisi DJBC; usulkan agar Subdit Klasifikasi Barang menyiapkan modul praktik' }],
@@ -2148,9 +2197,9 @@ function tabReport(D, editable) {
   return h('div', null,
     h('div', { class: 'btn-row no-print', style: 'margin-bottom:10px' },
       editable ? btn(r ? 'Susun ulang dari data rapat' : 'Susun dari data rapat', fromData, r ? '' : 'btn-primary') : null,
-      editable && aiEnabled() ? btn('✨ Susun dengan AI', withAi, 'btn-gold') : null,
+      editable && aiEnabled() ? btn([icon('spark'), 'Susun dengan AI'], withAi, 'btn-gold') : null,
       r && editable ? btn('Ubah', edit) : null,
-      r ? btn('⬇ Unduh .docx', dl, 'btn-primary') : null),
+      r ? btn([icon('download'), 'Unduh .docx'], dl, 'btn-primary') : null),
     h('p', { class: 'muted small no-print' }, 'Nota Dinas laporan rapat mengikuti format baku. Unduh sebagai .docx lalu unggah ke Nadine; [@NomorND] dan [@TanggalND] terisi otomatis saat penomoran.',
       r?.generated_by ? ` Sumber draf: ${r.generated_by}.` : ''),
     r ? h('div', { class: 'nd-paper' }, reportPreview(r, { lampiran: lamp }))

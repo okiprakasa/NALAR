@@ -152,8 +152,8 @@ Buka aplikasi lalu **Daftar akun baru**. **Pengguna pertama otomatis menjadi Adm
 7. Bila perlu tanda tangan basah: **Cetak notulen**, tandatangani, pindai, lalu unggah di tab **Materi & file → Unggah pindaian**.
 
 ### Cara manual
-1. **Topik baru**, misalnya *"Pelatihan Teknis Metode Pengujian CPO TA 2026"*. Isi **Latar belakang** selengkap mungkin, karena ini bagian pertama yang dibaca pengganti Anda.
-2. **Rapat baru** di topik tersebut. Isi tanggal, pimpinan, notulis, dan nomor undangan.
+1. Di Beranda, pilih **Buat baru → Topik baru**, misalnya *"Pelatihan Teknis Metode Pengujian CPO TA 2026"*. Isi **Latar belakang** selengkap mungkin, karena ini bagian pertama yang dibaca pengganti Anda.
+2. Di halaman topik tersebut, pilih **Lainnya → Rapat manual**. Isi tanggal, pimpinan, notulis, dan nomor undangan.
 3. Tab **Peserta**: tambah satu per satu, *tempel daftar* dari Excel, atau *salin dari rapat sebelumnya*.
 4. Tab **Pembahasan & keputusan**, untuk setiap agenda:
    - tulis jalannya pembahasan,
