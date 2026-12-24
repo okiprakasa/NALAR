@@ -178,6 +178,30 @@ select uji.benar((select s.content_hash <> m.content_hash from public.signed_min
 delete from public.meetings where id = :rapat2;
 select uji.benar(not exists (select 1 from public.meetings where id = :rapat2), 'rapat draft yang memakai AI dapat dihapus');
 
+-- ---------- Naskah Nadine per topik ----------
+select uji.masuk(:editor, 'editor@contoh.test');
+update public.topics set nadine_tags = '{TOPIK_A}' where id = :topik;
+insert into public.topic_letters (id, topic_id, nomor, hal, jenis, urgensi, created_by) values ('00000000-0000-4000-8000-0000000000d1', :topik, 'UND-1/CTH 5/2026', 'Undangan rapat contoh', 'undangan', 'segera', :viewer);
+select uji.benar((select kunci = 'UND-1/CTH5/2026' and created_by = :editor from public.topic_letters), 'naskah dapat ditambah pada topik yang punya rapat final, pencatatnya dari sesi login');
+select uji.benar((select valid from public.verify_meeting(:rapat)), 'menambah naskah dan tag topik tidak mengubah sidik digital');
+insert into public.topic_letters (topic_id, nomor, hal) values (:topik, 'und-1/CTH5/2026', 'Undangan rapat contoh') on conflict (topic_id, kunci) do nothing;
+select uji.benar((select count(*) from public.topic_letters) = 1, 'nomor yang sama hanya tercatat sekali per topik');
+select uji.ditolak(format('insert into public.topic_letters (topic_id, hal) values (%L, ''x'')', :topik), 'null value', 'naskah wajib bernomor atau ber-ID Nadine');
+select uji.ditolak(format('insert into public.topic_letters (topic_id, nomor, hal, urgensi) values (%L, ''R-1/CTH/2026'', ''x'', ''rahasia'')', :topik), 'check constraint', 'urgensi rahasia ditolak database');
+insert into public.topics (id, title) values ('00000000-0000-4000-8000-0000000000b9', 'Topik lain');
+select uji.ditolak('insert into public.topic_actions (topic_id, letter_id, task) values (''00000000-0000-4000-8000-0000000000b9'', ''00000000-0000-4000-8000-0000000000d1'', ''x'')', 'foreign key', 'tindak lanjut tidak dapat menunjuk naskah topik lain');
+insert into public.topic_actions (topic_id, letter_id, task, due_date) values (:topik, '00000000-0000-4000-8000-0000000000d1', 'Menyiapkan bahan contoh', '2026-12-30');
+delete from public.topic_letters;
+select uji.benar((select letter_id is null and topic_id = :topik from public.topic_actions), 'tindak lanjut tetap ada setelah naskahnya dikeluarkan');
+select uji.masuk(:viewer, 'viewer@contoh.test');
+select uji.benar((select count(*) from public.topic_actions) = 1, 'pembaca dapat melihat tindak lanjut topik');
+select uji.nol_baris('update public.topic_actions set status = ''selesai'' ', 'pembaca tidak dapat mengubah tindak lanjut topik');
+select uji.ditolak(format('insert into public.topic_letters (topic_id, nomor, hal) values (%L, ''ND-9/CTH/2026'', ''x'')', :topik), 'row-level security', 'pembaca tidak dapat menambah naskah');
+select uji.masuk(:baru, 'baru@contoh.test');
+select uji.benar((select count(*) from public.topic_actions) = 0, 'akun yang belum disetujui tidak melihat naskah dan tindak lanjut');
+select uji.masuk(:admin, 'admin@contoh.test');
+delete from public.topics where id = '00000000-0000-4000-8000-0000000000b9';
+
 -- ---------- Jejak audit ----------
 select uji.benar((select valid and total > 0 from public.verify_audit_chain()), 'rantai audit utuh');
 select uji.ditolak('delete from public.audit_log', 'permission denied', 'admin aplikasi tidak dapat menghapus audit');

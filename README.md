@@ -48,6 +48,8 @@ Repo GitHub hanya berisi **kode**. Data rapat tersimpan di Supabase dan hanya bi
 | Lini masa grafis | Halaman topik menampilkan urutan rapat (rapat ke-n, tanggal, jarak hari, jumlah keputusan, status final/draft). Klik untuk melompat ke ringkasan rapat tersebut |
 | Unggah langsung | Undangan/ND (PDF Nadine atau Word), materi (Word, Excel, PowerPoint, PDF), transkrip (TXT/Word/VTT), daftar hadir, dan foto bisa diunggah sekaligus. Jenis dokumen dikenali otomatis dan isinya dibaca di browser |
 | Info rapat otomatis | Dari undangan/ND terbaca: nomor, tanggal surat, hal, penerima, hari/tanggal, jam, tempat/tautan, agenda, pimpinan rapat, dan penandatangan. **Rapat dari dokumen** langsung membuat rapat baru dari undangan |
+| **Naskah Nadine per topik** | Salin kartu surat dari daftar Nadine, lalu tekan Ctrl+V di Beranda atau halaman topik. Surat dikumpulkan menurut **tag**, surat yang sama tidak dicatat dua kali, dan undangan yang jadwalnya berubah ditandai. Tersusun di laci arsip 3D yang bisa digeser menurut waktu. Naskah yang terbaca bertanda rahasia atau terbatas dibuang |
+| Baca isi surat | Dari PDF atau Word, tanpa AI dan tanpa menyimpan berkasnya: undangan menjadi rapat baru, perubahan jadwal memperbarui rapat draf, dan hasil rapat memberi usulan tindak lanjut beserta PIC dan tenggatnya. Semuanya diperiksa dulu sebelum disimpan |
 | Daftar hadir otomatis | Daftar kehadiran (ekspor aplikasi kehadiran Kemenkeu) diubah menjadi daftar peserta (nama, unit, luring/daring) |
 | ✨ Notulen oleh AI | Claude atau Gemini membaca transkrip, undangan, materi, dan ringkasan rapat sebelumnya, lalu menyusun draf ringkasan, notulensi, pemetaan "Speaker 1 → nama", agenda, usulan dan sikap peserta, keputusan, dan tindak lanjut. Hasil **ditinjau dulu** sebelum disimpan |
 | **ND Laporan Rapat (.docx)** | Format Nota Dinas laporan rapat (kop, Yth/Dari/Sifat/Lampiran/Hal/Tanggal, butir 1./a./1), penutup, tanda tangan elektronik, lampiran tabel opsional). Bisa disusun dari data rapat **tanpa AI** atau **dengan AI**, diedit, lalu diunduh. `[@NomorND]` dan `[@TanggalND]` dipertahankan untuk Nadine |
@@ -133,6 +135,12 @@ Buka aplikasi lalu **Daftar akun baru**. **Pengguna pertama otomatis menjadi Adm
 ---
 
 ## Alur pemakaian
+
+### Mengumpulkan surat Nadine per topik
+1. Di Nadine, saring daftar disposisi atau konsep dengan tagnya, blok kartunya, lalu salin.
+2. Di Beranda atau halaman topik, tekan **Ctrl+V** (Mac: Cmd+V). Di HP, ketuk **✉ Tempel dari Nadine** dulu.
+3. Pilih topik untuk tiap tag, periksa daftarnya, lalu **Simpan**. Tanda gembok kadang tidak ikut tersalin, jadi hapus centang pada naskah yang rahasia.
+4. Di tab **Naskah**, klik **Baca isi** pada undangan atau hasil rapat untuk mengambil jadwal dan tindak lanjutnya.
 
 ### Cara cepat (dari dokumen)
 1. Buka topik, lalu klik **⬆ Rapat dari dokumen**. Seret sekaligus undangan PDF dari Nadine, file transkrip (.docx/.txt), materi (.pptx/.xlsx/.docx/.pdf), dan daftar hadir.

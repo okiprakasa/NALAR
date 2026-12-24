@@ -781,6 +781,76 @@ create policy "mf_delete" on storage.objects for delete to authenticated
          and not exists (select 1 from public.signed_minutes s where s.storage_path = objects.name));
 
 -- =====================================================================
+-- 8B. NASKAH NADINE PER TOPIK
+--    Kepala surat (nomor, tanggal, hal) dari Nadine yang dikumpulkan menurut tagnya, dan tindak lanjut
+--    yang berasal dari surat, bukan dari rapat. Isi surat tidak disimpan. Di luar meeting_snapshot,
+--    jadi tetap dapat ditambah setelah rapat di topik itu final dan tidak mengubah sidik digital.
+-- =====================================================================
+alter table public.topics add column if not exists nadine_tags text[] not null default '{}';
+
+create table if not exists public.topic_letters (
+  id          uuid primary key default gen_random_uuid(),
+  topic_id    uuid not null references public.topics(id) on delete cascade,
+  nomor       text,
+  hal         text not null check (btrim(hal) <> ''),
+  jenis       text not null default 'lain' check (jenis in ('undangan','jadwal','permintaan','hasil','tanggapan','aturan','lain')),
+  asal        text not null default 'masuk' check (asal in ('masuk','keluar')),
+  -- Sengaja tanpa rahasia/terbatas: naskah tertutup tidak dicatat di sini
+  urgensi     text check (urgensi in ('biasa','segera','sangat segera','penting')),
+  tanggal     date,
+  nadine_id   text check (nadine_id ~ '^[0-9]{5,12}$'),
+  tag         text[] not null default '{}',
+  rujukan     text[] not null default '{}',   -- nomor surat lain yang disebut di isinya
+  note        text,
+  -- Satu surat bisa datang lewat dua disposisi; nomor yang sama hanya dicatat sekali per topik
+  kunci       text not null generated always as (coalesce(upper(regexp_replace(nomor, '\s+', '', 'g')), 'ID:' || nadine_id)) stored,
+  created_by  uuid default auth.uid() references public.profiles(id),
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now(),
+  unique (topic_id, kunci),
+  unique (id, topic_id)
+);
+
+create table if not exists public.topic_actions (
+  id             uuid primary key default gen_random_uuid(),
+  topic_id       uuid not null references public.topics(id) on delete cascade,
+  letter_id      uuid,
+  task           text not null check (btrim(task) <> ''),
+  pic            text,
+  due_date       date,
+  status         text not null default 'belum' check (status in ('belum','proses','selesai','batal')),
+  progress_note  text,
+  created_by     uuid default auth.uid() references public.profiles(id),
+  created_at     timestamptz not null default now(),
+  updated_at     timestamptz not null default now(),
+  -- Surat asalnya harus di topik yang sama; bila suratnya dikeluarkan, tindak lanjutnya tetap ada
+  foreign key (letter_id, topic_id) references public.topic_letters(id, topic_id) on delete set null (letter_id)
+);
+create index if not exists idx_topic_actions on public.topic_actions(topic_id, status, due_date);
+
+do $$
+declare t text;
+begin
+  foreach t in array array['topic_letters','topic_actions'] loop
+    execute format('drop trigger if exists trg_touch on public.%I', t);
+    execute format('create trigger trg_touch before update on public.%I for each row execute function public.touch_updated_at()', t);
+    execute format('drop trigger if exists trg_audit on public.%I', t);
+    execute format('create trigger trg_audit after insert or update or delete on public.%I for each row execute function public.audit_trigger()', t);
+    execute format('drop trigger if exists trg_creator on public.%I', t);
+    execute format('create trigger trg_creator before insert on public.%I for each row execute function public.set_creator()', t);
+    execute format('alter table public.%I enable row level security', t);
+    execute format('drop policy if exists p_read on public.%I', t);
+    execute format('drop policy if exists p_ins on public.%I', t);
+    execute format('drop policy if exists p_upd on public.%I', t);
+    execute format('drop policy if exists p_del on public.%I', t);
+    execute format('create policy p_read on public.%I for select to authenticated using (public.is_viewer())', t);
+    execute format('create policy p_ins on public.%I for insert to authenticated with check (public.is_editor())', t);
+    execute format('create policy p_upd on public.%I for update to authenticated using (public.is_editor()) with check (public.is_editor())', t);
+    execute format('create policy p_del on public.%I for delete to authenticated using (public.is_editor())', t);
+  end loop;
+end $$;
+
+-- =====================================================================
 -- 9. IZIN AKSES API (GRANT)
 --    Sejak 30-10-2026 Supabase tidak lagi memberi izin otomatis untuk tabel baru.
 --    GRANT hanya membuka pintu ke tabel; baris yang boleh dilihat/diubah tetap diatur RLS di atas.
@@ -791,13 +861,14 @@ declare t text;
 begin
   foreach t in array array['profiles','topics','meetings','meeting_participants','agenda_items','proposals','proposal_positions',
                            'decisions','action_items','transcripts','attachments','amendments','meeting_acknowledgments',
-                           'meeting_snapshots','audit_log','meeting_reports','app_settings','ai_runs','signed_minutes'] loop
+                           'meeting_snapshots','audit_log','meeting_reports','app_settings','ai_runs','signed_minutes',
+                           'topic_letters','topic_actions'] loop
     execute format('revoke all on table public.%I from anon, authenticated', t);
     execute format('grant select on table public.%I to authenticated', t);
     execute format('grant all on table public.%I to service_role', t);
   end loop;
   foreach t in array array['topics','meetings','meeting_participants','agenda_items','proposals','proposal_positions',
-                           'decisions','action_items','transcripts','attachments','meeting_reports'] loop
+                           'decisions','action_items','transcripts','attachments','meeting_reports','topic_letters','topic_actions'] loop
     execute format('grant insert, update, delete on table public.%I to authenticated', t);
   end loop;
   foreach t in array array['amendments','meeting_acknowledgments','ai_runs','signed_minutes'] loop

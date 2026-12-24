@@ -18,6 +18,7 @@ Nama ditulis **NALAR** (huruf besar semua) di aplikasi, dokumen, dan repo GitHub
 |---|---|
 | `js/app.js` | Semua tampilan dan alur. Router hash (`routes`), satu fungsi `view…` per halaman, `viewMeeting` memuat semua tab rapat |
 | `js/docparse.js` | Baca PDF/Word/Excel/PowerPoint di browser, kenali jenis dokumen, urai undangan dan daftar hadir |
+| `js/naskah.js` | Baca kartu dan isi surat Nadine (murni, tanpa DOM). Membuang naskah rahasia atau terbatas; jangan dilonggarkan |
 | `js/ndreport.js` | Susun ND Laporan Rapat dari data, pratinjau, ekspor `.docx` |
 | `js/config.js` | URL dan key Supabase, `APP_NAME`, `ORG_NAME`. `ping-supabase.yml` membaca URL dan key dari sini dengan `sed`; pertahankan bentuk barisnya |
 | `supabase/schema.sql` | Seluruh skema dalam satu file yang aman dijalankan ulang |
@@ -47,6 +48,10 @@ Pustaka diambil dari CDN dengan versi terkunci: supabase-js di `app.js`, sisanya
 
 ```bash
 for f in js/*.js; do node --input-type=module --check < "$f" && echo "ok $f"; done
+```
+
+```bash
+node --test tests/naskah.test.mjs
 ```
 
 ```bash
