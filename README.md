@@ -4,7 +4,7 @@
 
 <p align="center"><b>N</b>otulen, <b>A</b>genda, <b>L</b>aporan, dan <b>A</b>rsip <b>R</b>apat</p>
 
-<p align="center"><a href="https://okiprakasa.github.io/NALAR/"><b>Buka aplikasi</b></a> · <a href="#cara-memasang-20-menit-sekali-saja">Cara memasang</a> · <a href="#alur-pemakaian">Cara memakai</a></p>
+<p align="center"><a href="https://nalar.work/"><b>Buka aplikasi</b></a> · <a href="#cara-memasang-20-menit-sekali-saja">Cara memasang</a> · <a href="#alur-pemakaian">Cara memakai</a></p>
 
 NALAR menyimpan seluruh perjalanan rapat di satu tempat: **siapa mengusulkan, siapa setuju atau tidak setuju, siapa memutuskan**, dan apa tindak lanjutnya. Rapat dikelompokkan per **topik**, sehingga pengganti atau anggota baru bisa mengikuti ceritanya dari rapat pertama sampai terakhir.
 
@@ -96,12 +96,16 @@ git push -u origin main
 ```
 Lalu di GitHub buka **Settings → Pages → Source: Deploy from a branch → main / (root) → Save**. Tunggu 1–2 menit. Aplikasi bisa diakses di `https://USERNAME.github.io/NALAR/`.
 
+Berkas `CNAME` di repo ini berisi domain `nalar.work`. Hapus berkas itu dari salinan Anda, atau ganti isinya bila memakai domain sendiri.
+
 > `.gitignore` sudah mencegah folder `ContohTopicPelatihanCPO/` dan file dokumen (.docx/.pdf/.pptx/.xlsx) ikut ter-upload ke GitHub, tetapi tidak mencakup jenis lain seperti .txt, .vtt, .json, dan .jpg. Periksa `git status` sebelum commit. Repo GitHub Pages gratis harus publik, jadi **jangan commit data rapat**. Unggah data lewat aplikasi.
 
 ### 4. Atur alamat login di Supabase
 **Authentication → URL Configuration**:
 - **Site URL**: `https://USERNAME.github.io/NALAR/`
 - **Redirect URLs**: tambahkan alamat yang sama.
+
+Bila memakai domain sendiri, isi keduanya dengan alamat domain itu.
 
 Ini diperlukan agar tautan konfirmasi email dan reset password kembali ke aplikasi Anda. Huruf besar dan kecil harus persis sama, dan kedua isian ini perlu diperbarui setiap kali nama repo diganti.
 

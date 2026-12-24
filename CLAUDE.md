@@ -2,7 +2,7 @@
 
 Aplikasi web arsip rapat (Notulen, Agenda, Laporan, dan Arsip Rapat). HTML/CSS/JS statis di GitHub Pages, data di Supabase. Tanpa framework, tanpa `package.json`, tanpa langkah build. Cara memasang dan memakai ada di [README.md](README.md). Bila ada `RINGKASAN-SESI.md` (lokal, tidak ikut git), baca juga: isinya status terakhir dan pekerjaan yang belum selesai.
 
-Nama ditulis **NALAR** (huruf besar semua) di aplikasi, dokumen, dan repo GitHub. Hanya folder lokal yang bernama `Nalar`. Alamat GitHub Pages peka huruf besar: `/NALAR/`.
+Nama ditulis **NALAR** (huruf besar semua) di aplikasi, dokumen, dan repo GitHub. Hanya folder lokal yang bernama `Nalar`. Alamat aplikasi: `https://nalar.work/` (berkas `CNAME`, diatur lewat setelan GitHub Pages; jangan dihapus). Alamat lama `https://okiprakasa.github.io/NALAR/` peka huruf besar dan dialihkan ke sana. Semua jalur berkas di aplikasi harus relatif supaya berjalan di kedua alamat.
 
 ## Jangan dilanggar
 
