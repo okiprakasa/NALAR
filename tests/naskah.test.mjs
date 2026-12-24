@@ -2,7 +2,7 @@
 // Semua nomor, hal, dan tag di sini fiktif. Repo ini publik.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { bacaIsiNaskah, bacaKartu, jenisNaskah, kelompokTag, kunciNaskah, kunciUndangan, naskahTertutup, rapiTag, tandaTenggat, yangDiganti } from '../js/naskah.js';
+import { bacaIsiNaskah, bacaKartu, jenisNaskah, kelompokTag, kunciNaskah, kunciUndangan, naskahTertutup, periksaGembok, rapiTag, tandaTenggat, yangDiganti } from '../js/naskah.js';
 
 /** Pembanding ringkas dengan gaya expect */
 const expect = (a, pesan) => ({
@@ -53,6 +53,34 @@ describe('kartu Nadine untuk Topik', () => {
   it('kelompok tag menyamakan cara menulis dan mengurutkan yang terbanyak', () => {
     const { kartu: k } = bacaKartu(kartu('ND-1/CTH/2026', 'Biasa', '20 Des', 'Hasil satu', '70000051', 'Topik B') + kartu('ND-2/CTH/2026', 'Biasa', '19 Des', 'Hasil dua', '70000052', 'TOPIK_B', 'TOPIK_A'), HARI);
     expect(kelompokTag(k).map((g) => [rapiTag(g.nama), g.kartu.length])).toEqual([['topikb', 2], ['topika', 1]]);
+  });
+});
+
+/** Salinan berformat kartu Nadine seperti yang ditulis Chrome: ikon hilang, pembungkusnya tersisa. Isinya fiktif. */
+const kartuHtml = (nomor, id, sisipan = '', kepala = 'font-semibold text-sm truncate') =>
+  `<app-naskah-item class="ng-star-inserted"><div class="flex flex-col"><div class="flex flex-wrap truncate"><div class="flex"><div class="flex gap-1 truncate"><span class="${kepala}">${nomor}</span><span class="bg-danger-base border rounded-full text-white">Segera</span>${sisipan}</div></div><span class="text-sm text-gray-400">23 Des</span></div><div class="text-md font-semibold"><span class="ng-star-inserted"> Hal contoh </span></div><div class="flex"><span class="text-gray-500">Subdirektorat Contoh</span></div><div class="text-sm">ID: ${id} <span></span></div></div></app-naskah-item>`;
+const GEMBOK = '<div class="bg-red-200 rounded-full px-1 ng-star-inserted" style="background-color: rgb(1, 2, 3);"></div>';
+describe('gembok di salinan berformat', () => {
+  const baca = (html) => { const g = periksaGembok(html); return [[...g.tertutup], [...g.terperiksa]]; };
+  it('bulatan merah kosong berarti rahasia atau terbatas, dan hanya untuk kartunya sendiri', () =>
+    expect(baca(`<!--StartFragment-->${kartuHtml('ND-1/CTH/2026', '70000061')}${kartuHtml('ND-2/CTH/2026', '70000062', GEMBOK)}${kartuHtml('-', '70000063')}<!--EndFragment-->`)).toEqual([['70000062'], ['70000061', '70000063']]));
+  it('ikon gembok yang masih utuh juga dikenali', () =>
+    expect(baca(kartuHtml('ND-1/CTH/2026', '70000064', '<div class="x"><mat-icon svgicon="heroicons_outline:lock-closed"></mat-icon></div>'))).toEqual([['70000064'], []]));
+  it('bulatan merah yang tidak benar-benar kosong tetap dianggap gembok', () => {
+    for (const isi of ['<span></span>', '&nbsp;', '<br>', '<mat-icon class="x"></mat-icon>', '<i class="a"><b></b></i>']) expect(baca(kartuHtml('ND-1/CTH/2026', '70000070', GEMBOK.replace('></div>', `>${isi}</div>`))), isi).toEqual([['70000070'], []]);
+    expect(baca(kartuHtml('ND-1/CTH/2026', '70000070', '<div class="tanda-baru"><span><br></span>&nbsp;</div>'))).toEqual([[], []]);
+  });
+  it('panah konsep bukan gembok, sedangkan tanda kosong yang tidak dikenal dianggap belum pasti', () => {
+    expect(baca(kartuHtml('ND-1/CTH/2026', '70000065', '<div class="ng-star-inserted"></div>'))).toEqual([[], ['70000065']]);
+    expect(baca(kartuHtml('ND-1/CTH/2026', '70000066', '<div class="bg-tanda-baru"></div>'))).toEqual([[], []]);
+  });
+  it('tanpa format, atau bila susunan kartunya berubah, tidak ada yang dianggap terperiksa', () => {
+    for (const html of ['', undefined, 'ID: 70000067', '<p>ND-1/CTH/2026</p><p>Biasa</p><p>23 Des</p><p>ID: 70000067</p>', kartuHtml('ND-1/CTH/2026', '70000067', '', 'gaya-baru')]) expect(baca(html), String(html)).toEqual([[], []]);
+  });
+  it('kartu bergembok dibuang beserta tagnya walau teksnya tampak biasa', () => {
+    const h = bacaKartu(kartu('ND-1/CTH/2026', 'Biasa', '20 Des', 'Hal rahasia', '70000068', 'TAG_RAHASIA') + kartu('ND-2/CTH/2026', 'Biasa', '20 Des', 'Hal terbuka', '70000069', 'TOPIK_A'), HARI, 'masuk', new Set(['70000068']));
+    expect(h.kartu.map((x) => [x.hal, x.tag])).toEqual([['Hal terbuka', ['TOPIK_A']]]);
+    expect(h.tertutup).toBe(1);
   });
 });
 

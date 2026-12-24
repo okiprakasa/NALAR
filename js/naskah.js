@@ -42,7 +42,7 @@ export function jenisNaskah(hal) {
 
 const TINGKAT = 'sangat segera|segera|biasa|penting';
 const KEPALA = new RegExp(String.raw`^(?:(-|(?=.*\d)(?=.*/)\S.{2,99}?)\s+)?(${TINGKAT})$`, 'i');
-/** Tanda gembok Nadine kadang ikut tersalin sebagai nama ikonnya. */
+/** Label rahasia atau terbatas yang tertulis. Gembok yang hanya berupa ikon dikenali periksaGembok. */
 const TERTUTUP = /^(?:(?:sangat\s+)?rahasia|terbatas|konfidensial|lock(?:_\w+)?|enhanced_encryption)$/i;
 const TERTUTUP_DI_KEPALA = /(?:^|\s)(?:(?:sangat\s+)?rahasia|terbatas|konfidensial)$/i;
 const BUKAN_ISI = /^(?:content_copy|none|article|selengkapnya|\d{1,3}|check_box\w*|star\w*|more_vert)$/i;
@@ -56,8 +56,39 @@ function tanggalKartu(teks, nomor, hariIni) {
   return Number(dekat.slice(5, 7)) <= 2 ? null : cariTanggal(teks, tahun);
 }
 
+const ID_KARTU = /\bID(?:\s+Nadine)?(?:\s|&nbsp;)*:(?:\s|&nbsp;)*(\d{5,12})(?!\d)/gi;
+/** Elemen bergaya yang tidak berisi tulisan, juga bila bersarang: bisa jadi bekas ikon yang tidak dikenal. Panah pada konsep tidak dihitung. */
+function adaTandaKosong(html) {
+  let sisa = html.replace(/&nbsp;|<br\b[^>]*>/gi, ''), ada = false, lama;
+  do {
+    lama = sisa;
+    sisa = sisa.replace(/<([a-z][\w-]*)\b([^>]*)>\s*<\/\1>/gi, (_, _tag, atribut) => { ada ||= /\bclass="(?!\s*(?:ng-star-inserted\s*)?")/i.test(atribut); return ''; });
+  } while (sisa !== lama);
+  return ada;
+}
+/**
+ * Gembok (rahasia atau terbatas) di kartu Nadine hanya ikon, jadi tidak pernah ada di salinan teksnya.
+ * Di salinan berformat ikonnya juga hilang, dan yang tersisa bulatan merah kosong di antara nomor dan tanggal.
+ * "terperiksa" berisi ID yang susunan kartunya dikenali. Selain itu gemboknya tidak bisa dipastikan.
+ */
+export function periksaGembok(html) {
+  const tertutup = new Set(), terperiksa = new Set(), isi = (html || '').replace(/<!--[\s\S]*?-->/g, '');
+  let lewat = 0;
+  for (const m of isi.matchAll(ID_KARTU)) {
+    const potongan = isi.slice(lewat, m.index), mulai = potongan.toLowerCase().lastIndexOf('<app-naskah-item');
+    lewat = m.index + m[0].length;
+    const kartu = potongan.slice(Math.max(0, mulai)), nomor = kartu.search(/class="[^"]*\bfont-semibold\b/i);
+    const tanggal = nomor < 0 ? -1 : kartu.slice(nomor).search(/>\s*\d{1,2}\s+[a-z]{3,9}\.?(?:\s+\d{4})?\s*</i);
+    const kepala = tanggal < 0 ? '' : kartu.slice(nomor, nomor + tanggal + 1);
+    if (/lock-closed|fi-lock/i.test(kartu) || /\bbg-red-200\b/.test(kepala)) tertutup.add(m[1]);
+    else if (kepala && !adaTandaKosong(kepala)) terperiksa.add(m[1]);
+  }
+  for (const id of tertutup) terperiksa.delete(id);
+  return { tertutup, terperiksa };
+}
+
 /** Kartu di daftar Nadine beserta tagnya. Tag tertulis setelah ID, jadi letaknya di awal potongan berikutnya. */
-export function bacaKartu(teks, hariIni, asal = 'masuk') {
+export function bacaKartu(teks, hariIni, asal = 'masuk', bergembok = new Set()) {
   const id = [...teks.matchAll(/\bID(?:\s+Nadine)?\s*:\s*(\d{5,12})(?!\d)/gi)], kartu = [];
   let lewat = 0, tertutup = 0, tagTersisa = 0;
   // Pada kartu yang dibuang, tagnya ikut dibuang.
@@ -82,7 +113,7 @@ export function bacaKartu(teks, hariIni, asal = 'masuk') {
     kini = null;
     if (!m || k < 0) continue;
     // Tanda rahasia dicari di seluruh kartunya sendiri, bukan hanya di baris urgensinya.
-    if (baris.slice(awal).some((b, j) => TERTUTUP.test(b) || (j <= k - awal && TERTUTUP_DI_KEPALA.test(b)))) { tertutup++; continue; }
+    if (bergembok.has(m[1]) || baris.slice(awal).some((b, j) => TERTUTUP.test(b) || (j <= k - awal && TERTUTUP_DI_KEPALA.test(b)))) { tertutup++; continue; }
     const calon = adaNomor ? baris[k - 1] : (kepala?.[1] ?? (kepala ? '' : baris[k])), nomor = calon && calon !== '-' ? calon.toUpperCase() : null;
     const isi = baris.slice(k + 1), tgl = bertanggal(k) ? isi.shift() : '';
     if (isi.length > 1) isi.pop(); // baris terakhir sebelum ID selalu nama unit pengirimnya

@@ -1,7 +1,7 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
 import { SUPABASE_URL, SUPABASE_ANON_KEY, APP_NAME, ORG_NAME } from './config.js';
 import { extractText, classifyDocument, parseInvitation, parseAttendance, tanggalToISO } from './docparse.js';
-import { bacaKartu, kelompokTag, rapiTag, kunciNaskah, kunciUndangan, yangDiganti, naskahTertutup, bacaIsiNaskah, tandaTenggat, jenisNaskah } from './naskah.js';
+import { bacaKartu, periksaGembok, kelompokTag, rapiTag, kunciNaskah, kunciUndangan, yangDiganti, naskahTertutup, bacaIsiNaskah, tandaTenggat, jenisNaskah } from './naskah.js';
 import { reportFromData, reportPreview, reportDocx, lampiranTable } from './ndreport.js';
 
 // =====================================================================
@@ -890,13 +890,19 @@ function editTopicAction(topicId, a) {
 }
 
 /** Tempel kartu dari Nadine. Dengan topicId semua masuk ke topik itu; tanpa topicId dibagi menurut tag. */
-async function pasteLetters({ topicId = null, text = '' } = {}) {
+async function pasteLetters({ topicId = null, text = '', html = '' } = {}) {
   const [topics, ready] = await Promise.all([run(sb.from('topics').select('*').order('updated_at', { ascending: false })), runOptional(sb.from('topic_letters').select('id').limit(1))]);
   if (!ready) return toast('Fitur naskah aktif setelah schema.sql versi terbaru dijalankan di Supabase.', 'error');
   const topic = topics.find((t) => t.id === topicId) || null;
   const topicOfTag = (tag) => topics.find((t) => [t.title, ...(t.nadine_tags || [])].some((x) => rapiTag(x) === rapiTag(tag)));
   const made = new Map(); // topik baru yang sudah terlanjur dibuat bila simpan diulang
-  let read = null; let groups = []; let remember = null;
+  let read = null; let groups = []; let remember = null; let sure = null; let left = null;
+  // Gembok hanya terbaca dari salinan berformat, yang tersedia saat menempel dan tidak ada di kotak teks.
+  const locked = new Set(); const cleared = new Set();
+  const inspect = (s) => { const g = periksaGembok(s); g.tertutup.forEach((x) => locked.add(x)); g.terperiksa.forEach((x) => cleared.add(x)); };
+  inspect(html);
+  // Pilihan pengguna dipertahankan saat teksnya dibaca ulang.
+  const ticks = new Map(); const choices = new Map(); let saving = false;
   const area = h('textarea', { rows: 5, value: text, 'aria-label': 'Teks kartu dari Nadine', placeholder: 'Tempel di sini…' });
   const from = h('select', { 'aria-label': 'Disalin dari' }, opts(L.letterFrom).map(([v, l]) => h('option', { value: v }, l)));
   const out = h('div', { style: 'margin-top:12px' });
@@ -904,21 +910,31 @@ async function pasteLetters({ topicId = null, text = '' } = {}) {
 
   /** [{ topicId | tag baru, kartu }] sesuai pilihan saat ini */
   const plan = () => (topic ? [{ id: topic.id, tag: remember?.checked ? remember.dataset.tag : null, kartu: read.kartu }]
-    : groups.filter((g) => g.select.value).map((g) => ({ id: g.select.value === 'new' ? null : g.select.value, tag: g.nama, kartu: g.kartu })))
+    : groups.filter((g) => g.select.value && (g.nama || g.select.value !== 'new' || g.title.value.trim()))
+      .map((g) => ({ id: g.select.value === 'new' ? null : g.select.value, tag: g.nama, title: g.nama || g.title.value.trim(), kartu: g.kartu })))
     .map((p) => ({ ...p, kartu: p.kartu.filter((k) => k.on) })).filter((p) => p.kartu.length);
-  const refresh = () => {
-    const n = read ? new Set(plan().flatMap((p) => p.kartu)).size : 0;
-    saveBtn.disabled = !n; saveBtn.textContent = n ? `Simpan ${n} naskah` : 'Simpan';
+  const refresh = (byUser) => {
+    if (saving) return;
+    const kept = new Set(read ? plan().flatMap((p) => p.kartu) : []); const n = kept.size;
+    const lost = read ? read.kartu.filter((k) => k.on && !kept.has(k)) : [];
+    const naming = groups.some((g) => !g.nama && g.select.value === 'new');
+    read?.kartu.forEach((k) => { k.why.textContent = !lost.includes(k) ? '' : k.tag.length ? 'Tidak akan disimpan: tagnya dilewati' : naming ? 'Tidak akan disimpan: isi dulu nama topik barunya' : 'Tidak akan disimpan: tanpa tag, belum ada topiknya'; });
+    if (left) { left.hidden = !lost.length; left.textContent = `${lost.length} naskah belum punya topik, jadi tidak akan disimpan. Pilih topiknya di atas bila perlu.`; }
+    const unsure = [...kept].map((k) => k.id_nadine).filter((x) => !cleared.has(x));
+    // Pernyataan hanya berlaku untuk naskah yang ada saat dicentang.
+    if (sure) { sure.box.hidden = !unsure.length; if (sure.input === byUser) sure.ids = new Set(unsure); if (unsure.some((x) => !sure.ids.has(x))) sure.input.checked = false; }
+    saveBtn.disabled = !n || (unsure.length > 0 && !sure?.input.checked); saveBtn.textContent = n ? `Simpan ${n} naskah` : 'Simpan';
   };
   const parse = () => {
     if (!area.value.trim()) { read = null; out.replaceChildren(); refresh(); return; }
-    read = bacaKartu(area.value, todayISO(), from.value); remember = null; groups = [];
+    read = bacaKartu(area.value, todayISO(), from.value, locked); remember = null; groups = []; sure = null; left = null;
     const byTag = kelompokTag(read.kartu);
     const known = topic ? byTag.filter((g) => topicOfTag(g.nama) === topic) : [];
-    read.kartu.forEach((k) => { k.on = !known.length || known.some((g) => g.kartu.includes(k)); });
+    read.kartu.forEach((k) => { k.on = ticks.get(k.id_nadine) ?? (!known.length || known.some((g) => g.kartu.includes(k))); });
     const checks = h('details', { class: 'card soft', open: read.kartu.length <= 8 }, h('summary', { style: 'cursor:pointer;font-weight:600' }, 'Periksa daftarnya'),
-      read.kartu.map((k) => h('label', { class: 'pick-letter' }, h('input', { type: 'checkbox', checked: k.on, onchange: (e) => { k.on = e.target.checked; refresh(); } }),
-        h('span', null, k.hal, h('span', { class: 'meta-line' }, [k.nomor || 'tanpa nomor', k.tanggal ? fmtDate(k.tanggal, false) : 'tanpa tanggal', L.letterKind[k.jenis]].join(' · '))))));
+      read.kartu.map((k) => h('label', { class: 'pick-letter' }, h('input', { type: 'checkbox', checked: k.on, onchange: (e) => { k.on = e.target.checked; ticks.set(k.id_nadine, k.on); refresh(); } }),
+        h('span', null, k.hal, h('span', { class: 'meta-line' }, [k.nomor || 'tanpa nomor', k.tanggal ? fmtDate(k.tanggal, false) : 'tanpa tanggal', L.letterKind[k.jenis]].join(' · ')),
+          k.why = h('span', { class: 'meta-line', style: 'color:var(--warn)' })))));
     let target = null;
     if (topic && !known.length && byTag[0]) {
       remember = h('input', { type: 'checkbox', checked: byTag[0].kartu.length === read.kartu.length, 'data-tag': byTag[0].nama, style: 'width:auto' });
@@ -929,31 +945,41 @@ async function pasteLetters({ topicId = null, text = '' } = {}) {
       groups = [...byTag, ...(loose.length ? [{ nama: null, kartu: loose }] : [])];
       target = h('div', null, groups.map((g, i) => {
         const match = g.nama && topicOfTag(g.nama);
-        g.select = h('select', { 'aria-label': `Topik untuk ${g.nama ? 'tag ' + g.nama : 'naskah tanpa tag'}`, value: match ? match.id : g.nama && i === 0 ? 'new' : '', onchange: refresh },
-          h('option', { value: '' }, 'Lewati'), g.nama && !match ? h('option', { value: 'new' }, `Topik baru: ${g.nama}`) : null, topics.map((t) => h('option', { value: t.id }, short(t.title, 70))));
-        return h('div', { class: 'tag-row' }, h('span', null, h('b', null, g.nama || 'Tanpa tag'), h('span', { class: 'meta-line' }, ` ${g.kartu.length} naskah`)), g.select);
-      }));
+        const was = choices.get(g.nama); const remind = () => choices.set(g.nama, { value: g.select.value, title: g.title.value });
+        g.title = h('input', { type: 'text', hidden: g.nama || was?.value !== 'new', maxlength: 200, 'aria-label': 'Nama topik baru', placeholder: 'Nama topik baru', style: 'margin-top:6px', value: was?.title ?? '', oninput: () => { remind(); refresh(); } });
+        g.select = h('select', { 'aria-label': `Topik untuk ${g.nama ? 'tag ' + g.nama : 'naskah tanpa tag'}`, value: was?.value ?? (match ? match.id : g.nama && i === 0 ? 'new' : ''), onchange: () => { remind(); g.title.hidden = g.nama || g.select.value !== 'new'; refresh(); if (!g.title.hidden) g.title.focus(); } },
+          h('option', { value: '' }, 'Lewati'), !match ? h('option', { value: 'new' }, g.nama ? `Topik baru: ${g.nama}` : 'Topik baru…') : null, topics.map((t) => h('option', { value: t.id }, short(t.title, 70))));
+        return h('div', { class: 'tag-row' }, h('span', null, h('b', null, g.nama || 'Tanpa tag'), h('span', { class: 'meta-line' }, ` ${g.kartu.length} naskah`)), h('div', null, g.select, g.title));
+      }), left = h('div', { class: 'notice', hidden: true }));
+    }
+    const doubt = read.kartu.filter((k) => !cleared.has(k.id_nadine)).length;
+    if (doubt) {
+      const input = h('input', { type: 'checkbox', onchange: () => refresh(input) });
+      sure = { input, ids: new Set(), box: h('div', { class: 'notice' }, h('p', { style: 'margin:0 0 6px' }, `Gembok pada ${doubt} naskah tidak bisa diperiksa dari salinan ini. Lihat lagi kartunya di Nadine.`),
+        h('label', { class: 'pick-letter', style: 'padding:0;color:inherit' }, input, h('span', null, 'Sudah saya periksa: yang dicentang tidak ada yang bergembok'))) };
     }
     setKids(out,
       read.kartu.length ? h('div', { class: 'notice ok' }, `${read.kartu.length} naskah terbaca.`) : !read.tertutup ? h('div', { class: 'notice' }, 'Belum ada kartu naskah yang terbaca. Salin kartunya sampai baris ID dan TagND.') : null,
       read.tertutup ? h('div', { class: 'notice' }, `${read.tertutup} naskah rahasia atau terbatas dibuang dan tidak disimpan.`) : null,
       read.tagTersisa ? h('div', { class: 'notice info' }, `${read.tagTersisa} naskah punya tag lain yang tidak ikut tersalin ("lainnya").`) : null,
-      read.kartu.length ? [target, checks, h('p', { class: 'muted small' }, 'Tanda gembok kadang tidak ikut tersalin. Hapus centang pada naskah yang rahasia. Yang disimpan terlihat oleh semua pengguna yang disetujui, dan tercatat permanen di jejak audit.')] : null);
+      read.kartu.length ? [target, checks, sure?.box, h('p', { class: 'muted small' }, 'Naskah yang bergembok di Nadine tidak boleh disimpan. Hapus centangnya bila masih ada. Yang disimpan terlihat oleh semua pengguna yang disetujui, dan tercatat permanen di jejak audit.')] : null);
     refresh();
   };
   let timer; area.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(parse, 150); });
   from.addEventListener('change', parse);
+  area.addEventListener('paste', (e) => inspect(e.clipboardData?.getData('text/html')));
   const shell = modalShell({ title: topic ? `Tempel ke ${short(topic.title, 50)}` : 'Tempel dari Nadine', wide: true,
     body: h('div', null, h('p', { class: 'muted small' }, 'Di Nadine, saring daftar dengan tagnya, blok kartunya, lalu salin. Teksnya dibaca di perangkat ini.'),
       h('div', { class: 'field' }, area), h('div', { class: 'field' }, h('label', null, 'Disalin dari'), from), out),
     footer: [btn('Batal', () => shell.close()), saveBtn] });
   saveBtn.addEventListener('click', async () => {
-    saveBtn.disabled = true; saveBtn.textContent = 'Menyimpan…';
+    saving = true; saveBtn.disabled = true; saveBtn.textContent = 'Menyimpan…';
     try {
       let added = 0; let sent = 0; const ids = [];
       for (const p of plan()) {
-        let id = p.id || made.get(p.tag);
-        if (!id) { id = (await run(sb.from('topics').insert({ title: p.tag, status: 'aktif', nadine_tags: [p.tag] }).select('id').single())).id; made.set(p.tag, id); }
+        const key = p.tag ?? ''; let id = p.id || made.get(key);
+        if (!p.id && id && !p.tag) await run(sb.from('topics').update({ title: p.title }).eq('id', id)); // namanya bisa diubah sebelum diulang
+        if (!id) { id = (await run(sb.from('topics').insert({ title: p.title, status: 'aktif', nadine_tags: p.tag ? [p.tag] : [] }).select('id').single())).id; made.set(key, id); }
         else if (p.id && p.tag) {
           const t = topics.find((x) => x.id === p.id); const tags = t.nadine_tags || [];
           if (rapiTag(t.title) !== rapiTag(p.tag) && !tags.some((x) => rapiTag(x) === rapiTag(p.tag))) { t.nadine_tags = [...tags, p.tag]; await run(sb.from('topics').update({ nadine_tags: t.nadine_tags }).eq('id', id)); }
@@ -967,7 +993,7 @@ async function pasteLetters({ topicId = null, text = '' } = {}) {
       ids.forEach((id) => { ui.tabs['topic:' + id] = 'letters'; });
       const goal = ids.length === 1 ? `#/topic/${ids[0]}` : '#/';
       if (location.hash === goal || (goal === '#/' && !location.hash)) rerender(); else location.hash = goal;
-    } catch (e) { showError(e); refresh(); }
+    } catch (e) { showError(e); saving = false; refresh(); }
   });
   if (text) parse();
 }
@@ -977,9 +1003,10 @@ document.addEventListener('paste', (e) => {
   const topicId = location.hash.match(/^#\/topic\/([\w-]+)$/)?.[1];
   if (!topicId && !/^(#\/?)?$/.test(location.hash)) return;
   const text = e.clipboardData?.getData('text/plain') || '';
-  const r = bacaKartu(text, todayISO());
+  const html = e.clipboardData?.getData('text/html') || '';
+  const r = bacaKartu(text, todayISO(), 'masuk', periksaGembok(html).tertutup);
   if (!r.kartu.length && !r.tertutup) return;
-  e.preventDefault(); pasteLetters({ topicId, text }).catch(showError);
+  e.preventDefault(); pasteLetters({ topicId, text, html }).catch(showError);
 });
 
 /** Baca isi surat: rujukan, usulan tindak lanjut, dan jadwal rapat. Berkas dan teksnya tidak disimpan. */

@@ -139,7 +139,7 @@ Buka aplikasi lalu **Daftar akun baru**. **Pengguna pertama otomatis menjadi Adm
 ### Mengumpulkan surat Nadine per topik
 1. Di Nadine, saring daftar disposisi atau konsep dengan tagnya, blok kartunya, lalu salin.
 2. Di Beranda atau halaman topik, tekan **Ctrl+V** (Mac: Cmd+V). Di HP, ketuk **✉ Tempel dari Nadine** dulu.
-3. Pilih topik untuk tiap tag, periksa daftarnya, lalu **Simpan**. Tanda gembok kadang tidak ikut tersalin, jadi hapus centang pada naskah yang rahasia.
+3. Pilih topik untuk tiap tag, periksa daftarnya, lalu **Simpan**. Surat tanpa tag dilewati sampai topiknya dipilih atau dibuat. Surat bergembok (rahasia atau terbatas) dibuang bila gemboknya terbaca; bila tidak bisa diperiksa, misalnya saat menempel di HP, Anda diminta memastikannya dulu di Nadine.
 4. Di tab **Naskah**, klik **Baca isi** pada undangan atau hasil rapat untuk mengambil jadwal dan tindak lanjutnya.
 
 ### Cara cepat (dari dokumen)
