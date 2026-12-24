@@ -45,7 +45,7 @@ Repo GitHub hanya berisi **kode**. Data rapat tersimpan di Supabase dan hanya bi
 | Transkrip | Unggah .docx/.txt/.vtt/.srt, lalu petakan "Speaker 1" ke nama peserta. Transkrip bisa dicari kata per kata |
 | Materi | Unggah file (PDF, PPTX, XLSX, foto, dll.) ke penyimpanan privat |
 | Pencarian | Mencari di rapat, agenda, usulan, keputusan, tindak lanjut, isi transkrip, dan **isi dokumen/materi** |
-| Lini masa grafis | Halaman topik menampilkan urutan rapat (rapat ke-n, tanggal, jarak hari, jumlah keputusan, status final atau belum disahkan). Klik untuk melompat ke ringkasan rapat tersebut |
+| Lini masa grafis | Halaman topik menampilkan urutan rapat (rapat ke-n, tanggal, jarak hari, jumlah keputusan, sudah atau belum disahkan). Klik untuk melompat ke ringkasan rapat tersebut |
 | Unggah langsung | Undangan/ND (PDF Nadine atau Word), materi (Word, Excel, PowerPoint, PDF), transkrip (TXT/Word/VTT), daftar hadir, dan foto bisa diunggah sekaligus. Jenis dokumen dikenali otomatis dan isinya dibaca di browser |
 | Info rapat otomatis | Dari undangan/ND terbaca: nomor, tanggal surat, hal, penerima, hari/tanggal, jam, tempat/tautan, agenda, pimpinan rapat, dan penandatangan. **Rapat dari dokumen** langsung membuat rapat baru dari undangan |
 | **Naskah Nadine per topik** | Salin kartu surat dari daftar Nadine, lalu tekan Ctrl+V di Beranda atau halaman topik. Surat dikumpulkan menurut **tag**, surat yang sama tidak dicatat dua kali, dan undangan yang jadwalnya berubah ditandai. Tersusun di laci arsip 3D yang bisa digeser menurut waktu. Naskah yang terbaca bertanda rahasia atau terbatas dibuang |
@@ -57,7 +57,7 @@ Repo GitHub hanya berisi **kode**. Data rapat tersimpan di Supabase dan hanya bi
 
 ### Fitur bukti / validitas hukum
 
-1. **Finalisasi + kunci.** Setelah rapat difinalisasi, database **menolak** perubahan apa pun pada isi notulen. Ini ditegakkan oleh trigger di database, bukan hanya oleh tampilan.
+1. **Pengesahan + kunci.** Setelah notulen disahkan (final), database **menolak** perubahan apa pun pada isi notulen. Ini ditegakkan oleh trigger di database, bukan hanya oleh tampilan.
 2. **Sidik digital SHA-256.** Saat finalisasi, server membuat *snapshot* seluruh isi notulen beserta hash-nya. Tombol **Verifikasi** menghitung ulang hash untuk membuktikan isinya belum berubah.
 3. **Jejak audit berantai hash.** Setiap tambah/ubah/hapus tercatat otomatis: siapa, kapan, nilai lama, dan nilai baru. Setiap catatan terhubung ke hash catatan sebelumnya, sehingga perubahan diam-diam langsung terdeteksi lewat menu Admin → *Verifikasi rantai audit*. Tabel audit juga tidak bisa diubah atau dihapus.
 4. **Hash setiap file.** Menu *Cek keaslian file* membuktikan apakah sebuah file identik dengan yang dulu diunggah.
@@ -125,7 +125,7 @@ Catatan: batas waktu Edge Function paket gratis adalah 150 detik. Transkrip rapa
 ### 6. Akun pertama = admin
 Buka aplikasi lalu **Daftar akun baru**. **Pengguna pertama otomatis menjadi Admin.** Pengguna berikutnya mendaftar sendiri dengan status *menunggu*, lalu admin menyetujuinya di menu **Admin** sebagai:
 - **Pembaca**: hanya melihat (cocok untuk pimpinan atau auditor)
-- **Editor / Notulis**: mencatat dan memfinalisasi rapat
+- **Editor / Notulis**: mencatat dan mengesahkan notulen
 - **Admin**: semua akses, termasuk kelola pengguna dan membuka kembali rapat final
 
 ### Memperbarui ke versi terbaru
@@ -148,7 +148,7 @@ Buka aplikasi lalu **Daftar akun baru**. **Pengguna pertama otomatis menjadi Adm
 3. Bila AI aktif, klik **✨ Ya, susun**. Tinjau draf (bagian "Perlu dicek notulis" berwarna merah), lalu **Simpan ke rapat**.
 4. Periksa dan rapikan tab *Peserta* dan *Pembahasan & keputusan*.
 5. Tab **Laporan ND**: klik **Susun dengan AI** atau **Susun dari data rapat**, sunting bila perlu, lalu **⬇ Unduh .docx** dan unggah ke Nadine.
-6. Klik **Finalisasi**.
+6. Klik **Sahkan notulen**.
 7. Bila perlu tanda tangan basah: **Cetak notulen**, tandatangani, pindai, lalu unggah di tab **Materi & file → Unggah pindaian**.
 
 ### Cara manual
@@ -162,7 +162,7 @@ Buka aplikasi lalu **Daftar akun baru**. **Pengguna pertama otomatis menjadi Adm
    - **+ Keputusan**: isi keputusan, siapa yang memutuskan, siapa yang menyimpulkan, dan dasar pertimbangannya.
 5. Tab **Transkrip**: unggah file .docx hasil transkripsi, lalu klik **Petakan pembicara** (Speaker 1 → nama).
 6. Tab **Materi & file**: unggah undangan, materi presentasi, daftar hadir, dan foto.
-7. Isi **Ringkasan eksekutif**, lalu klik **Finalisasi**.
+7. Isi **Ringkasan eksekutif**, lalu klik **Sahkan notulen**.
 8. Tab **Tindak lanjut** tetap bisa diperbarui setelah final, dan semua perubahan tercatat.
 
 Contoh dari folder `ContohTopicPelatihanCPO` (hanya ada di komputer pengelola, tidak ikut ke GitHub): setiap file *Undangan Rapat …* dipakai untuk **Rapat dari dokumen** bersama transkrip `Rapat-…-xxxx.docx` dan materi .pptx/.xlsx pada tanggal yang sama. *Daftar Peserta Sharing Session.pdf* terbaca sebagai 10 peserta.

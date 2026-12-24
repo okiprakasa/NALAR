@@ -34,7 +34,7 @@ const L = {
   letterKind: { undangan: 'Undangan', jadwal: 'Perubahan jadwal', permintaan: 'Permintaan', hasil: 'Hasil', tanggapan: 'Tanggapan', aturan: 'Aturan', lain: 'Lainnya' },
   letterFrom: { masuk: 'Disposisi Masuk', keluar: 'Konsep' },
   letterUrgency: { biasa: 'Biasa', segera: 'Segera', 'sangat segera': 'Sangat segera', penting: 'Penting' },
-  table: { meetings: 'Rapat', meeting_participants: 'Peserta', agenda_items: 'Agenda', proposals: 'Usulan', proposal_positions: 'Sikap peserta', decisions: 'Keputusan', action_items: 'Tindak lanjut', transcripts: 'Transkrip', attachments: 'File', amendments: 'Addendum', meeting_acknowledgments: 'Paraf', meeting_snapshots: 'Snapshot final', topics: 'Topik', profiles: 'Pengguna', meeting_reports: 'Laporan ND', signed_minutes: 'Notulen bertanda tangan', app_settings: 'Pengaturan', topic_letters: 'Naskah', topic_actions: 'Tindak lanjut topik' },
+  table: { meetings: 'Rapat', meeting_participants: 'Peserta', agenda_items: 'Agenda', proposals: 'Usulan', proposal_positions: 'Sikap peserta', decisions: 'Keputusan', action_items: 'Tindak lanjut', transcripts: 'Transkrip', attachments: 'File', amendments: 'Addendum', meeting_acknowledgments: 'Paraf', meeting_snapshots: 'Versi yang disahkan', topics: 'Topik', profiles: 'Pengguna', meeting_reports: 'Laporan ND', signed_minutes: 'Notulen bertanda tangan', app_settings: 'Pengaturan', topic_letters: 'Naskah', topic_actions: 'Tindak lanjut topik' },
   action: { INSERT: 'Menambah', UPDATE: 'Mengubah', DELETE: 'Menghapus' },
 };
 const opts = (map) => Object.entries(map);
@@ -540,7 +540,7 @@ async function viewDashboard() {
   const [topics, recent, meetingActions, topicActions, letterCounts] = await Promise.all([
     run(sb.from('topics').select('*, meetings(id, meeting_date, status)').order('updated_at', { ascending: false })),
     run(sb.from('meetings').select('id,title,meeting_date,status,topic:topics(id,title)').order('meeting_date', { ascending: false }).limit(8)),
-    run(sb.from('action_items').select('id,task,pic,due_date,status,meeting:meetings(id,title)').in('status', ['belum', 'proses']).order('due_date', { ascending: true, nullsFirst: false }).limit(12)),
+    run(sb.from('action_items').select('id,task,pic,due_date,status,meeting:meetings(id,title,meeting_date)').in('status', ['belum', 'proses']).order('due_date', { ascending: true, nullsFirst: false }).limit(12)),
     runOptional(sb.from('topic_actions').select('id,task,pic,due_date,status,topic:topics(id,title)').in('status', ['belum', 'proses']).order('due_date', { ascending: true, nullsFirst: false }).limit(12)),
     runOptional(sb.from('topics').select('id, topic_letters(count)')),
   ]);
@@ -584,11 +584,11 @@ async function viewDashboard() {
         openActions.length ? h('div', { class: 'card list' }, openActions.map((a) => h('div', { class: 'list-row' },
           h('div', null, a.task),
           h('div', { class: 'meta-line' }, a.pic ? `${a.pic}, ` : '', a.due_date ? `tenggat ${fmtDate(a.due_date, false)}` : 'tanpa tenggat'),
-          h('div', { class: 'list-foot' }, a.topic ? h('a', { href: `#/topic/${a.topic.id}?tab=actions`, title: a.topic.title }, a.topic.title) : h('a', { href: `#/meeting/${a.meeting?.id}`, title: a.meeting?.title }, a.meeting?.title), dueBadge(a)))))
+          h('div', { class: 'list-foot' }, a.topic ? h('a', { href: `#/topic/${a.topic.id}?tab=actions`, title: a.topic.title }, `Topik: ${a.topic.title}`) : h('a', { href: `#/meeting/${a.meeting?.id}`, title: a.meeting?.title }, `Rapat ${fmtDate(a.meeting?.meeting_date, false)}`), dueBadge(a)))))
           : h('div', { class: 'card' }, empty('Tidak ada tindak lanjut terbuka')),
         h('h2', null, 'Rapat terbaru'),
         recent.length ? h('div', { class: 'card list' }, recent.map((m) => h('a', { class: 'list-row', href: `#/meeting/${m.id}` },
-          h('div', { class: 'who' }, m.title), h('div', { class: 'list-foot' }, h('span', { class: 'meta-line' }, fmtDate(m.meeting_date, false)), m.status === 'final' ? badge('Final', 'ok') : badge('Belum disahkan', 'warn')))))
+          h('div', { class: 'who' }, m.title), h('div', { class: 'list-foot' }, h('span', { class: 'meta-line' }, fmtDate(m.meeting_date, false)), m.status === 'final' ? badge('Sudah disahkan', 'ok') : badge('Belum disahkan', 'warn')))))
           : h('div', { class: 'card' }, empty('Belum ada rapat')))));
 }
 
@@ -635,11 +635,11 @@ async function viewTopic(id, params) {
 
   const titleLocked = meetings.some((m) => m.status === 'final');
   const editTopic = () => formModal({ title: 'Ubah topik', values: { ...topic, nadine_tags: (topic.nadine_tags || []).join(', ') }, wide: true,
-    intro: titleLocked ? 'Judul topik terkunci karena sudah ada rapat FINAL di dalamnya. Bagian lain tetap dapat diubah.' : null,
+    intro: titleLocked ? 'Judul topik terkunci karena sudah ada notulen yang disahkan di dalamnya. Bagian lain tetap dapat diubah.' : null,
     fields: topicFields('nadine_tags' in topic).filter((f) => !(titleLocked && f.name === 'title')),
     onSubmit: (v) => run(sb.from('topics').update('nadine_tags' in v ? { ...v, nadine_tags: splitTags(v.nadine_tags) } : v).eq('id', id)) }).then((r) => r && rerender());
   const delTopic = async () => {
-    if (!await confirmDialog(`Hapus topik "${topic.title}" beserta seluruh rapat yang belum disahkan${T.letters.length ? ` dan ${T.letters.length} naskah` : ''} di dalamnya?\nRapat FINAL tidak dapat dihapus.`, { danger: true, okLabel: 'Hapus' })) return;
+    if (!await confirmDialog(`Hapus topik "${topic.title}" beserta seluruh rapat yang belum disahkan${T.letters.length ? ` dan ${T.letters.length} naskah` : ''} di dalamnya?\nRapat yang sudah disahkan tidak dapat dihapus.`, { danger: true, okLabel: 'Hapus' })) return;
     try { await run(sb.from('topics').delete().eq('id', id)); toast('Topik dihapus'); location.hash = '#/'; } catch (e) { showError(e); }
   };
 
@@ -658,7 +658,7 @@ async function viewTopic(id, params) {
         h('div', { class: 'card-head' },
           h('div', null, h('div', { class: 'tl-num' }, `Rapat ke-${i + 1}, ${fmtDate(m.meeting_date)}`),
             h('h3', { style: 'margin:2px 0' }, h('a', { href: `#/meeting/${m.id}` }, m.title))),
-          m.status === 'final' ? badge('Final', 'ok') : badge('Belum disahkan', 'warn')),
+          m.status === 'final' ? badge('Sudah disahkan', 'ok') : badge('Belum disahkan', 'warn')),
         h('div', { class: 'meta-line' }, [m.chair && `Pimpinan: ${m.chair}`, `${pp.filter((p) => ['hadir', 'daring'].includes(p.attendance)).length} hadir`, m.location].filter(Boolean).join(' · ')),
         meetingLetters(T, m),
         m.objective ? h('p', { class: 'small', style: 'margin-top:8px' }, h('b', null, 'Tujuan: '), m.objective) : null,
@@ -997,7 +997,7 @@ async function readLetter(T, l) {
     const linked = T.meetingOf.get(l.id);
     const old = refs.map((r) => T.byInvite.get(kunciNaskah(r, null))).find(Boolean) || letters.filter((x) => T.replaced.get(x.id)?.oleh === l.id).map((x) => T.meetingOf.get(x.id)).find(Boolean);
     const change = linked || old;
-    if (change && change.status === 'final') return h('div', { class: 'notice' }, `Rapat ke-${meetings.indexOf(change) + 1} sudah final, jadi jadwalnya tidak diubah.`);
+    if (change && change.status === 'final') return h('div', { class: 'notice' }, `Rapat ke-${meetings.indexOf(change) + 1} sudah disahkan, jadi jadwalnya tidak diubah.`);
     if (linked && linked.meeting_date === inv.tanggal) return h('p', { class: 'small' }, `Sudah tercatat sebagai Rapat ke-${meetings.indexOf(linked) + 1}.`);
     const box = h('input', { type: 'checkbox', checked: true, style: 'width:auto' });
     meet = { box, inv, change };
@@ -1110,15 +1110,15 @@ async function viewMeeting(id) {
     if (!decs.length) warn.push('• Belum ada keputusan/kesimpulan');
     const ok = await confirmDialog(
       (warn.length ? `Perhatian:\n${warn.join('\n')}\n\n` : '') +
-      'Finalisasi akan MENGUNCI notulen ini (info rapat, peserta, agenda, usulan, sikap, keputusan, transkrip, dan file).\n' +
+      'Mengesahkan berarti MENGUNCI notulen ini (info rapat, peserta, agenda, usulan, sikap, keputusan, transkrip, dan file).\n' +
       'Sistem akan membuat snapshot dan sidik digital (SHA-256) sebagai bukti isi notulen pada saat ini.\n' +
-      'Setelah final, salah catat dibetulkan lewat Tambah koreksi (addendum). Pindaian bertanda tangan diunggah setelah final di tab Materi & file.\n\nLanjutkan finalisasi?', { okLabel: 'Finalisasi & kunci' });
+      'Setelah disahkan, salah catat dibetulkan lewat Tambah koreksi (addendum), dan pindaian bertanda tangan bisa diunggah di tab Materi & file.\n\nSahkan notulen ini?', { okLabel: 'Sahkan & kunci' });
     if (!ok) return false;
     const hash = await run(sb.rpc('finalize_meeting', { p_id: id }));
-    toast('Notulen difinalisasi. Hash: ' + String(hash).slice(0, 16) + '…', 'ok');
+    toast('Notulen sudah disahkan dan dikunci. Hash: ' + String(hash).slice(0, 16) + '…', 'ok');
   });
-  const reopen = act(() => formModal({ title: 'Buka kembali rapat final',
-    intro: 'Pakai ini hanya bila isi notulen harus diubah. Untuk membetulkan salah catat, cukup Tambah koreksi. Setelah dibuka, notulen menjadi belum disahkan dan harus difinalisasi lagi; paraf yang sudah ada hanya berlaku untuk versi lama. Tindakan ini tercatat permanen di jejak audit, dan versi final sebelumnya tetap tersimpan sebagai bukti.',
+  const reopen = act(() => formModal({ title: 'Buka kembali notulen yang sudah disahkan',
+    intro: 'Pakai ini hanya bila isi notulen harus diubah. Untuk membetulkan salah catat, cukup Tambah koreksi. Setelah dibuka, notulen menjadi belum disahkan dan harus disahkan lagi; paraf yang sudah ada hanya berlaku untuk versi lama. Tindakan ini tercatat permanen di jejak audit, dan versi yang disahkan sebelumnya tetap tersimpan sebagai bukti.',
     fields: [{ name: 'reason', label: 'Alasan membuka kembali', type: 'textarea', required: true }],
     onSubmit: (v) => run(sb.rpc('reopen_meeting', { p_id: id, p_reason: v.reason })) }).then((r) => r || false));
   const delMeeting = async () => {
@@ -1310,7 +1310,7 @@ async function viewMeeting(id) {
     onSubmit: (v) => run(sb.from('action_items').update(v).eq('id', a.id)) }).then((r) => r || false));
   const tabActions = () => h('div', { class: 'card' },
     h('div', { class: 'card-head' }, h('h3', null, 'Tindak lanjut'), isEditor() ? btn('+ Tambah', addAct, 'btn-sm btn-primary') : null),
-    m.status === 'final' ? h('p', { class: 'muted small' }, 'Status tindak lanjut tetap dapat diperbarui setelah final; setiap perubahan tercatat di riwayat audit.') : null,
+    m.status === 'final' ? h('p', { class: 'muted small' }, 'Status tindak lanjut tetap dapat diperbarui setelah notulen disahkan; setiap perubahan tercatat di riwayat audit.') : null,
     acts.length ? h('div', { class: 'table-wrap' }, h('table', null,
       h('thead', null, h('tr', null, ['Tugas', 'PIC', 'Tenggat', 'Status', 'Progres', isEditor() ? '' : null].filter((x) => x != null).map((x) => h('th', null, x)))),
       h('tbody', null, acts.map((a) => h('tr', null, h('td', { class: 'pre' }, a.task), h('td', null, a.pic || '-'), h('td', null, a.due_date ? fmtDate(a.due_date, false) : '-'),
@@ -1396,7 +1396,7 @@ async function viewMeeting(id) {
     return h('div', { class: 'card' },
       h('div', { class: 'card-head' }, h('h3', null, 'Notulen bertanda tangan'),
         m.status === 'final' && isEditor() ? btn([icon('upload'), 'Unggah pindaian'], uploadSigned, 'btn-sm btn-primary no-print') : null),
-      h('p', { class: 'muted small' }, 'Pindaian notulen final yang sudah ditandatangani. Disimpan permanen dan tidak memengaruhi sidik digital notulen.'),
+      h('p', { class: 'muted small' }, 'Pindaian notulen yang sudah disahkan dan ditandatangani. Disimpan permanen dan tidak memengaruhi sidik digital notulen.'),
       signed.length ? h('div', { class: 'table-wrap' }, h('table', null,
         h('thead', null, h('tr', null, ['Nama file', 'Ukuran', 'Diunggah', 'SHA-256', 'Untuk versi (hash)', ''].map((x) => h('th', null, x)))),
         h('tbody', null, signed.map((s) => h('tr', null,
@@ -1435,7 +1435,7 @@ async function viewMeeting(id) {
       amends.length ? amends.map((a, i) => h('div', { class: 'proposal' }, h('div', { class: 'meta-line' }, `Addendum ${i + 1} · ${fmtDT(a.created_at)} · ${a.author_name || personName(a.created_by)}`), pre(a.content), a.reason ? h('div', { class: 'meta-line' }, 'Alasan: ' + a.reason) : null)) : empty('Belum ada addendum.')),
     h('div', { class: 'card' }, h('div', { class: 'card-head' }, h('h3', null, 'Paraf elektronik'),
       m.status === 'final' && !myAck ? btn('Beri paraf', doAck, 'btn-sm btn-ok no-print') : null),
-      m.status !== 'final' ? h('p', { class: 'muted small' }, 'Paraf dapat diberikan setelah notulen difinalisasi.') : null,
+      m.status !== 'final' ? h('p', { class: 'muted small' }, 'Paraf dapat diberikan setelah notulen disahkan.') : null,
       acks.length ? h('table', null, h('thead', null, h('tr', null, ['Nama', 'Waktu', 'Atas versi (hash)'].map((x) => h('th', null, x)))),
         h('tbody', null, acks.map((a) => h('tr', null, h('td', null, a.full_name, a.note ? h('div', { class: 'meta-line' }, a.note) : null), h('td', { class: 'small' }, fmtDT(a.created_at)),
           h('td', { class: 'mono' }, short(a.content_hash, 16), a.content_hash !== m.content_hash ? h('div', null, badge('versi lama', 'warn')) : null))))) : empty('Belum ada paraf.')));
@@ -1444,9 +1444,9 @@ async function viewMeeting(id) {
   const verify = async (out) => {
     try {
       const [r] = await run(sb.rpc('verify_meeting', { p_id: id }));
-      out.replaceChildren(r.status !== 'final' ? h('div', { class: 'notice' }, 'Notulen ini belum disahkan. Verifikasi berlaku untuk notulen final.')
-        : r.valid ? h('div', { class: 'notice ok' }, '✔ VALID — isi notulen saat ini identik dengan snapshot saat finalisasi.', h('div', { class: 'mono' }, r.stored_hash))
-          : h('div', { class: 'notice bad' }, '✘ TIDAK COCOK — isi saat ini berbeda dari hash final.', h('div', { class: 'mono' }, `tersimpan: ${r.stored_hash}\nsaat ini: ${r.current_hash}`)));
+      out.replaceChildren(r.status !== 'final' ? h('div', { class: 'notice' }, 'Notulen ini belum disahkan. Verifikasi berlaku untuk notulen yang sudah disahkan.')
+        : r.valid ? h('div', { class: 'notice ok' }, '✔ VALID — isi notulen saat ini identik dengan saat disahkan.', h('div', { class: 'mono' }, r.stored_hash))
+          : h('div', { class: 'notice bad' }, '✘ TIDAK COCOK — isi saat ini berbeda dari saat disahkan.', h('div', { class: 'mono' }, `tersimpan: ${r.stored_hash}\nsaat ini: ${r.current_hash}`)));
     } catch (e) { showError(e); }
   };
   const dlSnapshot = async (s) => {
@@ -1459,11 +1459,11 @@ async function viewMeeting(id) {
     const out = h('div');
     return h('div', null,
       h('div', { class: 'card' }, h('div', { class: 'card-head' }, h('h3', null, 'Integritas notulen'), btn('Verifikasi sekarang', () => verify(out), 'btn-sm btn-primary no-print')), out,
-        snaps.length ? h('table', null, h('thead', null, h('tr', null, ['Versi', 'Waktu finalisasi', 'Oleh', 'SHA-256', ''].map((x) => h('th', null, x)))),
+        snaps.length ? h('table', null, h('thead', null, h('tr', null, ['Versi', 'Waktu disahkan', 'Oleh', 'SHA-256', ''].map((x) => h('th', null, x)))),
           h('tbody', null, snaps.map((s, i) => h('tr', null, h('td', null, i + 1), h('td', { class: 'small' }, fmtDT(s.created_at)), h('td', null, personName(s.created_by)),
-            h('td', { class: 'mono' }, s.hash), h('td', { class: 'no-print' }, btn('Unduh JSON', () => dlSnapshot(s), 'btn-sm')))))) : h('p', { class: 'muted small' }, 'Belum pernah difinalisasi.')),
+            h('td', { class: 'mono' }, s.hash), h('td', { class: 'no-print' }, btn('Unduh JSON', () => dlSnapshot(s), 'btn-sm')))))) : h('p', { class: 'muted small' }, 'Belum pernah disahkan.')),
       aiRuns.length ? h('div', { class: 'card' }, h('h3', null, `Pemakaian AI (${aiRuns.length})`),
-        h('p', { class: 'muted small' }, 'Bagian notulen yang disusun AI tercatat di sini dan wajib diperiksa notulis sebelum finalisasi.'),
+        h('p', { class: 'muted small' }, 'Bagian notulen yang disusun AI tercatat di sini dan wajib diperiksa notulis sebelum disahkan.'),
         h('table', null, h('thead', null, h('tr', null, ['Waktu', 'Oleh', 'Tugas', 'Penyedia / model', 'Token (masuk/keluar)', 'Status'].map((x) => h('th', null, x)))),
           h('tbody', null, aiRuns.map((r) => h('tr', null, h('td', { class: 'small' }, fmtDT(r.created_at)), h('td', null, personName(r.created_by)), h('td', null, r.task),
             h('td', { class: 'small' }, `${r.provider} / ${r.model || '-'}`), h('td', { class: 'small' }, `${r.input_tokens ?? '-'} / ${r.output_tokens ?? '-'}`), h('td', { class: 'small' }, r.status || '-')))))) : null,
@@ -1482,7 +1482,7 @@ async function viewMeeting(id) {
         next ? h('a', { href: `#/meeting/${next.id}`, title: next.title, 'aria-label': `Rapat berikutnya: ${next.title}` }, h('span', null, 'Berikutnya'), icon('right')) : null) : null),
     h('div', { class: 'page-head' },
       h('div', null, h('h1', null, m.title),
-        h('div', { class: 'facts' }, m.status === 'final' ? badge([icon('lock'), 'Final, terkunci'], 'ok') : badge('Belum disahkan', 'warn'), h('span', null, icon('calendar'), fmtDate(m.meeting_date)),
+        h('div', { class: 'facts' }, m.status === 'final' ? badge([icon('lock'), 'Sudah disahkan'], 'ok') : badge('Belum disahkan', 'warn'), h('span', null, icon('calendar'), fmtDate(m.meeting_date)),
           m.start_time ? h('span', null, icon('clock'), `${fmtTime(m.start_time)}${m.end_time ? '–' + fmtTime(m.end_time) : ''}`) : null, m.location ? h('span', null, icon('pin'), h('span', null, m.location)) : null)),
       h('div', { class: 'actions no-print' },
         editable && aiEnabled() ? btn([icon('spark'), 'Susun notulen (AI)'], () => runAiNotulen(D).catch(showError), 'btn-gold') : null,
@@ -1495,12 +1495,12 @@ async function viewMeeting(id) {
       h('div', null, h('b', null, 'Notulen sudah disahkan dan terkunci'), ` pada ${fmtDT(m.finalized_at)} oleh ${personName(m.finalized_by)}.`,
         isEditor() ? h('span', { class: 'no-print' }, ' Ada yang salah catat? Tambahkan koreksi; notulen aslinya tidak berubah.') : null),
       isEditor() ? btn('Tambah koreksi', () => { openTab('amend'); addAmend(); }, 'no-print') : null) : null,
-    m.status === 'draft' && m.reopen_reason ? h('div', { class: 'notice' }, 'Notulen ini pernah final, lalu dibuka kembali oleh admin untuk diubah. Finalisasi lagi setelah selesai diubah. Alasan: ' + m.reopen_reason) : null,
+    m.status === 'draft' && m.reopen_reason ? h('div', { class: 'notice' }, 'Notulen ini pernah disahkan, lalu dibuka kembali oleh admin untuk diubah. Sahkan lagi setelah selesai diubah. Alasan: ' + m.reopen_reason) : null,
     editable ? h('div', { class: 'steps no-print' },
       h('div', null, h('h2', null, 'Kelengkapan sebelum disahkan'), h('ol', null, [['parts', 'Peserta', parts.length], ['discussion', 'Pembahasan', agenda.length], ['summary', 'Ringkasan', m.summary], ['transcripts', 'Transkrip', trans.length], ['files', 'Materi & file', atts.length]]
         .map(([tab, label, done], i) => h('li', { class: done ? 'done' : '' }, btn([h('span', { class: 'step-no' }, done ? icon('check') : i + 1), label, h('span', { class: 'sr-only' }, done ? ' (sudah diisi)' : ' (belum diisi)')],
           () => openTab(tab)))))),
-      btn([icon('lock'), 'Finalisasi'], finalize, 'btn-ok')) : null,
+      btn([icon('lock'), 'Sahkan notulen'], finalize, 'btn-ok')) : null,
     tabs('meeting', [
       { id: 'summary', label: 'Ringkasan', render: tabSummary },
       { id: 'parts', label: 'Peserta', count: parts.length, render: tabParts },
@@ -1742,7 +1742,7 @@ async function viewAdmin() {
     h('h1', null, 'Admin'),
     pending.length ? h('div', { class: 'notice' }, `${pending.length} pengguna menunggu persetujuan.`) : null,
     h('div', { class: 'card' }, h('h3', null, 'Pengguna & peran'),
-      h('p', { class: 'muted small' }, 'Pembaca: hanya melihat. Editor: mencatat & memfinalisasi rapat. Admin: semua + kelola pengguna + membuka kembali rapat final.'),
+      h('p', { class: 'muted small' }, 'Pembaca: hanya melihat. Editor: mencatat & mengesahkan notulen. Admin: semua + kelola pengguna + membuka kembali notulen yang sudah disahkan.'),
       h('div', { class: 'table-wrap' }, h('table', null, h('thead', null, h('tr', null, ['Nama', 'Email', 'Jabatan', 'Terdaftar', 'Peran'].map((x) => h('th', null, x)))),
         h('tbody', null, users.map((u) => h('tr', null, h('td', { class: 'who' }, u.full_name || '-'), h('td', null, u.email), h('td', null, [u.jabatan, u.unit].filter(Boolean).join(' — ') || '-'),
           h('td', { class: 'small' }, fmtDT(u.created_at)),
@@ -1807,7 +1807,7 @@ function timelineGraphic(meetings, decisions, actions) {
     h('div', { class: 'card-head' }, h('h3', { style: 'margin:0' }, 'Lini masa'),
       h('span', { class: 'muted small' }, `${meetings.length} rapat dalam ${days(first, last)} hari`)),
     h('div', { class: 'tlg-scroll' }, track),
-    h('div', { class: 'tlg-legend' }, h('span', { class: 'tlg-key final' }), 'Final (terkunci)', h('span', { class: 'tlg-key' }), 'Belum disahkan', h('span', { class: 'muted no-print' }, 'Pilih rapat untuk melihatnya')));
+    h('div', { class: 'tlg-legend' }, h('span', { class: 'tlg-key final' }), 'Sudah disahkan', h('span', { class: 'tlg-key' }), 'Belum disahkan', h('span', { class: 'muted no-print' }, 'Pilih rapat untuk melihatnya')));
 }
 
 // =====================================================================
@@ -2059,7 +2059,7 @@ function previewNotulen(D, res) {
       saveBtn.disabled = true; saveBtn.textContent = 'Menyimpan…';
       try {
         await applyNotulen(D, r, { fields: cFields.checked, overwrite: cOver.checked, speakers: cSpk.checked, participants: cPart.checked, agenda: cAgenda.checked, actions: cAct.checked });
-        shell.close(); toast('Draf notulen disimpan. Silakan periksa setiap tab sebelum finalisasi.', 'ok'); ui.tabs.meeting = 'discussion'; resolve(true); rerender();
+        shell.close(); toast('Draf notulen disimpan. Silakan periksa setiap tab sebelum disahkan.', 'ok'); ui.tabs.meeting = 'discussion'; resolve(true); rerender();
       } catch (e) { showError(e); saveBtn.disabled = false; saveBtn.textContent = 'Simpan ke rapat'; }
     });
   });

@@ -31,6 +31,7 @@ Pustaka diambil dari CDN dengan versi terkunci: supabase-js di `app.js`, sisanya
 ## Kebiasaan kode
 
 - Jangan menyebut nama unit tertentu di aplikasi (halaman masuk, bilah atas, contoh isian). NALAR bisa dipakai unit lain. Nama unit hanya muncul di kop cetakan dan ND, dari isian admin.
+- Di layar, status `final` ditulis "Sudah disahkan" dan `draft` ditulis "Belum disahkan"; tombolnya "Sahkan notulen". Cetakan notulen tetap memakai FINAL dan DRAFT.
 - Teks antarmuka, komentar, pesan error, dan commit berbahasa Indonesia baku.
 - Buat elemen dengan `h(tag, props, ...anak)`, bukan `innerHTML` berisi data pengguna.
 - Panggilan Supabase dibungkus `run(...)` supaya error terlempar, lalu ditampilkan lewat `showError`.
