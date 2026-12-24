@@ -241,11 +241,15 @@ tbody tr:last-child td { border-bottom: none; padding-bottom: 0; }
 mark { background: #ffe58a; color: #17233a; padding: 0 1px; border-radius: 2px; }
 
 /* Layar masuk */
-.center-screen { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
+.center-screen { min-height: 100vh; min-height: 100dvh; /* dvh: 100vh di HP ikut menghitung area di balik bilah alamat, sehingga halaman bisa digulir */ display: grid; place-items: center; padding: 16px; }
 .auth-card { width: 100%; max-width: 400px; padding: 28px; }
 .auth-card p { margin-bottom: 2px; } .auth-card p + .field { margin-top: 24px; }
 .auth-card .acronym { text-align: center; text-wrap: balance; color: var(--muted); }
-.auth-card .brand { justify-content: center; margin-bottom: 4px; font-size: 1.4rem; }
+.auth-card .brand { justify-content: center; gap: 12px; margin-bottom: 10px; font-size: 1.9rem; color: var(--primary); }
+.auth-card .brand img { width: 52px; height: 52px; }
+.install { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
+.auth-card .install button { width: 100%; justify-content: center; }
+.install-steps { margin: 0 0 1em; padding-left: 1.4em; } .install-steps li + li { margin-top: 8px; }
 
 /* Jendela isian */
 .modal-backdrop { position: fixed; inset: 0; background: rgba(10,20,40,.55); display: flex; align-items: flex-start; justify-content: center; padding: 40px 16px; overflow-y: auto; z-index: 100; }

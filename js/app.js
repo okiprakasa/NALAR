@@ -331,6 +331,34 @@ function viewSetup() {
       h('li', null, 'Commit & push ke GitHub, aktifkan GitHub Pages.'))));
 }
 
+/** Browser hanya memberi izin memasang lewat peristiwa ini, dan tiap izin hanya bisa dipakai sekali. */
+let installPrompt = null;
+const showInstall = (on) => document.querySelectorAll('.install').forEach((el) => el.classList.toggle('hidden', !on));
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; showInstall(true); });
+window.addEventListener('appinstalled', () => { installPrompt = null; showInstall(false); });
+/** Tombol pasang. Di HP selalu tampak karena ada browser yang tidak menawarkan pemasangan; di komputer hanya bila browser menawarkannya. */
+function installButton() {
+  if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) return null;
+  const android = /Android/.test(navigator.userAgent);
+  const ios = !android && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)); // iPad mengaku sebagai Mac
+  const phone = android || ios;
+  return h('div', { class: 'install' + (phone || installPrompt ? '' : ' hidden') }, btn([icon('download'), 'Pasang aplikasi'], async () => {
+    if (installPrompt) {
+      const ask = installPrompt; installPrompt = null;
+      await ask.prompt();
+      if (!phone) showInstall(false);
+      return;
+    }
+    const steps = ios
+      ? ['Ketuk tombol Bagikan (kotak dengan panah ke atas). Bila tidak terlihat, ketuk titik tiga dulu.', 'Gulir, lalu pilih “Tambah ke Layar Utama”.', 'Ketuk “Tambah”.']
+      : ['Ketuk menu browser (titik tiga di Chrome).', 'Pilih “Tambahkan ke layar utama” atau “Instal aplikasi”.', 'Ikuti petunjuk di layar.'];
+    const shell = modalShell({ title: `Pasang ${APP_NAME} di HP`,
+      body: [h('ol', { class: 'install-steps' }, steps.map((s) => h('li', null, s))),
+        h('p', { class: 'muted small' }, `Bila sudah terpasang, buka lewat ikon ${APP_NAME} di layar HP.`)],
+      footer: btn('Mengerti', () => shell.close(), 'btn-primary') });
+  }));
+}
+
 function viewLogin() {
   let mode = 'login';
   const wrap = h('div', { class: 'center-screen' });
@@ -368,15 +396,15 @@ function viewLogin() {
         } catch (err) { showError(err); } finally { submit.disabled = false; }
       },
     },
-    h('img', { src: 'assets/logo.png', alt: 'Logo', style: 'width:88px;height:88px;display:block;margin:0 auto 12px' }),
-    h('div', { class: 'brand', style: 'color:var(--primary)' }, APP_NAME),
+    h('div', { class: 'brand' }, h('img', { src: 'assets/logo.png', alt: '' }), APP_NAME),
     h('p', { class: 'acronym' }, 'Notulen, Agenda, Laporan, dan Arsip Rapat'),
     fields.map((f) => fieldEl(f, '', inputs)),
     submit,
     h('div', { style: 'display:flex;justify-content:space-between;margin-top:14px;font-size:.88rem' },
       mode !== 'login' ? h('a', { href: '#', onclick: (e) => { e.preventDefault(); mode = 'login'; draw(); } }, '← Kembali masuk')
         : h('a', { href: '#', onclick: (e) => { e.preventDefault(); mode = 'signup'; draw(); } }, 'Daftar akun baru'),
-      mode === 'login' ? h('a', { href: '#', onclick: (e) => { e.preventDefault(); mode = 'reset'; draw(); } }, 'Lupa password?') : null));
+      mode === 'login' ? h('a', { href: '#', onclick: (e) => { e.preventDefault(); mode = 'reset'; draw(); } }, 'Lupa password?') : null),
+    mode === 'login' ? installButton() : null);
     wrap.append(form);
   };
   draw();
@@ -1801,7 +1829,8 @@ async function viewProfile() {
       h('dl', { class: 'kv' }, h('dt', null, 'Nama'), h('dd', null, p.full_name || '-'), h('dt', null, 'Email'), h('dd', null, p.email),
         h('dt', null, 'Jabatan'), h('dd', null, p.jabatan || '-'), h('dt', null, 'Unit'), h('dd', null, p.unit || '-'),
         h('dt', null, 'Peran'), h('dd', null, L.role[p.role]), h('dt', null, 'Terdaftar'), h('dd', null, fmtDT(p.created_at))),
-      h('div', { class: 'btn-row', style: 'margin-top:12px' }, btn('Ubah profil', edit, 'btn-primary'), btn('Ganti password', askNewPassword))));
+      h('div', { class: 'btn-row', style: 'margin-top:12px' }, btn('Ubah profil', edit, 'btn-primary'), btn('Ganti password', askNewPassword)),
+      installButton()));
 }
 
 // =====================================================================

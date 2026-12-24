@@ -175,13 +175,15 @@ const RPC = {
 };
 
 // ---------- Halaman ----------
-const BERKAS = /^\/(?:index\.html|(?:css|js|assets)\/[\w.-]+)$/;
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' };
+const BERKAS = /^\/(?:index\.html|manifest\.webmanifest|(?:css|js|assets)\/[\w.-]+)$/;
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 const CDN = 'https://cdn.jsdelivr.net https://cdnjs.cloudflare.com';
 const CSP = `default-src 'self'; script-src 'self' ${CDN}; connect-src 'self' ${CDN}; worker-src 'self' blob: ${CDN}; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:`;
-/** Berjalan di browser sebelum app.js: memasang sesi admin fiktif, dan membuka tab rapat dari #/meeting/<id>?tab=<tab>. */
+/** Berjalan di browser sebelum app.js: memasang sesi admin fiktif, dan membuka tab rapat dari #/meeting/<id>?tab=<tab>. Alamat /?keluar membuka halaman masuk. */
 function siapkan(user) {
-  localStorage.setItem(`sb-${location.hostname.split('.')[0]}-auth-token`, JSON.stringify({ access_token: 'pratinjau', refresh_token: 'pratinjau', token_type: 'bearer', expires_in: 31536000, expires_at: Math.floor(Date.now() / 1000) + 31536000, user }));
+  const sesi = `sb-${location.hostname.split('.')[0]}-auth-token`;
+  if (new URLSearchParams(location.search).has('keluar')) { localStorage.removeItem(sesi); return; }
+  localStorage.setItem(sesi, JSON.stringify({ access_token: 'pratinjau', refresh_token: 'pratinjau', token_type: 'bearer', expires_in: 31536000, expires_at: Math.floor(Date.now() / 1000) + 31536000, user }));
   let alamat = '';
   new MutationObserver(() => {
     const tab = /^#\/meeting\/[\w-]+\?tab=(\w+)$/.exec(location.hash)?.[1], panel = [...document.querySelectorAll('.tab-panel')];
@@ -231,4 +233,5 @@ http.createServer(async (q, r) => {
   #/topic/utama?tab=       journey letters decisions actions people        (juga: selesai, kosong)
   #/meeting/final?tab=     summary parts discussion actions transcripts files report amend audit   (juga: draf, baru)
   #/meeting/final/print    #/meeting/draf/print
+  /?keluar                 halaman masuk
 Berhenti: Ctrl+C`));

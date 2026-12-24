@@ -1,0 +1,17 @@
+{
+  "id": "./",
+  "name": "NALAR",
+  "short_name": "NALAR",
+  "description": "Notulen, Agenda, Laporan, dan Arsip Rapat",
+  "lang": "id",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#0d2d5e",
+  "background_color": "#0d2d5e",
+  "icons": [
+    { "src": "assets/logo-mark.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "assets/logo.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "assets/icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

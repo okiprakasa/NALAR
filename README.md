@@ -132,6 +132,9 @@ Buka aplikasi lalu **Daftar akun baru**. **Pengguna pertama otomatis menjadi Adm
 - **Editor / Notulis**: mencatat dan mengesahkan notulen
 - **Admin**: semua akses, termasuk kelola pengguna dan membuka kembali rapat final
 
+### Memasang di layar HP
+Di halaman masuk atau **Profil**, ketuk **Pasang aplikasi**. Bila browser tidak menawarkan pemasangan langsung (misalnya di iPhone), petunjuknya ditampilkan. Aplikasi tetap memerlukan internet.
+
 ### Memperbarui ke versi terbaru
 1. Ambil kode terbaru, lalu push ke repo Anda. GitHub Pages menayangkannya dalam 1–2 menit.
 2. Bila [`supabase/schema.sql`](supabase/schema.sql) ikut berubah, unduh cadangan dari halaman **Admin**, lalu jalankan ulang seluruh file itu di **SQL Editor**. Data dan notulen final yang sudah ada tidak berubah.
