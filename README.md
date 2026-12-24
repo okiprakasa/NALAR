@@ -1,8 +1,12 @@
-# Nalar
+# NALAR
 
 **N**otulen, **A**genda, **L**aporan, dan **A**rsip **R**apat.
 
 Aplikasi web untuk arsip rapat: notulensi, ringkasan, transkrip, materi presentasi, **siapa mengusulkan, siapa setuju / tidak setuju, siapa memutuskan dan menyimpulkan**, serta tindak lanjutnya. Rapat dikelompokkan per **topik**, jadi pengganti atau anggota baru bisa membaca seluruh perjalanannya dari rapat pertama sampai terakhir.
+
+Aplikasi: <https://okiprakasa.github.io/NALAR/>
+
+**Isi:** [Fitur](#fitur) · [Cara memasang](#cara-memasang-20-menit-sekali-saja) · [Alur pemakaian](#alur-pemakaian) · [Batasan](#batasan-yang-perlu-diketahui) · [Perawatan](#perawatan-penting-untuk-paket-gratis) · [Pengembangan](#pengembangan)
 
 **Biaya: Rp0.**
 - Tampilan web di-hosting di **GitHub Pages** (gratis).
@@ -47,7 +51,7 @@ Repo GitHub hanya berisi **kode**. Data rapat tersimpan di Supabase dan hanya bi
 6. **Paraf elektronik.** Peserta yang punya akun bisa menyatakan setuju atas versi (hash) notulen tertentu.
 7. **Buka kembali** hanya bisa dilakukan admin, wajib dengan alasan. Tindakan ini tercatat di audit, dan snapshot lama tetap tersimpan.
 
-> Catatan: aplikasi ini memperkuat pembuktian (siapa, kapan, isi apa), tetapi tidak menggantikan notulen bertanda tangan basah atau tanda tangan elektronik tersertifikasi. Praktik terbaik: setelah final, cetak notulen, tandatangani, pindai, lalu unggah sebagai jenis file **"Notulen bertanda tangan"**.
+> Catatan: aplikasi ini memperkuat pembuktian (siapa, kapan, isi apa), tetapi tidak menggantikan notulen bertanda tangan basah atau tanda tangan elektronik tersertifikasi. Praktik terbaik: setelah final, cetak notulen, tandatangani, lalu simpan pindaiannya di arsip kantor dan catat lokasinya lewat **Addendum**. Pindaian belum bisa diunggah ke rapat yang sudah final (lihat [Batasan](#batasan-yang-perlu-diketahui)).
 
 ---
 
@@ -56,35 +60,35 @@ Repo GitHub hanya berisi **kode**. Data rapat tersimpan di Supabase dan hanya bi
 ### 1. Buat project Supabase
 1. Daftar di <https://supabase.com>, lalu klik **New project**. Pilih region **Southeast Asia (Singapore)** dan simpan password database Anda.
 2. Buka **SQL Editor → New query**, tempel seluruh isi [`supabase/schema.sql`](supabase/schema.sql), lalu klik **Run**. Hasilnya harus "Success". *(Setiap kali file ini diperbarui, cukup jalankan ulang seluruhnya; aman diulang.)*
-3. Buka **Project Settings → API** dan salin **Project URL** serta **anon public key**.
+3. Buka **Project Settings → API** dan salin **Project URL** serta **publishable key** (pada project lama bernama *anon public key*).
 
 ### 2. Isi konfigurasi
 Edit `js/config.js`:
 ```js
 export const SUPABASE_URL = 'https://abcdxyz.supabase.co';
-export const SUPABASE_ANON_KEY = 'eyJhbGciOi...';
+export const SUPABASE_ANON_KEY = 'sb_publishable_...';
 export const ORG_NAME = 'Nama Instansi Anda'; // opsional, tampil di kop cetakan
 ```
-*Anon key memang aman ditaruh di repo publik karena semua akses dilindungi Row Level Security. Jangan pernah memasukkan `service_role` key.*
+*Publishable/anon key memang aman ditaruh di repo publik karena semua akses dilindungi Row Level Security. Jangan pernah memasukkan secret key atau `service_role` key.*
 
 ### 3. Upload ke GitHub & aktifkan GitHub Pages
 ```bash
-cd Nalar
-git init && git add . && git commit -m "Nalar"
+cd Nalar                # folder berisi kode ini
+git init && git add . && git commit -m "NALAR"
 git branch -M main
-git remote add origin https://github.com/USERNAME/Nalar.git
+git remote add origin https://github.com/USERNAME/NALAR.git
 git push -u origin main
 ```
-Lalu di GitHub buka **Settings → Pages → Source: Deploy from a branch → main / (root) → Save**. Tunggu 1–2 menit. Aplikasi bisa diakses di `https://USERNAME.github.io/Nalar/`.
+Lalu di GitHub buka **Settings → Pages → Source: Deploy from a branch → main / (root) → Save**. Tunggu 1–2 menit. Aplikasi bisa diakses di `https://USERNAME.github.io/NALAR/`.
 
-> `.gitignore` sudah mencegah folder `ContohTopicPelatihanCPO/` dan file dokumen (.docx/.pdf/.pptx/.xlsx) ikut ter-upload ke GitHub. Repo GitHub Pages gratis harus publik, jadi **jangan commit data rapat**. Unggah data lewat aplikasi.
+> `.gitignore` sudah mencegah folder `ContohTopicPelatihanCPO/` dan file dokumen (.docx/.pdf/.pptx/.xlsx) ikut ter-upload ke GitHub, tetapi tidak mencakup jenis lain seperti .txt, .vtt, .json, dan .jpg. Periksa `git status` sebelum commit. Repo GitHub Pages gratis harus publik, jadi **jangan commit data rapat**. Unggah data lewat aplikasi.
 
 ### 4. Atur alamat login di Supabase
 **Authentication → URL Configuration**:
-- **Site URL**: `https://USERNAME.github.io/Nalar/`
+- **Site URL**: `https://USERNAME.github.io/NALAR/`
 - **Redirect URLs**: tambahkan alamat yang sama.
 
-Ini diperlukan agar tautan konfirmasi email dan reset password kembali ke aplikasi Anda.
+Ini diperlukan agar tautan konfirmasi email dan reset password kembali ke aplikasi Anda. Huruf besar dan kecil harus persis sama, dan kedua isian ini perlu diperbarui setiap kali nama repo diganti.
 
 ### 5. (Opsional) Aktifkan AI penyusun notulen
 
@@ -135,9 +139,20 @@ Buka aplikasi lalu **Daftar akun baru**. **Pengguna pertama otomatis menjadi Adm
 7. Isi **Ringkasan eksekutif**, lalu klik **Finalisasi**.
 8. Tab **Tindak lanjut** tetap bisa diperbarui setelah final, dan semua perubahan tercatat.
 
-Contoh dari folder `ContohTopicPelatihanCPO`: setiap file *Undangan Rapat …* dipakai untuk **Rapat dari dokumen** bersama transkrip `Rapat-…-xxxx.docx` dan materi .pptx/.xlsx pada tanggal yang sama. *Daftar Peserta Sharing Session.pdf* terbaca sebagai 10 peserta.
+Contoh dari folder `ContohTopicPelatihanCPO` (hanya ada di komputer pengelola, tidak ikut ke GitHub): setiap file *Undangan Rapat …* dipakai untuk **Rapat dari dokumen** bersama transkrip `Rapat-…-xxxx.docx` dan materi .pptx/.xlsx pada tanggal yang sama. *Daftar Peserta Sharing Session.pdf* terbaca sebagai 10 peserta.
 
 > **Tentang AI dan keabsahan.** Hasil AI adalah **draf**. Setiap pemakaian AI tercatat (siapa, kapan, mesin/model, jumlah token) di tab *Riwayat & integritas*. Semua yang disimpan ke rapat juga tercatat di jejak audit atas nama pengguna yang menyetujuinya. Notulis tetap wajib memeriksa nama, atribusi (siapa mengusulkan/menyetujui/memutuskan), dan angka sebelum finalisasi.
+
+---
+
+## Batasan yang perlu diketahui
+
+- **Setelah final, tidak ada file yang bisa ditambahkan**, termasuk jenis "Notulen bertanda tangan". Membuka kembali rapat untuk mengunggahnya akan mengubah hash, sehingga tidak lagi sama dengan hash pada cetakan yang ditandatangani.
+- **Rapat yang pernah final tidak bisa dihapus**, juga setelah dibuka kembali. Gunakan rapat contoh dengan hati-hati.
+- **Judul topik terkunci** begitu ada rapat final di dalamnya.
+- **PDF hasil pindai** tersimpan, tetapi isinya tidak terbaca (tidak ada OCR). Format lama .doc dan .ppt perlu disimpan ulang sebagai .docx dan .pptx.
+- **Transkrip** dikenali per pembicara bila berbentuk `00:00:01 Speaker 1 …` atau `Nama: ucapan`. Bentuk `Speaker 1 00:00:01` dengan ucapan di baris berikutnya belum dikenali.
+- **Cadangan JSON** hanya bisa diunduh. Belum ada tombol untuk memulihkannya, dan file materi tidak termasuk di dalamnya.
 
 ---
 
@@ -147,18 +162,26 @@ Contoh dari folder `ContohTopicPelatihanCPO`: setiap file *Undangan Rapat …* d
 - **Cadangan:** paket gratis tidak menyediakan unduhan backup otomatis. Rutin buka **Admin → Unduh cadangan (JSON)**, misalnya tiap bulan atau setelah rapat penting, lalu simpan di tempat aman (Drive kantor, flashdisk). File materi bisa diunduh dari Supabase → Storage → `meeting-files`.
 - **Email:** layanan email bawaan Supabase dibatasi beberapa email per jam. Jika pengguna banyak, atur SMTP sendiri di *Authentication → SMTP Settings* (mis. Gmail atau Resend gratis), atau matikan "Confirm email" dan biarkan admin yang menyetujui akun.
 
-## Menjalankan di komputer sendiri (uji coba)
+## Pengembangan
+
+### Menjalankan di komputer sendiri
 ```bash
 python3 -m http.server 8000
 # buka http://localhost:8000
 ```
-Tambahkan `http://localhost:8000` ke *Redirect URLs* Supabase bila perlu.
+Tambahkan `http://localhost:8000` ke *Redirect URLs* Supabase bila perlu. Halaman lokal tetap memakai database Supabase di `js/config.js`, jadi yang disimpan di sana adalah data sungguhan.
 
-## Struktur
+### Menguji skema database
+Setelah mengubah `supabase/schema.sql`, uji dulu di Postgres sekali pakai (perlu Docker) sebelum menjalankannya di Supabase:
+```bash
+.claude/skills/uji-skema/scripts/uji-skema.sh
+```
+
+### Struktur
 ```
 index.html            halaman utama
 css/style.css         tampilan (mode terang/gelap, cetak)
-js/config.js          URL & anon key Supabase  ← diisi
+js/config.js          URL & publishable key Supabase  ← diisi
 js/app.js             logika aplikasi (tampilan, alur, AI, laporan)
 js/docparse.js        pembaca PDF/Word/Excel/PowerPoint + pengurai undangan & daftar hadir
 js/ndreport.js        penyusun ND Laporan Rapat (pratinjau & .docx)
@@ -166,4 +189,6 @@ assets/               logo
 supabase/schema.sql   tabel, keamanan (RLS), kunci final, audit berantai, storage
 supabase/functions/notulen-ai/index.ts   Edge Function AI (Claude / Gemini)
 .github/workflows/ping-supabase.yml      ping harian agar Supabase gratis tidak di-pause
+CLAUDE.md             aturan dan peta kode untuk Claude Code
+.claude/skills/uji-skema/                uji schema.sql di Postgres sekali pakai
 ```

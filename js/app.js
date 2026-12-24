@@ -1264,7 +1264,7 @@ async function viewAdmin() {
       }
       const text = JSON.stringify(out, null, 1);
       out.sha256 = await sha256Hex(text);
-      download(`backup-nalar-${new Date().toISOString().slice(0, 10)}.json`, text);
+      download(`backup-NALAR-${new Date().toISOString().slice(0, 10)}.json`, text);
       toast(`Cadangan diunduh. SHA-256: ${out.sha256.slice(0, 16)}…`, 'ok');
     } catch (e) { showError(e); } finally { b.disabled = false; b.textContent = 'Unduh cadangan (JSON)'; }
   };
