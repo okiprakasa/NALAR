@@ -584,11 +584,7 @@ create policy "mf_read" on storage.objects for select to authenticated
 drop policy if exists "mf_insert" on storage.objects;
 create policy "mf_insert" on storage.objects for insert to authenticated
   with check (bucket_id = 'meeting-files' and public.is_editor());
-drop policy if exists "mf_delete" on storage.objects;
-create policy "mf_delete" on storage.objects for delete to authenticated
-  using (bucket_id = 'meeting-files' and public.is_editor()
-         and not exists (select 1 from public.meetings m
-                         where m.id::text = (storage.foldername(name))[1] and m.status = 'final'));
+-- Policy hapus (mf_delete) ada di bagian 8 karena merujuk tabel signed_minutes.
 -- Tidak ada policy UPDATE: file yang sudah diunggah tidak dapat ditimpa.
 
 -- =====================================================================
@@ -725,7 +721,67 @@ alter table public.attachments add constraint attachments_kind_check
   check (kind in ('materi','undangan','daftar_hadir','notulen_ttd','foto','rekaman','transkrip','lainnya'));
 
 -- =====================================================================
--- 8. IZIN AKSES API (GRANT)
+-- 8. NOTULEN BERTANDA TANGAN (pindaian, diunggah SETELAH final)
+--    Sengaja di luar attachments dan meeting_snapshot: menambahkannya tidak mengubah sidik digital,
+--    dan setiap pindaian mencatat hash versi notulen yang ditandatangani. Append-only.
+-- =====================================================================
+create table if not exists public.signed_minutes (
+  id            uuid primary key default gen_random_uuid(),
+  meeting_id    uuid not null references public.meetings(id) on delete cascade,
+  file_name     text not null,
+  storage_path  text not null unique,
+  mime_type     text,
+  size_bytes    bigint,
+  sha256        text not null check (sha256 ~ '^[0-9a-f]{64}$'),
+  content_hash  text not null,   -- diisi trigger: hash notulen final saat pindaian diunggah
+  note          text,
+  uploaded_by   uuid references public.profiles(id),
+  created_at    timestamptz not null default now()
+);
+create index if not exists idx_signed_meeting on public.signed_minutes(meeting_id, created_at);
+
+create or replace function public.prepare_signed_minutes() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare v_status text; v_hash text;
+begin
+  select status, content_hash into v_status, v_hash from public.meetings where id = new.meeting_id for share;
+  if v_status is distinct from 'final' then
+    raise exception 'Notulen bertanda tangan hanya dapat diunggah pada rapat yang sudah FINAL';
+  end if;
+  if split_part(new.storage_path, '/', 1) <> new.meeting_id::text then
+    raise exception 'Lokasi file tidak berada pada rapat ini';
+  end if;
+  new.content_hash := v_hash;
+  new.uploaded_by := auth.uid();
+  new.created_at := now();
+  return new;
+end $$;
+drop trigger if exists trg_signed on public.signed_minutes;
+create trigger trg_signed before insert on public.signed_minutes
+  for each row execute function public.prepare_signed_minutes();
+drop trigger if exists trg_audit on public.signed_minutes;
+create trigger trg_audit after insert or update or delete on public.signed_minutes
+  for each row execute function public.audit_trigger();
+drop trigger if exists trg_immutable on public.signed_minutes;
+create trigger trg_immutable before update or delete on public.signed_minutes
+  for each row execute function public.block_modification();
+
+alter table public.signed_minutes enable row level security;
+drop policy if exists p_read on public.signed_minutes;
+create policy p_read on public.signed_minutes for select to authenticated using (public.is_viewer());
+drop policy if exists p_ins on public.signed_minutes;
+create policy p_ins on public.signed_minutes for insert to authenticated with check (public.is_editor());
+
+-- File rapat final tidak dapat dihapus; pindaian bertanda tangan tetap terkunci walau rapat dibuka kembali
+drop policy if exists "mf_delete" on storage.objects;
+create policy "mf_delete" on storage.objects for delete to authenticated
+  using (bucket_id = 'meeting-files' and public.is_editor()
+         and not exists (select 1 from public.meetings m
+                         where m.id::text = (storage.foldername(objects.name))[1] and m.status = 'final')
+         and not exists (select 1 from public.signed_minutes s where s.storage_path = objects.name));
+
+-- =====================================================================
+-- 9. IZIN AKSES API (GRANT)
 --    Sejak 30-10-2026 Supabase tidak lagi memberi izin otomatis untuk tabel baru.
 --    GRANT hanya membuka pintu ke tabel; baris yang boleh dilihat/diubah tetap diatur RLS di atas.
 --    anon (belum login) sengaja tidak diberi izin ke tabel mana pun.
@@ -735,7 +791,7 @@ declare t text;
 begin
   foreach t in array array['profiles','topics','meetings','meeting_participants','agenda_items','proposals','proposal_positions',
                            'decisions','action_items','transcripts','attachments','amendments','meeting_acknowledgments',
-                           'meeting_snapshots','audit_log','meeting_reports','app_settings','ai_runs'] loop
+                           'meeting_snapshots','audit_log','meeting_reports','app_settings','ai_runs','signed_minutes'] loop
     execute format('revoke all on table public.%I from anon, authenticated', t);
     execute format('grant select on table public.%I to authenticated', t);
     execute format('grant all on table public.%I to service_role', t);
@@ -744,7 +800,7 @@ begin
                            'decisions','action_items','transcripts','attachments','meeting_reports'] loop
     execute format('grant insert, update, delete on table public.%I to authenticated', t);
   end loop;
-  foreach t in array array['amendments','meeting_acknowledgments','ai_runs'] loop
+  foreach t in array array['amendments','meeting_acknowledgments','ai_runs','signed_minutes'] loop
     execute format('grant insert on table public.%I to authenticated', t);
   end loop;
   foreach t in array array['profiles','app_settings'] loop

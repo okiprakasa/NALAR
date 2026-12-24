@@ -30,7 +30,7 @@ const L = {
   decisionKind: { keputusan: 'Keputusan', kesimpulan: 'Kesimpulan' },
   actionStatus: { belum: 'Belum dikerjakan', proses: 'Dalam proses', selesai: 'Selesai', batal: 'Dibatalkan' },
   fileKind: { materi: 'Materi presentasi', undangan: 'Undangan / ND', daftar_hadir: 'Daftar hadir', notulen_ttd: 'Notulen bertanda tangan', foto: 'Foto dokumentasi', rekaman: 'Rekaman', transkrip: 'File transkrip', lainnya: 'Lainnya' },
-  table: { meetings: 'Rapat', meeting_participants: 'Peserta', agenda_items: 'Agenda', proposals: 'Usulan', proposal_positions: 'Sikap peserta', decisions: 'Keputusan', action_items: 'Tindak lanjut', transcripts: 'Transkrip', attachments: 'File', amendments: 'Addendum', meeting_acknowledgments: 'Paraf', meeting_snapshots: 'Snapshot final', topics: 'Topik', profiles: 'Pengguna', meeting_reports: 'Laporan ND', app_settings: 'Pengaturan' },
+  table: { meetings: 'Rapat', meeting_participants: 'Peserta', agenda_items: 'Agenda', proposals: 'Usulan', proposal_positions: 'Sikap peserta', decisions: 'Keputusan', action_items: 'Tindak lanjut', transcripts: 'Transkrip', attachments: 'File', amendments: 'Addendum', meeting_acknowledgments: 'Paraf', meeting_snapshots: 'Snapshot final', topics: 'Topik', profiles: 'Pengguna', meeting_reports: 'Laporan ND', signed_minutes: 'Notulen bertanda tangan', app_settings: 'Pengaturan' },
   action: { INSERT: 'Menambah', UPDATE: 'Mengubah', DELETE: 'Menghapus' },
 };
 const opts = (map) => Object.entries(map);
@@ -105,6 +105,13 @@ function errMsg(e) {
 }
 const showError = (e) => { console.error(e); toast(errMsg(e), 'error'); };
 async function run(p) { const { data, error } = await p; if (error) throw error; return data; }
+/** null bila tabelnya belum ada (schema.sql terbaru belum dijalankan di Supabase) */
+async function runOptional(p) {
+  const { data, error } = await p;
+  if (error && ['PGRST205', '42P01'].includes(error.code)) return null;
+  if (error) throw error;
+  return data;
+}
 
 async function sha256Hex(input) {
   const data = typeof input === 'string' ? new TextEncoder().encode(input) : input;
@@ -655,20 +662,21 @@ async function viewTopic(id) {
 async function loadMeeting(id) {
   const m = await run(sb.from('meetings').select('*, topic:topics(id,title)').eq('id', id).single());
   const q = (t, order = 'created_at') => run(sb.from(t).select('*').eq('meeting_id', id).order(order).order('id'));
-  const [parts, agenda, props, pos, decs, acts, trans, atts, amends, acks, snaps, siblings, report, aiRuns] = await Promise.all([
+  const [parts, agenda, props, pos, decs, acts, trans, atts, amends, acks, snaps, siblings, report, aiRuns, signed] = await Promise.all([
     q('meeting_participants'), q('agenda_items', 'seq'), q('proposals'), q('proposal_positions'), q('decisions'), q('action_items'),
     q('transcripts'), q('attachments'), q('amendments'), q('meeting_acknowledgments'),
     run(sb.from('meeting_snapshots').select('id,hash,created_at,created_by').eq('meeting_id', id).order('id')),
     run(sb.from('meetings').select('id,title,meeting_date,start_time').eq('topic_id', m.topic_id).order('meeting_date').order('start_time', { nullsFirst: true })),
     run(sb.from('meeting_reports').select('*').eq('meeting_id', id).maybeSingle()),
     run(sb.from('ai_runs').select('*').eq('meeting_id', id).order('id', { ascending: false })),
+    runOptional(sb.from('signed_minutes').select('*').eq('meeting_id', id).order('created_at')),
   ]);
-  return { m, parts, agenda, props, pos, decs, acts, trans, atts, amends, acks, snaps, siblings, report, aiRuns };
+  return { m, parts, agenda, props, pos, decs, acts, trans, atts, amends, acks, snaps, siblings, report, aiRuns, signed };
 }
 
 async function viewMeeting(id) {
   const D = await loadMeeting(id);
-  const { m, parts, agenda, props, pos, decs, acts, trans, atts, amends, acks, snaps, siblings, report, aiRuns } = D;
+  const { m, parts, agenda, props, pos, decs, acts, trans, atts, amends, acks, snaps, siblings, report, aiRuns, signed } = D;
   const audit = await run(sb.from('audit_log').select('id,table_name,record_id,action,old_data,new_data,actor_email,at,hash').eq('meeting_id', id).order('id', { ascending: false }).limit(1000));
   const editable = m.status === 'draft' && isEditor();
   const idx = siblings.findIndex((s) => s.id === id);
@@ -696,7 +704,7 @@ async function viewMeeting(id) {
       (warn.length ? `Perhatian:\n${warn.join('\n')}\n\n` : '') +
       'Finalisasi akan MENGUNCI notulen ini (info rapat, peserta, agenda, usulan, sikap, keputusan, transkrip, dan file).\n' +
       'Sistem akan membuat snapshot dan sidik digital (SHA-256) sebagai bukti isi notulen pada saat ini.\n' +
-      'Koreksi setelah final hanya dapat dilakukan melalui Addendum.\n\nLanjutkan finalisasi?', { okLabel: 'Finalisasi & kunci' });
+      'Koreksi setelah final hanya dapat dilakukan melalui Addendum. Pindaian bertanda tangan diunggah setelah final di tab Materi & file.\n\nLanjutkan finalisasi?', { okLabel: 'Finalisasi & kunci' });
     if (!ok) return false;
     const hash = await run(sb.rpc('finalize_meeting', { p_id: id }));
     toast('Notulen difinalisasi. Hash: ' + String(hash).slice(0, 16) + '…', 'ok');
@@ -950,16 +958,49 @@ async function viewMeeting(id) {
     inp.onchange = async () => {
       const f = inp.files[0]; if (!f) return;
       const hash = await sha256Hex(await f.arrayBuffer());
-      const hit = atts.find((a) => a.sha256 === hash);
+      const hit = [...atts, ...(signed || [])].find((a) => a.sha256 === hash);
       modalShell({ title: 'Hasil cek keaslian file', body: h('div', null,
         h('div', { class: 'notice ' + (hit ? 'ok' : 'bad') }, hit ? `✔ IDENTIK dengan "${hit.file_name}" yang diunggah ${fmtDT(hit.created_at)} oleh ${personName(hit.uploaded_by)}.` : '✘ Tidak ada file dengan isi identik pada rapat ini (file berbeda atau telah diubah).'),
         h('div', { class: 'mono' }, `${f.name}\nSHA-256: ${hash}`)) });
     };
     inp.click();
   };
-  const tabFiles = () => h('div', { class: 'card' },
+  const uploadSigned = act(() => formModal({ title: 'Unggah notulen bertanda tangan',
+    intro: `Pindaian ini dicatat untuk notulen dengan hash ${short(m.content_hash, 16)}. Cocokkan dengan hash di bagian bawah cetakan yang ditandatangani. File yang sudah diunggah tidak dapat diubah atau dihapus.`,
+    fields: [{ name: 'files', label: 'File pindaian (PDF, JPG, atau PNG, maks. 50 MB)', type: 'file', accept: '.pdf,.jpg,.jpeg,.png', required: true, full: true },
+      { name: 'agree', label: 'Hash pada cetakan sudah saya cocokkan dan file ini benar', type: 'checkbox', required: true },
+      { name: 'note', label: 'Catatan (opsional)', type: 'textarea', rows: 2 }],
+    submitLabel: 'Unggah',
+    onSubmit: async (v) => {
+      const f = v.files[0];
+      if (!/\.(pdf|jpe?g|png)$/i.test(f.name)) throw new Error('Gunakan file PDF, JPG, atau PNG');
+      if (f.size > 50 * 1024 * 1024) throw new Error('Ukuran file melebihi 50 MB');
+      const sha = await sha256Hex(await f.arrayBuffer());
+      if (signed.some((s) => s.sha256 === sha && s.content_hash === m.content_hash)) throw new Error('File ini sudah diunggah untuk versi notulen yang sama');
+      const path = `${id}/${crypto.randomUUID()}-${safeName(f.name)}`;
+      await run(sb.storage.from(BUCKET).upload(path, f, { contentType: f.type || 'application/octet-stream', upsert: false }));
+      await run(sb.from('signed_minutes').insert({ meeting_id: id, file_name: f.name, storage_path: path, mime_type: f.type, size_bytes: f.size, sha256: sha, note: v.note }));
+      toast('Notulen bertanda tangan tersimpan', 'ok');
+    } }).then((r) => r || false));
+  const signedCard = () => {
+    if (!signed) return m.status === 'final' && isAdmin() ? h('div', { class: 'notice no-print' }, 'Unggah notulen bertanda tangan aktif setelah supabase/schema.sql terbaru dijalankan di Supabase.') : null;
+    if (m.status !== 'final' && !signed.length) return null;
+    return h('div', { class: 'card' },
+      h('div', { class: 'card-head' }, h('h3', null, 'Notulen bertanda tangan'),
+        m.status === 'final' && isEditor() ? btn('⬆ Unggah pindaian', uploadSigned, 'btn-sm btn-primary no-print') : null),
+      h('p', { class: 'muted small' }, 'Pindaian notulen final yang sudah ditandatangani. Disimpan permanen dan tidak memengaruhi sidik digital notulen.'),
+      signed.length ? h('div', { class: 'table-wrap' }, h('table', null,
+        h('thead', null, h('tr', null, ['Nama file', 'Ukuran', 'Diunggah', 'SHA-256', 'Untuk versi (hash)', ''].map((x) => h('th', null, x)))),
+        h('tbody', null, signed.map((s) => h('tr', null,
+          h('td', null, s.file_name, s.note ? h('div', { class: 'meta-line' }, s.note) : null), h('td', null, fmtSize(s.size_bytes)),
+          h('td', { class: 'small' }, personName(s.uploaded_by), h('div', { class: 'meta-line' }, fmtDT(s.created_at))),
+          h('td', { class: 'mono', title: s.sha256 }, short(s.sha256, 16)),
+          h('td', { class: 'mono', title: s.content_hash }, short(s.content_hash, 16), s.content_hash !== m.content_hash ? h('div', null, badge('versi lama', 'warn')) : null),
+          h('td', { class: 'no-print' }, btn('Buka', () => openFile(s), 'btn-sm'))))))) : empty('Belum ada pindaian.'));
+  };
+  const tabFiles = () => h('div', null, signedCard(), h('div', { class: 'card' },
     h('div', { class: 'card-head' }, h('h3', null, 'Materi & file'),
-      h('div', { class: 'btn-row no-print' }, atts.length ? btn('Cek keaslian file', checkFile, 'btn-sm') : null, editable ? btn('⬆ Unggah dokumen', uploadFiles, 'btn-sm btn-primary') : null)),
+      h('div', { class: 'btn-row no-print' }, atts.length || signed?.length ? btn('Cek keaslian file', checkFile, 'btn-sm') : null, editable ? btn('⬆ Unggah dokumen', uploadFiles, 'btn-sm btn-primary') : null)),
     editable ? h('p', { class: 'muted small no-print' }, 'Undangan/ND (PDF Nadine atau Word), materi (Word, Excel, PowerPoint, PDF), transkrip (TXT/Word), daftar hadir, dan foto bisa diunggah sekaligus. Jenis dokumen dikenali otomatis; isi undangan dipakai untuk melengkapi info rapat, transkrip langsung masuk ke tab Transkrip, dan daftar hadir ke tab Peserta.') : null,
     atts.length ? h('div', { class: 'table-wrap' }, h('table', null,
       h('thead', null, h('tr', null, ['Nama file', 'Jenis', 'Ukuran', 'Diunggah', 'SHA-256', ''].map((x) => h('th', null, x)))),
@@ -968,7 +1009,7 @@ async function viewMeeting(id) {
         h('td', null, L.fileKind[a.kind]), h('td', null, fmtSize(a.size_bytes)),
         h('td', { class: 'small' }, personName(a.uploaded_by), h('div', { class: 'meta-line' }, fmtDT(a.created_at))),
         h('td', { class: 'mono', title: a.sha256 }, short(a.sha256, 16)),
-        h('td', { class: 'no-print' }, h('div', { class: 'btn-row' }, btn('Buka', () => openFile(a), 'btn-sm'), editable ? btn('Hapus', delFile(a), 'btn-sm btn-danger') : null))))))) : empty('Belum ada file.'));
+        h('td', { class: 'no-print' }, h('div', { class: 'btn-row' }, btn('Buka', () => openFile(a), 'btn-sm'), editable ? btn('Hapus', delFile(a), 'btn-sm btn-danger') : null))))))) : empty('Belum ada file.')));
 
   // ---------- Tab: Addendum & paraf ----------
   const myAck = acks.find((a) => a.user_id === state.session.user.id && a.content_hash === m.content_hash);
@@ -1049,7 +1090,7 @@ async function viewMeeting(id) {
       { id: 'discussion', label: 'Pembahasan & keputusan', count: decs.length, render: tabDiscussion },
       { id: 'actions', label: 'Tindak lanjut', count: acts.length, render: tabActions },
       { id: 'transcripts', label: 'Transkrip', count: trans.length, render: tabTranscripts },
-      { id: 'files', label: 'Materi & file', count: atts.length, render: tabFiles },
+      { id: 'files', label: 'Materi & file', count: atts.length + (signed?.length || 0), render: tabFiles },
       { id: 'report', label: 'Laporan ND', count: report ? 1 : 0, render: () => tabReport(D, editable) },
       { id: 'amend', label: 'Addendum & paraf', count: amends.length + acks.length, render: tabAmend },
       { id: 'audit', label: 'Riwayat & integritas', render: tabAudit },
@@ -1252,12 +1293,13 @@ async function viewAdmin() {
     b.disabled = true; b.textContent = 'Mengekspor…';
     try {
       const tables = ['app_settings', 'meeting_reports', 'ai_runs', 'profiles', 'topics', 'meetings', 'meeting_participants', 'agenda_items', 'proposals', 'proposal_positions', 'decisions', 'action_items',
-        'transcripts', 'attachments', 'amendments', 'meeting_acknowledgments', 'meeting_snapshots', 'audit_log'];
+        'transcripts', 'attachments', 'signed_minutes', 'amendments', 'meeting_acknowledgments', 'meeting_snapshots', 'audit_log'];
       const out = { exported_at: new Date().toISOString(), exported_by: state.session.user.email, app: APP_NAME, tables: {} };
       for (const t of tables) {
         const rows = []; let from = 0;
         for (;;) {
-          const chunk = await run(sb.from(t).select('*').order(['audit_log', 'meeting_snapshots', 'ai_runs', 'app_settings'].includes(t) ? 'id' : 'created_at').range(from, from + 999));
+          const chunk = await runOptional(sb.from(t).select('*').order(['audit_log', 'meeting_snapshots', 'ai_runs', 'app_settings'].includes(t) ? 'id' : 'created_at').range(from, from + 999));
+          if (!chunk) break;
           rows.push(...chunk); if (chunk.length < 1000) break; from += 1000;
         }
         out.tables[t] = rows;

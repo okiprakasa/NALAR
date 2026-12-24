@@ -30,16 +30,18 @@ Pustaka diambil dari CDN dengan versi terkunci: supabase-js di `app.js`, sisanya
 - Teks antarmuka, komentar, pesan error, dan commit berbahasa Indonesia baku.
 - Buat elemen dengan `h(tag, props, ...anak)`, bukan `innerHTML` berisi data pengguna.
 - Panggilan Supabase dibungkus `run(...)` supaya error terlempar, lalu ditampilkan lewat `showError`.
+- Aplikasi bisa tayang sebelum skema dijalankan. Tabel baru dibaca dengan `runOptional(...)` (hasil `null` bila tabel belum ada), supaya halaman rapat tidak gagal dimuat.
 - Pilihan enum ada di tiga tempat yang harus sama: `check (...)` di `schema.sql`, label `L` di `app.js`, dan `NOTULEN_SCHEMA` di Edge Function.
 - ND memakai `[@NomorND]` dan `[@TanggalND]` apa adanya; Nadine yang mengisinya.
 
 ## Mengubah database
 
 1. Ubah `supabase/schema.sql`. File harus tetap aman dijalankan ulang di atas data yang ada (`if not exists`, `drop ... if exists`, `create or replace`).
-2. Tabel baru perlu RLS, policy, dan GRANT di bagian 8. Bila berisi data rapat, tambahkan juga trigger audit dan kunci final, serta masukkan ke ekspor cadangan di `viewAdmin`.
+2. Tabel baru perlu RLS, policy, dan GRANT di bagian 9. Bila berisi data rapat, tambahkan juga trigger audit dan kunci final, serta masukkan ke ekspor cadangan di `viewAdmin`.
 3. `meeting_snapshot` didefinisikan dua kali; yang berlaku adalah definisi terakhir (bagian 7). Mengubah isinya, atau menambah kolom pada tabel yang ikut di dalamnya, mengubah sidik digital: notulen yang sudah final akan terbaca TIDAK COCOK. Bicarakan dulu dengan pengguna.
-4. Jalankan skill `uji-skema`.
-5. Pengguna sendiri yang menjalankan file itu di SQL Editor Supabase.
+4. Data yang boleh menyusul setelah final (seperti `signed_minutes`, addendum, dan paraf) disimpan di tabel append-only sendiri, di luar `meeting_snapshot` dan `trg_lock`.
+5. Jalankan skill `uji-skema`.
+6. Pengguna sendiri yang menjalankan file itu di SQL Editor Supabase.
 
 ## Memeriksa perubahan
 

@@ -21,6 +21,6 @@ Perlu Docker yang sedang berjalan dan image `postgres:18-alpine`. Skrip memakai 
 
 ## Yang tidak diuji
 
-- Auth, Storage, dan Edge Function yang sebenarnya; hanya tabel dan fungsi yang dirujuk skema yang ditiru. Policy Storage terpasang, tetapi perilakunya belum diuji.
+- Auth, Storage, dan Edge Function yang sebenarnya; hanya tabel dan fungsi yang dirujuk skema yang ditiru. Dari policy Storage, baru aturan hapus (`mf_delete`) yang diuji.
 - Hak pengguna `postgres` di Supabase, yang bukan superuser seperti di sini.
 - Notulen final yang **dibuat dengan skema lama**. Bila `meeting_snapshot` berubah atau tabel di dalamnya mendapat kolom baru, uji ini tetap lulus walau notulen final di produksi akan terbaca TIDAK COCOK.

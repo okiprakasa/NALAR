@@ -140,6 +140,28 @@ select uji.benar((select content_hash from public.meeting_acknowledgments) = (se
 select uji.ditolak(format('insert into public.meeting_acknowledgments (meeting_id) values (%L)', :rapat2), 'sudah FINAL', 'paraf ditolak pada rapat draft');
 select uji.benar((select valid from public.verify_meeting(:rapat)), 'sidik digital tetap cocok setelah tindak lanjut, addendum, dan paraf');
 
+-- ---------- Notulen bertanda tangan ----------
+\set sha '''aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'''
+\set ttd  '\'00000000-0000-4000-8000-0000000000c1/ttd.pdf\''
+\set lain '\'00000000-0000-4000-8000-0000000000c1/lain.pdf\''
+insert into storage.objects (bucket_id, name) values ('meeting-files', :ttd), ('meeting-files', :lain);
+insert into public.signed_minutes (meeting_id, file_name, storage_path, sha256, content_hash, uploaded_by)
+  values (:rapat, 'ttd.pdf', :ttd, :sha, 'palsu', :admin);
+select uji.benar((select content_hash = (select content_hash from public.meetings where id = :rapat) and uploaded_by = :editor from public.signed_minutes),
+  'pindaian mencatat hash final dan pengunggah dari server, bukan dari klien');
+select uji.benar((select valid from public.verify_meeting(:rapat)), 'sidik digital tetap cocok setelah pindaian diunggah');
+select uji.ditolak(format('insert into public.signed_minutes (meeting_id, file_name, storage_path, sha256) values (%L, ''x'', %L, %L)', :rapat2, '00000000-0000-4000-8000-0000000000c2/x.pdf', :sha),
+  'sudah FINAL', 'pindaian ditolak pada rapat draft');
+select uji.ditolak(format('insert into public.signed_minutes (meeting_id, file_name, storage_path, sha256) values (%L, ''x'', %L, %L)', :rapat, '00000000-0000-4000-8000-0000000000c2/x.pdf', :sha),
+  'tidak berada pada rapat ini', 'pindaian harus tersimpan di folder rapatnya');
+select uji.ditolak('delete from public.signed_minutes', 'permission denied', 'pindaian tidak dapat dihapus editor');
+select uji.nol_baris(format('delete from storage.objects where name = %L', :lain), 'file rapat final tidak dapat dihapus dari storage');
+select uji.masuk(:viewer, 'viewer@contoh.test');
+select uji.benar((select count(*) from public.signed_minutes) = 1, 'pembaca dapat melihat pindaian');
+select uji.ditolak(format('insert into public.signed_minutes (meeting_id, file_name, storage_path, sha256) values (%L, ''x'', %L, %L)', :rapat, '00000000-0000-4000-8000-0000000000c1/x.pdf', :sha),
+  'row-level security', 'pembaca tidak dapat mengunggah pindaian');
+select uji.masuk(:editor, 'editor@contoh.test');
+
 -- ---------- Buka kembali ----------
 select uji.ditolak(format('select public.reopen_meeting(%L, ''alasan'')', :rapat), 'Hanya admin', 'editor tidak dapat membuka kembali');
 select uji.masuk(:admin, 'admin@contoh.test');
@@ -147,7 +169,12 @@ select uji.ditolak(format('select public.reopen_meeting(%L, '' '')', :rapat), 'A
 select public.reopen_meeting(:rapat, 'uji');
 select uji.benar((select status from public.meetings where id = :rapat) = 'draft' and (select count(*) from public.meeting_snapshots) = 1, 'buka kembali: draft lagi, snapshot lama tersimpan');
 select uji.ditolak(format('delete from public.meetings where id = %L', :rapat), 'permanen', 'rapat yang pernah final tidak dapat dihapus');
+select uji.nol_baris(format('delete from storage.objects where name = %L', :ttd), 'file pindaian tetap terkunci walau rapat dibuka kembali');
+delete from storage.objects where name = :lain;
+select uji.benar(not exists (select 1 from storage.objects where name = :lain), 'file biasa dapat dihapus lagi saat rapat dibuka kembali');
+update public.meetings set summary = 'Diperbaiki' where id = :rapat;
 select public.finalize_meeting(:rapat);
+select uji.benar((select s.content_hash <> m.content_hash from public.signed_minutes s join public.meetings m on m.id = s.meeting_id), 'pindaian lama menunjuk versi lama setelah final ulang');
 delete from public.meetings where id = :rapat2;
 select uji.benar(not exists (select 1 from public.meetings where id = :rapat2), 'rapat draft yang memakai AI dapat dihapus');
 
@@ -156,6 +183,7 @@ select uji.benar((select valid and total > 0 from public.verify_audit_chain()), 
 select uji.ditolak('delete from public.audit_log', 'permission denied', 'admin aplikasi tidak dapat menghapus audit');
 reset role;
 select uji.ditolak('update public.audit_log set actor_email = ''x''', 'permanen', 'audit tidak dapat diubah walau dari SQL Editor');
+select uji.ditolak('delete from public.signed_minutes', 'permanen', 'pindaian tidak dapat dihapus walau dari SQL Editor');
 begin;
 alter table public.audit_log disable trigger trg_immutable;
 update public.audit_log set new_data = '{"diubah": true}' where id = (select min(id) + 3 from public.audit_log);

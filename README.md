@@ -61,9 +61,10 @@ Repo GitHub hanya berisi **kode**. Data rapat tersimpan di Supabase dan hanya bi
 4. **Hash setiap file.** Menu *Cek keaslian file* membuktikan apakah sebuah file identik dengan yang dulu diunggah.
 5. **Addendum.** Koreksi setelah final dicatat sebagai addendum yang permanen. Notulen asli tidak ditimpa.
 6. **Paraf elektronik.** Peserta yang punya akun bisa menyatakan setuju atas versi (hash) notulen tertentu.
-7. **Buka kembali** hanya bisa dilakukan admin, wajib dengan alasan. Tindakan ini tercatat di audit, dan snapshot lama tetap tersimpan.
+7. **Notulen bertanda tangan.** Pindaian cetakan yang sudah ditandatangani bisa diunggah setelah final tanpa mengubah sidik digital. Setiap pindaian mencatat hash versi yang ditandatangani dan tidak bisa diubah atau dihapus.
+8. **Buka kembali** hanya bisa dilakukan admin, wajib dengan alasan. Tindakan ini tercatat di audit, dan snapshot lama tetap tersimpan.
 
-> Catatan: aplikasi ini memperkuat pembuktian (siapa, kapan, isi apa), tetapi tidak menggantikan notulen bertanda tangan basah atau tanda tangan elektronik tersertifikasi. Praktik terbaik: setelah final, cetak notulen, tandatangani, lalu simpan pindaiannya di arsip kantor dan catat lokasinya lewat **Addendum**. Pindaian belum bisa diunggah ke rapat yang sudah final (lihat [Batasan](#batasan-yang-perlu-diketahui)).
+> Catatan: aplikasi ini memperkuat pembuktian (siapa, kapan, isi apa), tetapi tidak menggantikan notulen bertanda tangan basah atau tanda tangan elektronik tersertifikasi. Praktik terbaik: setelah final, cetak notulen, tandatangani, pindai, lalu unggah di tab **Materi & file → Notulen bertanda tangan**.
 
 ---
 
@@ -140,6 +141,7 @@ Buka aplikasi lalu **Daftar akun baru**. **Pengguna pertama otomatis menjadi Adm
 4. Periksa dan rapikan tab *Peserta* dan *Pembahasan & keputusan*.
 5. Tab **Laporan ND**: klik **Susun dengan AI** atau **Susun dari data rapat**, sunting bila perlu, lalu **⬇ Unduh .docx** dan unggah ke Nadine.
 6. Klik **Finalisasi**.
+7. Bila perlu tanda tangan basah: **Cetak notulen**, tandatangani, pindai, lalu unggah di tab **Materi & file → Unggah pindaian**.
 
 ### Cara manual
 1. **Topik baru**, misalnya *"Pelatihan Teknis Metode Pengujian CPO TA 2026"*. Isi **Latar belakang** selengkap mungkin, karena ini bagian pertama yang dibaca pengganti Anda.
@@ -163,7 +165,8 @@ Contoh dari folder `ContohTopicPelatihanCPO` (hanya ada di komputer pengelola, t
 
 ## Batasan yang perlu diketahui
 
-- **Setelah final, tidak ada file yang bisa ditambahkan**, termasuk jenis "Notulen bertanda tangan". Membuka kembali rapat untuk mengunggahnya akan mengubah hash, sehingga tidak lagi sama dengan hash pada cetakan yang ditandatangani.
+- **Setelah final, materi dan transkrip tidak bisa ditambahkan.** Yang masih bisa: pindaian notulen bertanda tangan, addendum, paraf, dan status tindak lanjut.
+- **Pindaian bertanda tangan bersifat permanen.** Periksa filenya sebelum mengunggah; yang keliru hanya bisa disusul dengan pindaian baru.
 - **Rapat yang pernah final tidak bisa dihapus**, juga setelah dibuka kembali. Gunakan rapat contoh dengan hati-hati.
 - **Judul topik terkunci** begitu ada rapat final di dalamnya.
 - **PDF hasil pindai** tersimpan, tetapi isinya tidak terbaca (tidak ada OCR). Format lama .doc dan .ppt perlu disimpan ulang sebagai .docx dan .pptx.
