@@ -45,7 +45,7 @@ Repo GitHub hanya berisi **kode**. Data rapat tersimpan di Supabase dan hanya bi
 | Transkrip | Unggah .docx/.txt/.vtt/.srt, lalu petakan "Speaker 1" ke nama peserta. Transkrip bisa dicari kata per kata |
 | Materi | Unggah file (PDF, PPTX, XLSX, foto, dll.) ke penyimpanan privat |
 | Pencarian | Mencari di rapat, agenda, usulan, keputusan, tindak lanjut, isi transkrip, dan **isi dokumen/materi** |
-| Lini masa grafis | Halaman topik menampilkan urutan rapat (rapat ke-n, tanggal, jarak hari, jumlah keputusan, status final/draft). Klik untuk melompat ke ringkasan rapat tersebut |
+| Lini masa grafis | Halaman topik menampilkan urutan rapat (rapat ke-n, tanggal, jarak hari, jumlah keputusan, status final atau belum disahkan). Klik untuk melompat ke ringkasan rapat tersebut |
 | Unggah langsung | Undangan/ND (PDF Nadine atau Word), materi (Word, Excel, PowerPoint, PDF), transkrip (TXT/Word/VTT), daftar hadir, dan foto bisa diunggah sekaligus. Jenis dokumen dikenali otomatis dan isinya dibaca di browser |
 | Info rapat otomatis | Dari undangan/ND terbaca: nomor, tanggal surat, hal, penerima, hari/tanggal, jam, tempat/tautan, agenda, pimpinan rapat, dan penandatangan. **Rapat dari dokumen** langsung membuat rapat baru dari undangan |
 | **Naskah Nadine per topik** | Salin kartu surat dari daftar Nadine, lalu tekan Ctrl+V di Beranda atau halaman topik. Surat dikumpulkan menurut **tag**, surat yang sama tidak dicatat dua kali, dan undangan yang jadwalnya berubah ditandai. Tersusun di laci arsip 3D yang bisa digeser menurut waktu. Naskah yang terbaca bertanda rahasia atau terbatas dibuang |
