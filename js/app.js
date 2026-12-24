@@ -370,7 +370,7 @@ function viewLogin() {
     },
     h('img', { src: 'assets/logo.png', alt: 'Logo', style: 'width:88px;height:88px;display:block;margin:0 auto 12px' }),
     h('div', { class: 'brand', style: 'color:var(--primary)' }, APP_NAME),
-    h('p', { class: 'acronym' }, h('b', null, 'N'), 'otulen, ', h('b', null, 'A'), 'genda, ', h('b', null, 'L'), 'aporan, dan ', h('b', null, 'A'), 'rsip ', h('b', null, 'R'), 'apat'),
+    h('p', { class: 'acronym' }, 'Notulen, Agenda, Laporan, dan Arsip Rapat'),
     fields.map((f) => fieldEl(f, '', inputs)),
     submit,
     h('div', { style: 'display:flex;justify-content:space-between;margin-top:14px;font-size:.88rem' },

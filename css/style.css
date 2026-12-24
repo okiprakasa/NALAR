@@ -244,7 +244,7 @@ mark { background: #ffe58a; color: #17233a; padding: 0 1px; border-radius: 2px; 
 .center-screen { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
 .auth-card { width: 100%; max-width: 400px; padding: 28px; }
 .auth-card p { margin-bottom: 2px; } .auth-card p + .field { margin-top: 24px; }
-.auth-card .acronym { text-align: center; text-wrap: balance; color: var(--muted); } .auth-card .acronym b { color: var(--primary); }
+.auth-card .acronym { text-align: center; text-wrap: balance; color: var(--muted); }
 .auth-card .brand { justify-content: center; margin-bottom: 4px; font-size: 1.4rem; }
 
 /* Jendela isian */
