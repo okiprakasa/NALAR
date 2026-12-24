@@ -1,12 +1,24 @@
-# NALAR
+<p align="center"><img src="assets/logo.png" alt="Logo NALAR" width="120"></p>
 
-**N**otulen, **A**genda, **L**aporan, dan **A**rsip **R**apat.
+<h1 align="center">NALAR</h1>
 
-Aplikasi web untuk arsip rapat: notulensi, ringkasan, transkrip, materi presentasi, **siapa mengusulkan, siapa setuju / tidak setuju, siapa memutuskan dan menyimpulkan**, serta tindak lanjutnya. Rapat dikelompokkan per **topik**, jadi pengganti atau anggota baru bisa membaca seluruh perjalanannya dari rapat pertama sampai terakhir.
+<p align="center"><b>N</b>otulen, <b>A</b>genda, <b>L</b>aporan, dan <b>A</b>rsip <b>R</b>apat</p>
 
-Aplikasi: <https://okiprakasa.github.io/NALAR/>
+<p align="center"><a href="https://okiprakasa.github.io/NALAR/"><b>Buka aplikasi</b></a> · <a href="#cara-memasang-20-menit-sekali-saja">Cara memasang</a> · <a href="#alur-pemakaian">Cara memakai</a></p>
 
-**Isi:** [Fitur](#fitur) · [Cara memasang](#cara-memasang-20-menit-sekali-saja) · [Alur pemakaian](#alur-pemakaian) · [Batasan](#batasan-yang-perlu-diketahui) · [Perawatan](#perawatan-penting-untuk-paket-gratis) · [Pengembangan](#pengembangan)
+NALAR menyimpan seluruh perjalanan rapat di satu tempat: **siapa mengusulkan, siapa setuju atau tidak setuju, siapa memutuskan**, dan apa tindak lanjutnya. Rapat dikelompokkan per **topik**, sehingga pengganti atau anggota baru bisa mengikuti ceritanya dari rapat pertama sampai terakhir.
+
+- **Mulai dari dokumen.** Unggah undangan, transkrip, materi, dan daftar hadir sekaligus; info rapat terisi otomatis.
+- **Laporan siap pakai.** Susun Nota Dinas laporan rapat (.docx) dari data yang sudah dicatat, dengan atau tanpa AI.
+- **Bisa dibuktikan.** Notulen final terkunci di database, punya sidik digital SHA-256, dan setiap perubahan tercatat di jejak audit.
+
+| Perjalanan satu topik | Usulan, sikap, dan keputusan |
+|---|---|
+| ![Halaman topik dengan lini masa tiga rapat](assets/tampilan-topik.jpg) | ![Tab pembahasan dengan usulan, sikap peserta, dan keputusan](assets/tampilan-keputusan.jpg) |
+
+*Gambar memakai data contoh.*
+
+**Isi:** [Fitur](#fitur) · [Cara memasang](#cara-memasang-20-menit-sekali-saja) · [Memperbarui](#memperbarui-ke-versi-terbaru) · [Alur pemakaian](#alur-pemakaian) · [Batasan](#batasan-yang-perlu-diketahui) · [Perawatan](#perawatan-penting-untuk-paket-gratis) · [Pengembangan](#pengembangan)
 
 **Biaya: Rp0.**
 - Tampilan web di-hosting di **GitHub Pages** (gratis).
@@ -113,6 +125,10 @@ Buka aplikasi lalu **Daftar akun baru**. **Pengguna pertama otomatis menjadi Adm
 - **Editor / Notulis**: mencatat dan memfinalisasi rapat
 - **Admin**: semua akses, termasuk kelola pengguna dan membuka kembali rapat final
 
+### Memperbarui ke versi terbaru
+1. Ambil kode terbaru, lalu push ke repo Anda. GitHub Pages menayangkannya dalam 1–2 menit.
+2. Bila [`supabase/schema.sql`](supabase/schema.sql) ikut berubah, unduh cadangan dari halaman **Admin**, lalu jalankan ulang seluruh file itu di **SQL Editor**. Data dan notulen final yang sudah ada tidak berubah.
+
 ---
 
 ## Alur pemakaian
@@ -185,7 +201,7 @@ js/config.js          URL & publishable key Supabase  ← diisi
 js/app.js             logika aplikasi (tampilan, alur, AI, laporan)
 js/docparse.js        pembaca PDF/Word/Excel/PowerPoint + pengurai undangan & daftar hadir
 js/ndreport.js        penyusun ND Laporan Rapat (pratinjau & .docx)
-assets/               logo
+assets/               logo dan gambar README
 supabase/schema.sql   tabel, keamanan (RLS), kunci final, audit berantai, storage
 supabase/functions/notulen-ai/index.ts   Edge Function AI (Claude / Gemini)
 .github/workflows/ping-supabase.yml      ping harian agar Supabase gratis tidak di-pause
