@@ -1,0 +1,31 @@
+name: Ping Supabase
+
+# Project Supabase gratis di-pause bila sepi aktivitas 7 hari.
+# Jadwal ini memanggil fungsi ping() di database setiap hari.
+# GitHub mematikan jadwal di repo publik setelah 60 hari tanpa aktivitas repo:
+# aktifkan lagi lewat tab Actions > Ping Supabase > Enable workflow.
+on:
+  schedule:
+    - cron: '17 1,7,13 * * *' # 08.17, 14.17, dan 20.17 WIB
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Panggil database
+        run: |
+          url=$(sed -nE "s/^export const SUPABASE_URL = '([^']+)'.*/\1/p" js/config.js)
+          key=$(sed -nE "s/^export const SUPABASE_ANON_KEY = '([^']+)'.*/\1/p" js/config.js)
+          for i in 1 2 3; do
+            code=$(curl -sS --max-time 20 --retry 2 --retry-delay 5 -o jawaban.txt -w '%{http_code}' \
+              -X POST -H "apikey: $key" -H 'Content-Type: application/json' -d '{}' \
+              "${url%/}/rest/v1/rpc/ping")
+            echo "HTTP $code $(cat jawaban.txt)"
+            [ "$code" = 200 ] || exit 1
+          done
