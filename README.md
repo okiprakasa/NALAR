@@ -69,19 +69,19 @@ export const ORG_NAME = 'Nama Instansi Anda'; // opsional, tampil di kop cetakan
 
 ### 3. Upload ke GitHub & aktifkan GitHub Pages
 ```bash
-cd MeetingJourney
+cd Nalar
 git init && git add . && git commit -m "Nalar"
 git branch -M main
-git remote add origin https://github.com/USERNAME/meeting-journey.git
+git remote add origin https://github.com/USERNAME/Nalar.git
 git push -u origin main
 ```
-Lalu di GitHub buka **Settings → Pages → Source: Deploy from a branch → main / (root) → Save**. Tunggu 1–2 menit. Aplikasi bisa diakses di `https://USERNAME.github.io/meeting-journey/`.
+Lalu di GitHub buka **Settings → Pages → Source: Deploy from a branch → main / (root) → Save**. Tunggu 1–2 menit. Aplikasi bisa diakses di `https://USERNAME.github.io/Nalar/`.
 
 > `.gitignore` sudah mencegah folder `ContohTopicPelatihanCPO/` dan file dokumen (.docx/.pdf/.pptx/.xlsx) ikut ter-upload ke GitHub. Repo GitHub Pages gratis harus publik, jadi **jangan commit data rapat**. Unggah data lewat aplikasi.
 
 ### 4. Atur alamat login di Supabase
 **Authentication → URL Configuration**:
-- **Site URL**: `https://USERNAME.github.io/meeting-journey/`
+- **Site URL**: `https://USERNAME.github.io/Nalar/`
 - **Redirect URLs**: tambahkan alamat yang sama.
 
 Ini diperlukan agar tautan konfirmasi email dan reset password kembali ke aplikasi Anda.
