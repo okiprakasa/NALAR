@@ -34,7 +34,7 @@ const L = {
   letterKind: { undangan: 'Undangan', jadwal: 'Perubahan jadwal', permintaan: 'Permintaan', hasil: 'Hasil', tanggapan: 'Tanggapan', aturan: 'Aturan', lain: 'Lainnya' },
   letterFrom: { masuk: 'Disposisi Masuk', keluar: 'Konsep' },
   letterUrgency: { biasa: 'Biasa', segera: 'Segera', 'sangat segera': 'Sangat segera', penting: 'Penting' },
-  table: { meetings: 'Rapat', meeting_participants: 'Peserta', agenda_items: 'Agenda', proposals: 'Usulan', proposal_positions: 'Sikap peserta', decisions: 'Keputusan', action_items: 'Tindak lanjut', transcripts: 'Transkrip', attachments: 'File', amendments: 'Addendum', meeting_acknowledgments: 'Paraf', meeting_snapshots: 'Versi yang disahkan', topics: 'Topik', profiles: 'Pengguna', meeting_reports: 'Laporan ND', signed_minutes: 'Notulen bertanda tangan', app_settings: 'Pengaturan', topic_letters: 'Naskah', topic_actions: 'Tindak lanjut topik' },
+  table: { meetings: 'Rapat', meeting_participants: 'Peserta', agenda_items: 'Agenda', proposals: 'Usulan', proposal_positions: 'Sikap peserta', decisions: 'Keputusan', action_items: 'Tindak lanjut', transcripts: 'Transkrip', attachments: 'File', amendments: 'Koreksi', meeting_acknowledgments: 'Paraf', meeting_snapshots: 'Versi yang disahkan', topics: 'Topik', profiles: 'Pengguna', meeting_reports: 'Laporan ND', signed_minutes: 'Notulen bertanda tangan', app_settings: 'Pengaturan', topic_letters: 'Naskah', topic_actions: 'Tindak lanjut topik' },
   action: { INSERT: 'Menambah', UPDATE: 'Mengubah', DELETE: 'Menghapus' },
 };
 const opts = (map) => Object.entries(map);
@@ -1112,7 +1112,7 @@ async function viewMeeting(id) {
       (warn.length ? `Perhatian:\n${warn.join('\n')}\n\n` : '') +
       'Mengesahkan berarti MENGUNCI notulen ini (info rapat, peserta, agenda, usulan, sikap, keputusan, transkrip, dan file).\n' +
       'Sistem akan membuat snapshot dan sidik digital (SHA-256) sebagai bukti isi notulen pada saat ini.\n' +
-      'Setelah disahkan, salah catat dibetulkan lewat Tambah koreksi (addendum), dan pindaian bertanda tangan bisa diunggah di tab Materi & file.\n\nSahkan notulen ini?', { okLabel: 'Sahkan & kunci' });
+      'Setelah disahkan, salah catat dibetulkan lewat Tambah koreksi, dan pindaian bertanda tangan bisa diunggah di tab Materi & file.\n\nSahkan notulen ini?', { okLabel: 'Sahkan & kunci' });
     if (!ok) return false;
     const hash = await run(sb.rpc('finalize_meeting', { p_id: id }));
     toast('Notulen sudah disahkan dan dikunci. Hash: ' + String(hash).slice(0, 16) + '…', 'ok');
@@ -1133,6 +1133,9 @@ async function viewMeeting(id) {
 
   // ---------- Tab: Ringkasan ----------
   const tabSummary = () => h('div', null,
+    decs.length ? h('div', { class: 'card' }, h('h3', null, 'Keputusan & kesimpulan rapat ini'),
+      decs.map((d) => h('div', { class: `decision ${d.kind}` }, h('b', null, L.decisionKind[d.kind] + ': '), d.content,
+        h('div', { class: 'meta-line' }, d.decided_by ? `Diputuskan oleh ${pName(d.decided_by)}` : '', d.concluded_by ? `${d.decided_by ? ' · ' : ''}Kesimpulan oleh ${pName(d.concluded_by)}` : '')))) : null,
     h('div', { class: 'grid grid-2' },
       h('div', { class: 'card' }, h('div', { class: 'card-head' }, h('h3', null, 'Informasi rapat'), editable ? btn('Ubah', editInfo, 'btn-sm') : null),
         h('dl', { class: 'kv' },
@@ -1148,9 +1151,6 @@ async function viewMeeting(id) {
           h('dt', null, 'Dicatat oleh'), h('dd', null, `${personName(m.created_by)}, ${fmtDT(m.created_at)}`))),
       h('div', { class: 'card' }, h('h3', null, 'Tujuan rapat'), pre(m.objective) || h('p', { class: 'muted' }, '-'),
         h('h3', { style: 'margin-top:12px' }, 'Ringkasan eksekutif'), pre(m.summary) || h('p', { class: 'muted' }, 'Belum diisi.'))),
-    decs.length ? h('div', { class: 'card' }, h('h3', null, 'Keputusan & kesimpulan rapat ini'),
-      decs.map((d) => h('div', { class: `decision ${d.kind}` }, h('b', null, L.decisionKind[d.kind] + ': '), d.content,
-        h('div', { class: 'meta-line' }, d.decided_by ? `Diputuskan oleh ${pName(d.decided_by)}` : '', d.concluded_by ? ` · Kesimpulan oleh ${pName(d.concluded_by)}` : '')))) : null,
     h('div', { class: 'card' }, h('div', { class: 'card-head' }, h('h3', null, 'Notulensi lengkap'), editable ? btn('Ubah', editInfo, 'btn-sm') : null),
       pre(m.minutes) || h('p', { class: 'muted' }, 'Belum diisi.')));
 
@@ -1258,11 +1258,13 @@ async function viewMeeting(id) {
     const ps = pos.filter((x) => x.proposal_id === p.id);
     const present = parts.filter((x) => ['hadir', 'daring', 'diwakilkan'].includes(x.attendance));
     const missing = present.filter((x) => !ps.some((y) => y.participant_id === x.id));
+    if (!ps.length) return h('div', { class: 'meta-line', style: 'margin-top:8px' }, 'Sikap peserta belum dicatat.');
     return h('div', null, h('div', { class: 'positions' }, Object.keys(L.position).map((k) => {
       const rows = ps.filter((x) => x.position === k);
+      if (!rows.length) return null;
       return h('div', { class: 'col' }, h('h5', null, badge(`${L.position[k]} (${rows.length})`, positionClass[k])),
-        rows.length ? rows.map((r) => h('div', { style: 'margin-top:3px' }, h('span', { class: 'who' }, pName(r.participant_id)), r.note ? h('div', { class: 'meta-line' }, '“' + r.note + '”') : null)) : h('span', { class: 'muted small' }, '-'));
-    })), missing.length && ps.length ? h('div', { class: 'meta-line', style: 'margin-top:4px' }, 'Sikap tidak tercatat: ', missing.map((x) => x.name).join(', ')) : null);
+        rows.map((r) => h('div', { style: 'margin-top:3px' }, h('span', { class: 'who' }, pName(r.participant_id)), r.note ? h('div', { class: 'meta-line' }, '“' + r.note + '”') : null)));
+    })), missing.length ? h('div', { class: 'meta-line', style: 'margin-top:4px' }, 'Sikap tidak tercatat: ', missing.map((x) => x.name).join(', ')) : null);
   };
   const tabDiscussion = () => h('div', null,
     editable ? h('div', { class: 'btn-row no-print', style: 'margin-bottom:10px' }, btn('+ Tambah agenda', addAgenda, 'btn-primary')) : null,
@@ -1419,9 +1421,9 @@ async function viewMeeting(id) {
         h('td', { class: 'mono', title: a.sha256 }, short(a.sha256, 16)),
         h('td', { class: 'no-print' }, h('div', { class: 'btn-row' }, btn('Buka', () => openFile(a), 'btn-sm'), editable ? btn('Hapus', delFile(a), 'btn-sm btn-danger') : null))))))) : empty('Belum ada file.')));
 
-  // ---------- Tab: Addendum & paraf ----------
+  // ---------- Tab: Koreksi & paraf ----------
   const myAck = acks.find((a) => a.user_id === state.session.user.id && a.content_hash === m.content_hash);
-  const addAmend = act(() => formModal({ title: 'Tambah koreksi (addendum)',
+  const addAmend = act(() => formModal({ title: 'Tambah koreksi',
     intro: 'Koreksi ditampilkan dan dicetak bersama notulen; notulen aslinya tetap. Setelah disimpan, koreksi tidak dapat diubah atau dihapus.',
     fields: [{ name: 'content', label: 'Isi koreksi / tambahan', type: 'textarea', rows: 6, required: true }, { name: 'reason', label: 'Alasan', type: 'textarea', rows: 2 }],
     onSubmit: (v) => run(sb.from('amendments').insert({ ...v, meeting_id: id })) }).then((r) => r || false));
@@ -1431,8 +1433,8 @@ async function viewMeeting(id) {
     submitLabel: 'Beri paraf',
     onSubmit: (v) => run(sb.from('meeting_acknowledgments').insert({ meeting_id: id, note: v.note })) }).then((r) => r || false));
   const tabAmend = () => h('div', { class: 'grid grid-2' },
-    h('div', { class: 'card' }, h('div', { class: 'card-head' }, h('h3', null, 'Addendum / koreksi'), isEditor() ? btn('Tambah koreksi', addAmend, 'btn-sm no-print') : null),
-      amends.length ? amends.map((a, i) => h('div', { class: 'proposal' }, h('div', { class: 'meta-line' }, `Addendum ${i + 1} · ${fmtDT(a.created_at)} · ${a.author_name || personName(a.created_by)}`), pre(a.content), a.reason ? h('div', { class: 'meta-line' }, 'Alasan: ' + a.reason) : null)) : empty('Belum ada addendum.')),
+    h('div', { class: 'card' }, h('div', { class: 'card-head' }, h('h3', null, 'Koreksi'), isEditor() ? btn('Tambah koreksi', addAmend, 'btn-sm no-print') : null),
+      amends.length ? amends.map((a, i) => h('div', { class: 'proposal' }, h('div', { class: 'meta-line' }, `Koreksi ${i + 1} · ${fmtDT(a.created_at)} · ${a.author_name || personName(a.created_by)}`), pre(a.content), a.reason ? h('div', { class: 'meta-line' }, 'Alasan: ' + a.reason) : null)) : empty('Belum ada koreksi.')),
     h('div', { class: 'card' }, h('div', { class: 'card-head' }, h('h3', null, 'Paraf elektronik'),
       m.status === 'final' && !myAck ? btn('Beri paraf', doAck, 'btn-sm btn-ok no-print') : null),
       m.status !== 'final' ? h('p', { class: 'muted small' }, 'Paraf dapat diberikan setelah notulen disahkan.') : null,
@@ -1509,7 +1511,7 @@ async function viewMeeting(id) {
       { id: 'transcripts', label: 'Transkrip', count: trans.length, render: tabTranscripts },
       { id: 'files', label: 'Materi & file', count: atts.length + (signed?.length || 0), render: tabFiles },
       { id: 'report', label: 'Laporan ND', count: report ? 1 : 0, render: () => tabReport(D, editable) },
-      { id: 'amend', label: 'Addendum & paraf', count: amends.length + acks.length, render: tabAmend },
+      { id: 'amend', label: 'Koreksi & paraf', count: amends.length + acks.length, render: tabAmend },
       { id: 'audit', label: 'Riwayat & integritas', render: tabAudit },
     ]));
 }
@@ -1782,7 +1784,7 @@ function timelineGraphic(meetings, decisions, actions) {
   if (!meetings.length) return null;
   const days = (a, b) => Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 86400000);
   const first = meetings[0].meeting_date; const last = meetings.at(-1).meeting_date;
-  const track = h('div', { class: 'tlg-track' + (meetings.length <= 4 ? ' few' : ''), style: `min-width:${meetings.length * 150}px` });
+  const track = h('div', { class: 'tlg-track' + (meetings.length <= 4 ? ' few' : ''), style: `min-width:${meetings.length * 165}px` });
   meetings.forEach((m, i) => {
     const nd = decisions.filter((d) => d.meeting_id === m.id).length;
     const na = actions.filter((a) => a.meeting_id === m.id && ['belum', 'proses'].includes(a.status)).length;
@@ -1797,11 +1799,11 @@ function timelineGraphic(meetings, decisions, actions) {
         }
       },
     },
-    gap != null ? h('span', { class: 'tlg-gap' }, gap === 0 ? 'hari sama' : `+${gap} hari`) : null,
+    gap != null ? h('span', { class: 'tlg-gap' }, gap === 0 ? 'hari sama' : `${gap} hari kemudian`) : null,
     h('span', { class: 'tlg-dot' }, i + 1),
     h('span', { class: 'tlg-date' }, fmtDate(m.meeting_date, false)),
     h('span', { class: 'tlg-title' }, m.title),
-    h('span', { class: 'tlg-meta' }, nd ? `${nd} keputusan` : 'belum ada keputusan', na ? ` · ${na} tugas belum selesai` : '')));
+    h('span', { class: 'tlg-meta' }, nd ? `${nd} keputusan/kesimpulan` : 'belum ada keputusan', na ? ` · ${na} tugas belum selesai` : '')));
   });
   return h('div', { class: 'card tlg' },
     h('div', { class: 'card-head' }, h('h3', { style: 'margin:0' }, 'Lini masa'),

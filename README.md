@@ -45,7 +45,7 @@ Repo GitHub hanya berisi **kode**. Data rapat tersimpan di Supabase dan hanya bi
 | Transkrip | Unggah .docx/.txt/.vtt/.srt, lalu petakan "Speaker 1" ke nama peserta. Transkrip bisa dicari kata per kata |
 | Materi | Unggah file (PDF, PPTX, XLSX, foto, dll.) ke penyimpanan privat |
 | Pencarian | Mencari di rapat, agenda, usulan, keputusan, tindak lanjut, isi transkrip, dan **isi dokumen/materi** |
-| Lini masa grafis | Halaman topik menampilkan urutan rapat (rapat ke-n, tanggal, jarak hari, jumlah keputusan, sudah atau belum disahkan). Klik untuk melompat ke ringkasan rapat tersebut |
+| Lini masa grafis | Halaman topik menampilkan urutan rapat (rapat ke-n, tanggal, jarak hari, jumlah keputusan/kesimpulan, sudah atau belum disahkan). Klik untuk melompat ke ringkasan rapat tersebut |
 | Unggah langsung | Undangan/ND (PDF Nadine atau Word), materi (Word, Excel, PowerPoint, PDF), transkrip (TXT/Word/VTT), daftar hadir, dan foto bisa diunggah sekaligus. Jenis dokumen dikenali otomatis dan isinya dibaca di browser |
 | Info rapat otomatis | Dari undangan/ND terbaca: nomor, tanggal surat, hal, penerima, hari/tanggal, jam, tempat/tautan, agenda, pimpinan rapat, dan penandatangan. **Rapat dari dokumen** langsung membuat rapat baru dari undangan |
 | **Naskah Nadine per topik** | Salin kartu surat dari daftar Nadine, lalu tekan Ctrl+V di Beranda atau halaman topik. Surat dikumpulkan menurut **tag**, surat yang sama tidak dicatat dua kali, dan undangan yang jadwalnya berubah ditandai. Tersusun di laci arsip 3D yang bisa digeser menurut waktu. Naskah yang terbaca bertanda rahasia atau terbatas dibuang |
@@ -61,7 +61,7 @@ Repo GitHub hanya berisi **kode**. Data rapat tersimpan di Supabase dan hanya bi
 2. **Sidik digital SHA-256.** Saat finalisasi, server membuat *snapshot* seluruh isi notulen beserta hash-nya. Tombol **Verifikasi** menghitung ulang hash untuk membuktikan isinya belum berubah.
 3. **Jejak audit berantai hash.** Setiap tambah/ubah/hapus tercatat otomatis: siapa, kapan, nilai lama, dan nilai baru. Setiap catatan terhubung ke hash catatan sebelumnya, sehingga perubahan diam-diam langsung terdeteksi lewat menu Admin → *Verifikasi rantai audit*. Tabel audit juga tidak bisa diubah atau dihapus.
 4. **Hash setiap file.** Menu *Cek keaslian file* membuktikan apakah sebuah file identik dengan yang dulu diunggah.
-5. **Addendum.** Koreksi setelah final dicatat sebagai addendum yang permanen. Notulen asli tidak ditimpa.
+5. **Koreksi (addendum).** Salah catat setelah final dibetulkan lewat tombol **Tambah koreksi**. Koreksi bersifat permanen, notulen asli tidak ditimpa, dan di cetakan ditulis sebagai *Addendum*.
 6. **Paraf elektronik.** Peserta yang punya akun bisa menyatakan setuju atas versi (hash) notulen tertentu.
 7. **Notulen bertanda tangan.** Pindaian cetakan yang sudah ditandatangani bisa diunggah setelah final tanpa mengubah sidik digital. Setiap pindaian mencatat hash versi yang ditandatangani dan tidak bisa diubah atau dihapus.
 8. **Buka kembali** hanya bisa dilakukan admin, wajib dengan alasan. Tindakan ini tercatat di audit, dan snapshot lama tetap tersimpan.
@@ -173,7 +173,7 @@ Contoh dari folder `ContohTopicPelatihanCPO` (hanya ada di komputer pengelola, t
 
 ## Batasan yang perlu diketahui
 
-- **Setelah final, materi dan transkrip tidak bisa ditambahkan.** Yang masih bisa: pindaian notulen bertanda tangan, addendum, paraf, dan status tindak lanjut.
+- **Setelah final, materi dan transkrip tidak bisa ditambahkan.** Yang masih bisa: pindaian notulen bertanda tangan, koreksi, paraf, dan status tindak lanjut.
 - **Pindaian bertanda tangan bersifat permanen.** Periksa filenya sebelum mengunggah; yang keliru hanya bisa disusul dengan pindaian baru.
 - **Rapat yang pernah final tidak bisa dihapus**, juga setelah dibuka kembali. Gunakan rapat contoh dengan hati-hati.
 - **Judul topik terkunci** begitu ada rapat final di dalamnya.
