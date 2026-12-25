@@ -7,9 +7,11 @@
 -- ---------------------------------------------------------------------
 -- 1. PROFIL PENGGUNA & PERAN
 --    pending  : baru daftar, belum disetujui admin (tidak bisa melihat apa pun)
---    viewer   : hanya membaca
---    editor   : mencatat/mengubah rapat (selama status DRAFT) & finalisasi
---    admin    : semua + kelola pengguna + membuka kembali rapat final
+--    viewer   : hanya membaca topik yang diikutinya
+--    editor   : mengisi dan mengesahkan di topik yang diikutinya
+--    pimpinan : seperti editor, ditambah membaca semua topik di unitnya dan jenjang di bawahnya
+--    admin    : membaca semua topik + kelola pengguna dan unit + membuka kembali rapat final
+--    Topik mana yang terbuka bagi siapa diatur di bagian 8D.
 -- ---------------------------------------------------------------------
 create table if not exists public.profiles (
   id          uuid primary key references auth.users(id) on delete cascade,
@@ -17,7 +19,7 @@ create table if not exists public.profiles (
   full_name   text,
   jabatan     text,
   unit        text,
-  role        text not null default 'pending' check (role in ('pending','viewer','editor','admin')),
+  role        text not null default 'pending' check (role in ('pending','viewer','editor','pimpinan','admin')),
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now()
 );
@@ -26,8 +28,8 @@ create or replace function public.app_role() returns text
 language sql stable security definer set search_path = public as $$
   select coalesce((select role from public.profiles where id = auth.uid()), 'anon');
 $$;
-create or replace function public.is_viewer() returns boolean language sql stable as $$ select public.app_role() in ('viewer','editor','admin'); $$;
-create or replace function public.is_editor() returns boolean language sql stable as $$ select public.app_role() in ('editor','admin'); $$;
+create or replace function public.is_viewer() returns boolean language sql stable as $$ select public.app_role() in ('viewer','editor','pimpinan','admin'); $$;
+create or replace function public.is_editor() returns boolean language sql stable as $$ select public.app_role() in ('editor','pimpinan','admin'); $$;
 create or replace function public.is_admin()  returns boolean language sql stable as $$ select public.app_role() = 'admin'; $$;
 
 -- Pengguna pertama otomatis menjadi admin, sisanya 'pending'
@@ -480,6 +482,7 @@ language plpgsql security definer set search_path = public as $$
 declare v_snap jsonb; v_hash text; v_status text;
 begin
   if not public.is_editor() then raise exception 'Hanya editor/admin yang dapat memfinalisasi'; end if;
+  if p_id not in (select public.writable_meetings()) then raise exception 'Hanya anggota tim topik yang dapat memfinalisasi'; end if;
   select status into v_status from public.meetings where id = p_id for update;
   if v_status is null then raise exception 'Rapat tidak ditemukan'; end if;
   if v_status = 'final' then raise exception 'Rapat sudah final'; end if;
@@ -504,14 +507,7 @@ begin
   perform set_config('app.allow_reopen', 'off', true);
 end $$;
 
-create or replace function public.verify_meeting(p_id uuid)
-returns table (status text, stored_hash text, current_hash text, valid boolean)
-language sql stable security definer set search_path = public as $$
-  select m.status, m.content_hash,
-         encode(sha256(convert_to(public.meeting_snapshot(m.id)::text, 'UTF8')), 'hex'),
-         m.content_hash = encode(sha256(convert_to(public.meeting_snapshot(m.id)::text, 'UTF8')), 'hex')
-  from public.meetings m where m.id = p_id and public.is_viewer();
-$$;
+-- verify_meeting ada di bagian 8D karena memeriksa keanggotaan tim
 
 create or replace function public.verify_audit_chain()
 returns table (total bigint, valid boolean, first_broken_id bigint)
@@ -530,8 +526,7 @@ begin
   total := v_n; valid := true; first_broken_id := null; return next;
 end $$;
 
-grant execute on function public.finalize_meeting(uuid), public.reopen_meeting(uuid, text),
-  public.verify_meeting(uuid), public.verify_audit_chain() to authenticated;
+grant execute on function public.finalize_meeting(uuid), public.reopen_meeting(uuid, text), public.verify_audit_chain() to authenticated;
 revoke execute on function public.meeting_snapshot(uuid) from anon, public;
 revoke execute on function public.meeting_snapshot(uuid) from authenticated;
 
@@ -545,31 +540,17 @@ begin
                            'decisions','action_items','transcripts','attachments','amendments','meeting_acknowledgments',
                            'meeting_snapshots','audit_log'] loop
     execute format('alter table public.%I enable row level security', t);
-    execute format('drop policy if exists p_read on public.%I', t);
-    execute format('create policy p_read on public.%I for select to authenticated using (public.is_viewer())', t);
-  end loop;
-
-  foreach t in array array['topics','meetings','meeting_participants','agenda_items','proposals','proposal_positions',
-                           'decisions','action_items','transcripts','attachments'] loop
-    execute format('drop policy if exists p_ins on public.%I', t);
-    execute format('drop policy if exists p_upd on public.%I', t);
-    execute format('drop policy if exists p_del on public.%I', t);
-    execute format('create policy p_ins on public.%I for insert to authenticated with check (public.is_editor())', t);
-    execute format('create policy p_upd on public.%I for update to authenticated using (public.is_editor()) with check (public.is_editor())', t);
-    execute format('create policy p_del on public.%I for delete to authenticated using (public.is_editor())', t);
   end loop;
 end $$;
 
+-- Policy tabel yang memuat isi topik ada di bagian 8D, setelah tabel tim topik dibuat
+drop policy if exists p_read on public.profiles;
+create policy p_read on public.profiles for select to authenticated using (public.is_viewer());
 drop policy if exists p_read_own on public.profiles;
 create policy p_read_own on public.profiles for select to authenticated using (id = auth.uid());
 drop policy if exists p_upd_profile on public.profiles;
 create policy p_upd_profile on public.profiles for update to authenticated
   using (id = auth.uid() or public.is_admin()) with check (id = auth.uid() or public.is_admin());
-
-drop policy if exists p_ins on public.amendments;
-create policy p_ins on public.amendments for insert to authenticated with check (public.is_editor());
-drop policy if exists p_ins on public.meeting_acknowledgments;
-create policy p_ins on public.meeting_acknowledgments for insert to authenticated with check (public.is_viewer());
 
 -- ---------------------------------------------------------------------
 -- 6. STORAGE (file materi) — bucket privat, maks 50 MB per file
@@ -578,13 +559,7 @@ insert into storage.buckets (id, name, public, file_size_limit)
 values ('meeting-files', 'meeting-files', false, 52428800)
 on conflict (id) do nothing;
 
-drop policy if exists "mf_read" on storage.objects;
-create policy "mf_read" on storage.objects for select to authenticated
-  using (bucket_id = 'meeting-files' and public.is_viewer());
-drop policy if exists "mf_insert" on storage.objects;
-create policy "mf_insert" on storage.objects for insert to authenticated
-  with check (bucket_id = 'meeting-files' and public.is_editor());
--- Policy hapus (mf_delete) ada di bagian 8 karena merujuk tabel signed_minutes.
+-- Policy baca, unggah, dan hapus ada di bagian 8D.
 -- Tidak ada policy UPDATE: file yang sudah diunggah tidak dapat ditimpa.
 
 -- =====================================================================
@@ -682,17 +657,11 @@ begin
 
   foreach t in array array['meeting_reports','app_settings','ai_runs'] loop
     execute format('alter table public.%I enable row level security', t);
-    execute format('drop policy if exists p_read on public.%I', t);
-    execute format('create policy p_read on public.%I for select to authenticated using (public.is_viewer())', t);
-    execute format('drop policy if exists p_ins on public.%I', t);
-    execute format('drop policy if exists p_upd on public.%I', t);
-    execute format('drop policy if exists p_del on public.%I', t);
   end loop;
-  create policy p_ins on public.meeting_reports for insert to authenticated with check (public.is_editor());
-  create policy p_upd on public.meeting_reports for update to authenticated using (public.is_editor()) with check (public.is_editor());
-  create policy p_del on public.meeting_reports for delete to authenticated using (public.is_editor());
+  drop policy if exists p_read on public.app_settings;
+  create policy p_read on public.app_settings for select to authenticated using (public.is_viewer());
+  drop policy if exists p_upd on public.app_settings;
   create policy p_upd on public.app_settings for update to authenticated using (public.is_admin()) with check (public.is_admin());
-  create policy p_ins on public.ai_runs for insert to authenticated with check (public.is_editor());
 end $$;
 
 -- set_creator menangani kolom created_by; ai_runs & meeting_reports memakai created_by
@@ -767,19 +736,6 @@ create trigger trg_immutable before update or delete on public.signed_minutes
   for each row execute function public.block_modification();
 
 alter table public.signed_minutes enable row level security;
-drop policy if exists p_read on public.signed_minutes;
-create policy p_read on public.signed_minutes for select to authenticated using (public.is_viewer());
-drop policy if exists p_ins on public.signed_minutes;
-create policy p_ins on public.signed_minutes for insert to authenticated with check (public.is_editor());
-
--- File rapat final tidak dapat dihapus; pindaian bertanda tangan tetap terkunci walau rapat dibuka kembali
-drop policy if exists "mf_delete" on storage.objects;
-create policy "mf_delete" on storage.objects for delete to authenticated
-  using (bucket_id = 'meeting-files' and public.is_editor()
-         and not exists (select 1 from public.meetings m
-                         where m.id::text = (storage.foldername(objects.name))[1] and m.status = 'final')
-         and not exists (select 1 from public.signed_minutes s where s.storage_path = objects.name));
-
 -- =====================================================================
 -- 8B. NASKAH NADINE PER TOPIK
 --    Kepala surat (nomor, tanggal, hal) dari Nadine yang dikumpulkan menurut tagnya, dan tindak lanjut
@@ -839,14 +795,6 @@ begin
     execute format('drop trigger if exists trg_creator on public.%I', t);
     execute format('create trigger trg_creator before insert on public.%I for each row execute function public.set_creator()', t);
     execute format('alter table public.%I enable row level security', t);
-    execute format('drop policy if exists p_read on public.%I', t);
-    execute format('drop policy if exists p_ins on public.%I', t);
-    execute format('drop policy if exists p_upd on public.%I', t);
-    execute format('drop policy if exists p_del on public.%I', t);
-    execute format('create policy p_read on public.%I for select to authenticated using (public.is_viewer())', t);
-    execute format('create policy p_ins on public.%I for insert to authenticated with check (public.is_editor())', t);
-    execute format('create policy p_upd on public.%I for update to authenticated using (public.is_editor()) with check (public.is_editor())', t);
-    execute format('create policy p_del on public.%I for delete to authenticated using (public.is_editor())', t);
   end loop;
 end $$;
 
@@ -984,27 +932,343 @@ begin
     execute format('drop trigger if exists trg_creator on public.%I', t);
     execute format('create trigger trg_creator before insert on public.%I for each row execute function public.set_creator()', t);
     execute format('alter table public.%I enable row level security', t);
-    execute format('drop policy if exists p_read on public.%I', t);
-    execute format('drop policy if exists p_ins on public.%I', t);
-    execute format('drop policy if exists p_upd on public.%I', t);
-    execute format('drop policy if exists p_del on public.%I', t);
-    execute format('create policy p_read on public.%I for select to authenticated using (public.is_viewer())', t);
-    execute format('create policy p_ins on public.%I for insert to authenticated with check (public.is_editor())', t);
-    if t <> 'topic_document_files' then
-      execute format('create policy p_upd on public.%I for update to authenticated using (public.is_editor()) with check (public.is_editor())', t);
-    end if;
-    execute format('create policy p_del on public.%I for delete to authenticated using (public.is_editor())', t);
   end loop;
 end $$;
 
--- File yang masih tercatat sebagai dokumen topik tidak dapat dihapus langsung dari penyimpanan
+-- =====================================================================
+-- 8D. TIM TOPIK DAN HAK AKSES
+--    Isi topik hanya terbuka bagi anggota timnya, pimpinan unit pemiliknya, dan admin.
+--    Mengisi hanya boleh anggota tim. Di luar meeting_snapshot.
+-- =====================================================================
+
+-- ---------- Unit dan peran (hanya diatur admin) ----------
+create table if not exists public.units (
+  kode        text primary key check (kode = upper(btrim(kode)) and kode <> ''),
+  nama        text not null check (btrim(nama) <> ''),
+  induk       text references public.units(kode) check (induk <> kode),
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+
+alter table public.profiles add column if not exists unit_kode text references public.units(kode);
+alter table public.topics add column if not exists unit_kode text references public.units(kode);
+alter table public.profiles drop constraint if exists profiles_role_check;   -- database lama belum mengenal pimpinan
+alter table public.profiles add constraint profiles_role_check check (role in ('pending','viewer','editor','pimpinan','admin'));
+
+create or replace function public.guard_unit() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'INSERT' then   -- hanya topics: unit pemilik diambil dari profil pembuatnya, bukan dari klien
+    if auth.uid() is not null then new.unit_kode := (select unit_kode from public.profiles where id = auth.uid()); end if;
+    return new;
+  end if;
+  if new.unit_kode is distinct from old.unit_kode and auth.uid() is not null and not public.is_admin() then
+    raise exception 'Unit hanya dapat diatur admin';
+  end if;
+  return new;
+end $$;
+drop trigger if exists trg_unit on public.profiles;
+create trigger trg_unit before update on public.profiles for each row execute function public.guard_unit();
+drop trigger if exists trg_unit on public.topics;
+create trigger trg_unit before insert or update on public.topics for each row execute function public.guard_unit();
+
+-- ---------- Anggota tim dan permintaan bergabung ----------
+create table if not exists public.topic_members (
+  id          uuid primary key default gen_random_uuid(),
+  topic_id    uuid not null references public.topics(id) on delete cascade,
+  user_id     uuid not null references public.profiles(id) on delete cascade,
+  sebagai     text not null default 'anggota' check (sebagai in ('anggota','atasan')),  -- keterangan saja, haknya sama
+  added_by    uuid references public.profiles(id),
+  created_at  timestamptz not null default now(),
+  unique (topic_id, user_id)
+);
+create index if not exists idx_topic_members_user on public.topic_members(user_id);
+
+create table if not exists public.topic_join_requests (
+  id          uuid primary key default gen_random_uuid(),
+  topic_id    uuid not null references public.topics(id) on delete cascade,
+  user_id     uuid not null default auth.uid() references public.profiles(id) on delete cascade,
+  pesan       text,
+  status      text not null default 'menunggu' check (status in ('menunggu','disetujui','ditolak')),
+  decided_by  uuid references public.profiles(id),
+  decided_at  timestamptz,
+  created_at  timestamptz not null default now()
+);
+create unique index if not exists idx_join_menunggu on public.topic_join_requests(topic_id, user_id) where status = 'menunggu';
+
+-- File yang catatannya sudah dihapus: penghapusnya masih perlu izin untuk membuang filenya dari penyimpanan
+create table if not exists public.deleted_files (
+  storage_path  text primary key,
+  deleted_by    uuid references public.profiles(id),
+  created_at    timestamptz not null default now()
+);
+
+create or replace function public.prepare_topic_member() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if not exists (select 1 from public.profiles where id = new.user_id and role <> 'pending') then
+    raise exception 'Akun ini belum disetujui admin';
+  end if;
+  new.added_by := auth.uid();
+  new.created_at := now();
+  return new;
+end $$;
+drop trigger if exists trg_member on public.topic_members;
+create trigger trg_member before insert on public.topic_members for each row execute function public.prepare_topic_member();
+
+-- Topik tidak boleh kehilangan anggota terakhirnya, kecuali topiknya sendiri dihapus
+create or replace function public.keep_last_member() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  perform 1 from public.topics where id = old.topic_id for update;
+  if found and not exists (select 1 from public.topic_members where topic_id = old.topic_id and id <> old.id) then
+    raise exception 'Topik harus punya paling sedikit satu anggota. Tambahkan penggantinya dulu.';
+  end if;
+  return old;
+end $$;
+drop trigger if exists trg_last_member on public.topic_members;
+create trigger trg_last_member before delete on public.topic_members for each row execute function public.keep_last_member();
+
+create or replace function public.add_topic_creator() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.created_by is not null then
+    insert into public.topic_members (topic_id, user_id) values (new.id, new.created_by) on conflict do nothing;
+  end if;
+  return null;
+end $$;
+drop trigger if exists trg_creator_member on public.topics;
+create trigger trg_creator_member after insert on public.topics for each row execute function public.add_topic_creator();
+
+create or replace function public.prepare_join_request() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  new.user_id := auth.uid(); new.status := 'menunggu'; new.decided_by := null; new.decided_at := null; new.created_at := now();
+  if exists (select 1 from public.topic_members where topic_id = new.topic_id and user_id = new.user_id) then
+    raise exception 'Anda sudah menjadi anggota topik ini';
+  end if;
+  return new;
+end $$;
+drop trigger if exists trg_join on public.topic_join_requests;
+create trigger trg_join before insert on public.topic_join_requests for each row execute function public.prepare_join_request();
+
+create or replace function public.note_deleted_file() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  -- Hanya jalur di folder rapat atau topiknya sendiri, supaya catatan palsu tidak membuka file topik lain
+  if (tg_table_name = 'attachments' and split_part(old.storage_path, '/', 1) = to_jsonb(old)->>'meeting_id')
+     or (tg_table_name = 'topic_document_files' and split_part(old.storage_path, '/', 2) = to_jsonb(old)->>'topic_id') then
+    insert into public.deleted_files (storage_path, deleted_by) values (old.storage_path, auth.uid())
+      on conflict (storage_path) do update set deleted_by = excluded.deleted_by, created_at = now();
+  end if;
+  return null;
+end $$;
+drop trigger if exists trg_deleted_file on public.attachments;
+create trigger trg_deleted_file after delete on public.attachments for each row execute function public.note_deleted_file();
+drop trigger if exists trg_deleted_file on public.topic_document_files;
+create trigger trg_deleted_file after delete on public.topic_document_files for each row execute function public.note_deleted_file();
+
+-- ---------- Siapa boleh apa: semua policy bertumpu pada empat fungsi ini ----------
+create or replace function public.visible_topics() returns setof uuid
+language sql stable security definer set search_path = public as $$
+  with recursive saya as (
+    select id, role, unit_kode from public.profiles where id = auth.uid() and role <> 'pending'
+  ), lingkup as (
+    select unit_kode as kode from saya where role = 'pimpinan' and unit_kode is not null
+    union
+    select u.kode from public.units u join lingkup l on u.induk = l.kode
+  )
+  select t.id from public.topics t
+  where exists (select 1 from saya where role = 'admin')
+     or exists (select 1 from public.topic_members a join saya s on s.id = a.user_id where a.topic_id = t.id)
+     or t.unit_kode in (select kode from lingkup);
+$$;
+create or replace function public.writable_topics() returns setof uuid
+language sql stable security definer set search_path = public as $$
+  select topic_id from public.topic_members where user_id = auth.uid() and public.is_editor();
+$$;
+create or replace function public.visible_meetings() returns setof uuid
+language sql stable security definer set search_path = public as $$
+  select id from public.meetings where topic_id in (select public.visible_topics());
+$$;
+create or replace function public.writable_meetings() returns setof uuid
+language sql stable security definer set search_path = public as $$
+  select id from public.meetings where topic_id in (select public.writable_topics());
+$$;
+
+-- Topik asal satu catatan audit. Kosong berarti hanya admin yang melihatnya
+create or replace function public.audit_topic(p_table text, p_rid uuid, p_mid uuid, p_old jsonb, p_new jsonb) returns uuid
+language sql stable security definer set search_path = public as $$
+  select coalesce(case when p_table = 'topics' then p_rid end,
+                  (coalesce(p_new, p_old) ->> 'topic_id')::uuid,
+                  (select topic_id from public.meetings where id = p_mid));
+$$;
+
+-- Topik asal satu file: folder "topik/<id topik>/" atau "<id rapat>/"
+create or replace function public.file_topic(p_name text) returns uuid
+language sql stable security definer set search_path = public as $$
+  select case when split_part(p_name, '/', 1) = 'topik'
+    then (select id from public.topics where id::text = split_part(p_name, '/', 2))
+    else (select topic_id from public.meetings where id::text = split_part(p_name, '/', 1)) end;
+$$;
+create or replace function public.my_deleted_file(p_name text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.is_viewer()
+     and exists (select 1 from public.deleted_files where storage_path = p_name and (deleted_by = auth.uid() or public.is_admin()))
+     and not exists (select 1 from public.attachments where storage_path = p_name)
+     and not exists (select 1 from public.topic_document_files where storage_path = p_name);
+$$;
+create or replace function public.file_locked(p_name text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.meetings where id::text = split_part(p_name, '/', 1) and status = 'final')
+      or exists (select 1 from public.signed_minutes where storage_path = p_name)
+      or exists (select 1 from public.topic_document_files where storage_path = p_name);
+$$;
+
+-- ---------- Yang boleh dilihat dan dilakukan bukan anggota ----------
+create or replace function public.topic_directory()
+returns table (id uuid, title text, status text, pembuat text, anggota text[], saya_anggota boolean, bisa_dibuka boolean, sudah_minta boolean)
+language sql stable security definer set search_path = public as $$
+  select t.id, t.title, t.status, (select full_name from public.profiles where profiles.id = t.created_by),
+    (select array_agg(coalesce(p.full_name, 'Tanpa nama') order by a.created_at, a.id) from public.topic_members a join public.profiles p on p.id = a.user_id where a.topic_id = t.id),
+    exists (select 1 from public.topic_members a where a.topic_id = t.id and a.user_id = auth.uid()),
+    t.id in (select public.visible_topics()),
+    exists (select 1 from public.topic_join_requests r where r.topic_id = t.id and r.user_id = auth.uid() and r.status = 'menunggu')
+  from public.topics t where public.is_viewer();
+$$;
+create or replace function public.topics_with_letter(p_nomor text)
+returns table (topic_id uuid, title text, pembuat text, saya_anggota boolean)
+language sql stable security definer set search_path = public as $$
+  select t.id, t.title, (select full_name from public.profiles where profiles.id = t.created_by),
+    exists (select 1 from public.topic_members a where a.topic_id = t.id and a.user_id = auth.uid())
+  from public.topics t join public.topic_letters l on l.topic_id = t.id
+  where public.is_viewer() and l.kunci = upper(regexp_replace(p_nomor, '\s+', '', 'g'));
+$$;
+create or replace function public.answer_join_request(p_id uuid, p_setuju boolean) returns void
+language plpgsql security definer set search_path = public as $$
+declare r public.topic_join_requests;
+begin
+  select * into r from public.topic_join_requests where id = p_id for update;
+  if r.id is null or not (public.is_admin() or r.topic_id in (select public.writable_topics())) then
+    raise exception 'Hanya anggota tim atau admin yang dapat menjawab permintaan ini';
+  end if;
+  if r.status <> 'menunggu' then raise exception 'Permintaan ini sudah dijawab'; end if;
+  update public.topic_join_requests set status = case when p_setuju then 'disetujui' else 'ditolak' end,
+         decided_by = auth.uid(), decided_at = now() where id = p_id;
+  if p_setuju then
+    insert into public.topic_members (topic_id, user_id) values (r.topic_id, r.user_id) on conflict do nothing;
+  end if;
+end $$;
+create or replace function public.set_topic_unit(p_topic uuid, p_unit text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Unit hanya dapat diatur admin'; end if;
+  update public.topics set unit_kode = p_unit where id = p_topic;
+end $$;
+
+-- Melewati RLS, jadi keanggotaannya diperiksa di sini (finalize_meeting di bagian 4 juga begitu)
+create or replace function public.verify_meeting(p_id uuid)
+returns table (status text, stored_hash text, current_hash text, valid boolean)
+language sql stable security definer set search_path = public as $$
+  select m.status, m.content_hash, k.hash, m.content_hash = k.hash
+  from public.meetings m, lateral (select encode(sha256(convert_to(public.meeting_snapshot(m.id)::text, 'UTF8')), 'hex') as hash) k
+  where m.id = p_id and m.id in (select public.visible_meetings());
+$$;
+
+-- ---------- Policy ----------
+do $$
+declare t text; r record;
+begin
+  -- Semua policy pada tabel ini ditulis ulang dari awal, supaya tidak ada aturan lama yang tertinggal
+  for r in select tablename, policyname from pg_policies where schemaname = 'public'
+           and tablename not in ('profiles','app_settings') loop
+    execute format('drop policy %I on public.%I', r.policyname, r.tablename);
+  end loop;
+
+  foreach t in array array['units','topic_members','topic_join_requests','deleted_files'] loop
+    execute format('alter table public.%I enable row level security', t);
+  end loop;
+  foreach t in array array['units','topic_members','topic_join_requests'] loop
+    execute format('drop trigger if exists trg_audit on public.%I', t);
+    execute format('create trigger trg_audit after insert or update or delete on public.%I for each row execute function public.audit_trigger()', t);
+  end loop;
+  drop trigger if exists trg_touch on public.units;
+  create trigger trg_touch before update on public.units for each row execute function public.touch_updated_at();
+
+  -- Milik topik
+  foreach t in array array['meetings','topic_letters','topic_actions','topic_events','topic_issues','topic_issue_notes','topic_positions',
+                           'topic_documents','topic_document_files'] loop
+    execute format('create policy p_read on public.%I for select to authenticated using (topic_id in (select public.visible_topics()))', t);
+    execute format('create policy p_ins on public.%I for insert to authenticated with check (topic_id in (select public.writable_topics()))', t);
+    if t <> 'topic_document_files' then
+      execute format('create policy p_upd on public.%I for update to authenticated using (topic_id in (select public.writable_topics())) with check (topic_id in (select public.writable_topics()))', t);
+    end if;
+    execute format('create policy p_del on public.%I for delete to authenticated using (topic_id in (select public.writable_topics()))', t);
+  end loop;
+  create policy p_read on public.topics for select to authenticated using (id in (select public.visible_topics()));
+  create policy p_ins on public.topics for insert to authenticated with check (public.is_editor());
+  create policy p_upd on public.topics for update to authenticated using (id in (select public.writable_topics())) with check (id in (select public.writable_topics()));
+  create policy p_del on public.topics for delete to authenticated using (id in (select public.writable_topics()));
+
+  -- Milik rapat
+  foreach t in array array['meeting_participants','agenda_items','proposals','proposal_positions','decisions','action_items','transcripts',
+                           'attachments','meeting_reports','amendments','meeting_acknowledgments','meeting_snapshots','signed_minutes'] loop
+    execute format('create policy p_read on public.%I for select to authenticated using (meeting_id in (select public.visible_meetings()))', t);
+  end loop;
+  create policy p_read on public.ai_runs for select to authenticated using (public.is_admin() or meeting_id in (select public.visible_meetings()));
+  foreach t in array array['meeting_participants','agenda_items','proposals','proposal_positions','decisions','action_items','transcripts',
+                           'attachments','meeting_reports'] loop
+    execute format('create policy p_upd on public.%I for update to authenticated using (meeting_id in (select public.writable_meetings())) with check (meeting_id in (select public.writable_meetings()))', t);
+    execute format('create policy p_del on public.%I for delete to authenticated using (meeting_id in (select public.writable_meetings()))', t);
+  end loop;
+  foreach t in array array['meeting_participants','agenda_items','proposals','proposal_positions','decisions','action_items','transcripts',
+                           'attachments','meeting_reports','amendments','signed_minutes','ai_runs'] loop
+    execute format('create policy p_ins on public.%I for insert to authenticated with check (meeting_id in (select public.writable_meetings()))', t);
+  end loop;
+  -- Paraf: siapa pun yang boleh membaca notulennya
+  create policy p_ins on public.meeting_acknowledgments for insert to authenticated with check (meeting_id in (select public.visible_meetings()));
+
+  create policy p_read on public.audit_log for select to authenticated using (public.is_admin()
+    or public.audit_topic(table_name, record_id, meeting_id, old_data, new_data) in (select public.visible_topics()));
+
+  -- Tim, permintaan bergabung, unit
+  create policy p_read on public.topic_members for select to authenticated using (topic_id in (select public.visible_topics()));
+  create policy p_ins on public.topic_members for insert to authenticated with check (public.is_admin() or topic_id in (select public.writable_topics()));
+  create policy p_del on public.topic_members for delete to authenticated using (public.is_admin() or user_id = auth.uid() or topic_id in (select public.writable_topics()));
+  create policy p_read on public.topic_join_requests for select to authenticated using ((user_id = auth.uid() and public.is_viewer()) or topic_id in (select public.visible_topics()));
+  create policy p_ins on public.topic_join_requests for insert to authenticated with check (public.is_viewer() and user_id = auth.uid());
+  create policy p_read on public.units for select to authenticated using (public.is_viewer());
+  create policy p_ins on public.units for insert to authenticated with check (public.is_admin());
+  create policy p_upd on public.units for update to authenticated using (public.is_admin()) with check (public.is_admin());
+  create policy p_del on public.units for delete to authenticated using (public.is_admin());
+  create policy p_read on public.deleted_files for select to authenticated using (public.is_admin());
+end $$;
+
+-- ---------- File ----------
+drop policy if exists "mf_read" on storage.objects;
+create policy "mf_read" on storage.objects for select to authenticated using (bucket_id = 'meeting-files'
+  and (public.is_admin() or public.file_topic(name) in (select public.visible_topics()) or public.my_deleted_file(name)));
+drop policy if exists "mf_insert" on storage.objects;
+create policy "mf_insert" on storage.objects for insert to authenticated with check (bucket_id = 'meeting-files'
+  and public.file_topic(name) in (select public.writable_topics()));
 drop policy if exists "mf_delete" on storage.objects;
-create policy "mf_delete" on storage.objects for delete to authenticated
-  using (bucket_id = 'meeting-files' and public.is_editor()
-         and not exists (select 1 from public.meetings m
-                         where m.id::text = (storage.foldername(objects.name))[1] and m.status = 'final')
-         and not exists (select 1 from public.signed_minutes s where s.storage_path = objects.name)
-         and not exists (select 1 from public.topic_document_files d where d.storage_path = objects.name));
+create policy "mf_delete" on storage.objects for delete to authenticated using (bucket_id = 'meeting-files'
+  and not public.file_locked(name)
+  and (public.file_topic(name) in (select public.writable_topics()) or public.my_deleted_file(name)));
+
+-- ---------- Anggota awal untuk topik lama ----------
+-- Pembuat dan semua yang pernah mengisinya. Hanya topik yang belum punya anggota sama sekali,
+-- jadi menjalankan ulang file ini tidak mengembalikan orang yang sudah dikeluarkan.
+insert into public.topic_members (topic_id, user_id)
+select distinct x.topic_id, x.user_id from (
+  select t.id as topic_id, t.created_by as user_id from public.topics t
+  union
+  select public.audit_topic(a.table_name, a.record_id, a.meeting_id, a.old_data, a.new_data), a.actor from public.audit_log a
+  where a.table_name not in ('profiles','app_settings','units','meeting_acknowledgments','topic_members','topic_join_requests')
+) x
+join public.topics t on t.id = x.topic_id
+join public.profiles p on p.id = x.user_id and p.role in ('editor','pimpinan','admin')
+where not exists (select 1 from public.topic_members a where a.topic_id = x.topic_id);
 
 -- =====================================================================
 -- 9. IZIN AKSES API (GRANT)
@@ -1019,7 +1283,7 @@ begin
                            'decisions','action_items','transcripts','attachments','amendments','meeting_acknowledgments',
                            'meeting_snapshots','audit_log','meeting_reports','app_settings','ai_runs','signed_minutes',
                            'topic_letters','topic_actions','topic_events','topic_issues','topic_issue_notes','topic_positions','topic_documents',
-                           'topic_document_files'] loop
+                           'topic_document_files','units','topic_members','topic_join_requests','deleted_files'] loop
     execute format('revoke all on table public.%I from anon, authenticated', t);
     execute format('grant select on table public.%I to authenticated', t);
     execute format('grant all on table public.%I to service_role', t);
@@ -1033,8 +1297,21 @@ begin
     execute format('grant insert on table public.%I to authenticated', t);
   end loop;
   grant insert, delete on table public.topic_document_files to authenticated;   -- versi dokumen tidak dapat diubah
+  grant insert, update, delete on table public.units to authenticated;
+  grant insert, delete on table public.topic_members to authenticated;          -- keanggotaan ditambah atau dicabut, tidak diubah
+  grant insert on table public.topic_join_requests to authenticated;            -- dijawab lewat answer_join_request
   foreach t in array array['profiles','app_settings'] loop
     execute format('grant update on table public.%I to authenticated', t);
+  end loop;
+end $$;
+do $$
+declare f text;
+begin
+  foreach f in array array['verify_meeting(uuid)','visible_topics()','writable_topics()','visible_meetings()','writable_meetings()',
+                           'audit_topic(text, uuid, uuid, jsonb, jsonb)','file_topic(text)','my_deleted_file(text)','file_locked(text)',
+                           'topic_directory()','topics_with_letter(text)','answer_join_request(uuid, boolean)','set_topic_unit(uuid, text)'] loop
+    execute format('revoke execute on function public.%s from public, anon', f);
+    execute format('grant execute on function public.%s to authenticated', f);
   end loop;
 end $$;
 grant usage on sequence public.ai_runs_id_seq to authenticated;

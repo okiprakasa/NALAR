@@ -234,13 +234,17 @@ Deno.serve(async (req) => {
     const { data: { user } } = await sb.auth.getUser();
     if (!user) return json({ error: "Silakan login" }, 401);
     const { data: prof } = await sb.from("profiles").select("role").eq("id", user.id).single();
-    if (!prof || !["editor", "admin"].includes(prof.role)) return json({ error: "Hanya editor/admin yang dapat memakai AI" }, 403);
+    if (!prof || !["editor", "pimpinan", "admin"].includes(prof.role)) return json({ error: "Hanya editor/admin yang dapat memakai AI" }, 403);
 
     const { meeting_id, task, provider: reqProvider, instructions } = await req.json();
     if (!meeting_id || !["notulen", "laporan"].includes(task)) return json({ error: "Parameter tidak valid" }, 400);
 
     const ctx = await buildContext(sb, meeting_id);
     if (ctx.m.status === "final") return json({ error: "Rapat sudah final" }, 400);
+    // Pimpinan dan admin bisa membaca tanpa menjadi anggota tim, tetapi mengirim isinya ke AI hanya boleh oleh yang mengisinya
+    const { data: tim, error: tanpaTim } = await sb.from("topic_members").select("id").eq("topic_id", ctx.m.topic_id).eq("user_id", user.id);
+    if (tanpaTim && !["PGRST205", "42P01"].includes(tanpaTim.code)) throw tanpaTim; // tabelnya belum ada pada skema lama
+    if (tim && !tim.length) return json({ error: "Hanya anggota tim topik yang dapat memakai AI" }, 403);
     const provider = reqProvider || ctx.settings?.ai_provider || "none";
     if (!["claude", "gemini"].includes(provider)) return json({ error: "Fitur AI belum diaktifkan admin (menu Admin → Pengaturan)" }, 400);
 

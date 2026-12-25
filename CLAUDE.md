@@ -19,6 +19,7 @@ Nama ditulis **NALAR** (huruf besar semua) di aplikasi, dokumen, dan repo GitHub
 | `js/app.js` | Semua tampilan dan alur. Router hash (`routes`), satu fungsi `view…` per halaman, `viewMeeting` memuat semua tab rapat |
 | `js/docparse.js` | Baca PDF/Word/Excel/PowerPoint di browser (OCR untuk halaman gambar dan huruf acak), kenali jenis dokumen, urai undangan, daftar hadir, dan transkrip. Semua file dibaca lewat `extractText`, yang menahan teks naskah rahasia atau terbatas; jangan dilonggarkan |
 | `js/naskah.js` | Baca kartu dan isi surat Nadine (murni, tanpa DOM). Membuang naskah rahasia atau terbatas; jangan dilonggarkan |
+| `js/tim.js` | Aturan kecil tim topik dan jenjang unit (murni, tanpa DOM) |
 | `js/linimasa.js` | Urutan lini masa topik, letak titik Perjalanan topik, label waktu peristiwa, dan dugaan jenis dokumen (murni, tanpa DOM) |
 | `js/cari.js` | Pencocokan kata, penandaan, dan saran tanggal terdekat untuk pencarian di dalam halaman (murni, tanpa DOM) |
 | `js/ketentuan.js` | Isi halaman Ketentuan dan privasi (murni). Bila aplikasi mulai mengirim data ke layanan baru, menyimpan jenis data baru, atau mengubah hak akses, ubah isinya dan `VERSI_KETENTUAN` |
@@ -38,6 +39,8 @@ Pustaka diambil dari CDN dengan versi terkunci: supabase-js di `app.js`, sisanya
 - Teks antarmuka, komentar, pesan error, dan commit berbahasa Indonesia baku.
 - Buat elemen dengan `h(tag, props, ...anak)`, bukan `innerHTML` berisi data pengguna.
 - Panggilan Supabase dibungkus `run(...)` supaya error terlempar, lalu ditampilkan lewat `showError`.
+- Isi topik hanya boleh diubah anggota timnya. Tombol ubah memakai `bisaIsi(topicId)` atau `T.editable`, bukan `isEditor()`. Pilihan topik di formulir diambil lewat `topikIsian()`.
+- Topik baru disimpan dengan `id` dari `crypto.randomUUID()` tanpa `.select()`: pembuatnya baru menjadi anggota setelah barisnya tersimpan, jadi `insert ... returning` ditolak RLS.
 - Aplikasi bisa tayang sebelum skema dijalankan. Tabel baru dibaca dengan `runOptional(...)` (hasil `null` bila tabel belum ada), supaya halaman rapat tidak gagal dimuat.
 - Pilihan enum ada di tiga tempat yang harus sama: `check (...)` di `schema.sql`, label `L` di `app.js`, dan `NOTULEN_SCHEMA` di Edge Function.
 - ND memakai `[@NomorND]` dan `[@TanggalND]` apa adanya; Nadine yang mengisinya.
@@ -45,7 +48,7 @@ Pustaka diambil dari CDN dengan versi terkunci: supabase-js di `app.js`, sisanya
 ## Mengubah database
 
 1. Ubah `supabase/schema.sql`. File harus tetap aman dijalankan ulang di atas data yang ada (`if not exists`, `drop ... if exists`, `create or replace`).
-2. Tabel baru perlu RLS, policy, dan GRANT di bagian 9. Bila berisi data rapat, tambahkan juga trigger audit dan kunci final, serta masukkan ke ekspor cadangan di `viewAdmin`.
+2. Tabel baru perlu RLS, policy di bagian 8D (bertumpu pada `visible_topics`, `writable_topics`, `visible_meetings`, `writable_meetings`), dan GRANT di bagian 9. Fungsi `security definer` melewati RLS, jadi keanggotaannya harus diperiksa di dalamnya. Bila berisi data rapat, tambahkan juga trigger audit dan kunci final, serta masukkan ke ekspor cadangan di `viewAdmin`.
 3. `meeting_snapshot` didefinisikan dua kali; yang berlaku adalah definisi terakhir (bagian 7). Mengubah isinya, atau menambah kolom pada tabel yang ikut di dalamnya, mengubah sidik digital: notulen yang sudah final akan terbaca TIDAK COCOK. Bicarakan dulu dengan pengguna.
 4. Data yang boleh menyusul setelah final (seperti `signed_minutes`, addendum, dan paraf) disimpan di tabel append-only sendiri, di luar `meeting_snapshot` dan `trg_lock`.
 5. Jalankan skill `uji-skema`.
@@ -71,7 +74,7 @@ Ketiganya juga berjalan di GitHub setiap push (`.github/workflows/uji.yml`), tet
 node alat/pratinjau.mjs
 ```
 
-Pratinjau memakai data fiktif dan menolak semua simpanan. Bila `js/app.js` memakai tabel atau jenis saringan baru, tambahkan di sana juga. `python3 -m http.server 8000` memakai database Supabase yang **asli**; perlakukan setiap simpan sebagai data sungguhan.
+Pratinjau memakai data fiktif dan menolak semua simpanan. Bila `js/app.js` memakai tabel atau jenis saringan baru, tambahkan di sana juga. Tambahkan `?sebagai=editor` (atau `pembaca`, `atasan`, `rekan`) sebelum `#` untuk melihatnya sebagai pengguna lain. `python3 -m http.server 8000` memakai database Supabase yang **asli**; perlakukan setiap simpan sebagai data sungguhan.
 
 ## Wajib ditinjau
 
@@ -79,7 +82,7 @@ Sebelum push, panggil agen `peninjau` bila yang berubah:
 
 - `supabase/`. Bila `schema.sql` berubah, `uji-skema` harus lulus dulu.
 - `js/naskah.js`, serta `extractText` dan `pdfText` di `js/docparse.js`
-- alur simpan, finalisasi, dan paraf di `js/app.js`: panggilan `insert`, `update`, `upsert`, `delete`, `rpc`, atau `storage`, serta fungsi yang menyiapkan datanya (`finalize`, `reopen`, `doAck`, `addAmend`, `uploadSigned`, `saveReport`, `pickAndAnalyze`, `saveAnalyzedItems`, `saveTopicDocs`, `lettersFromFiles`, `pasteLetters`, `readLetter`)
+- alur simpan, finalisasi, dan paraf di `js/app.js`: panggilan `insert`, `update`, `upsert`, `delete`, `rpc`, atau `storage`, serta fungsi yang menyiapkan datanya (`finalize`, `reopen`, `doAck`, `addAmend`, `uploadSigned`, `saveReport`, `pickAndAnalyze`, `saveAnalyzedItems`, `saveTopicDocs`, `lettersFromFiles`, `pasteLetters`, `readLetter`), serta tim dan hak akses (`newTopic`, `tambahAnggota`, `jawabPermintaan`, `tabTim`, `cabutTopik`)
 
 Urutan periksa:
 

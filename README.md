@@ -30,7 +30,7 @@ Browser ──► GitHub Pages (HTML/JS statis)
    └──► Supabase: Auth (login) · Postgres (data + audit) · Storage (file materi, privat)
 ```
 
-Repo GitHub hanya berisi **kode**. Data rapat tersimpan di Supabase dan hanya bisa diakses pengguna yang sudah login dan disetujui admin.
+Repo GitHub hanya berisi **kode**. Data rapat tersimpan di Supabase dan hanya bisa diakses pengguna yang sudah login dan disetujui admin. Isi tiap topik hanya terbuka bagi timnya, pimpinan unitnya, dan admin.
 
 ---
 
@@ -39,6 +39,8 @@ Repo GitHub hanya berisi **kode**. Data rapat tersimpan di Supabase dan hanya bi
 | Kebutuhan | Fitur |
 |---|---|
 | Alur yang jelas untuk pengganti | Halaman **Topik** dibuka dengan **posisi terkini** yang bertanggal, isu yang belum terjawab, dan tenggat terdekat. Di bawahnya: latar belakang, lini masa, rekap seluruh keputusan, tindak lanjut, dan daftar pihak yang terlibat |
+| **Tim topik** | Pembuat topik memilih rekan dan atasannya. Hanya anggota tim yang bisa mengisi. Pengguna lain melihat judul dan nama timnya, lalu bisa minta bergabung; satu anggota cukup untuk menyetujui. Setiap penambahan dan pengeluaran anggota tercatat |
+| Unit dan pimpinan | Admin menyusun jenjang unit. Pimpinan unit bisa membaca semua topik di unitnya dan unit di bawahnya tanpa menjadi anggota tim |
 | Perjalanan topik | Di Gambaran umum, rapat, peristiwa, dan dokumen terpilih tampil sebagai satu garis berkelok yang bisa diketuk atau diputar dari awal sampai yang terbaru |
 | Lini masa topik | Rapat, naskah, peristiwa lain (aturan mulai berlaku, berita, kesepakatan lisan), dan dokumen terpilih dalam satu urutan waktu, bisa disaring menurut jenisnya |
 | Isu yang belum terjawab | Pertanyaan, siapa yang berwenang menjawab, statusnya, catatan perkembangannya, dan rapat atau surat yang menjawabnya. Isu hanya bisa ditutup bila jawaban dan tanggalnya diisi |
@@ -141,9 +143,12 @@ Halaman **Ketentuan dan privasi** (`#/ketentuan`) terbuka untuk umum, dan setiap
 
 ### 7. Akun pertama = admin
 Buka aplikasi lalu **Daftar akun baru**. **Pengguna pertama otomatis menjadi Admin.** Pengguna berikutnya mendaftar sendiri dengan status *menunggu*, lalu admin menyetujuinya di menu **Admin** sebagai:
-- **Pembaca**: hanya melihat (cocok untuk pimpinan atau auditor)
-- **Editor / Notulis**: mencatat dan mengesahkan notulen
-- **Admin**: semua akses, termasuk kelola pengguna dan membuka kembali rapat final
+- **Pembaca**: hanya membaca topik yang diikutinya
+- **Editor / Notulis**: membuat topik, serta mengisi dan mengesahkan notulen di topik yang diikutinya
+- **Pimpinan unit**: seperti Editor, ditambah membaca semua topik di unitnya dan unit di bawahnya
+- **Admin**: membaca semua topik, mengelola pengguna dan unit, serta membuka kembali rapat final. Untuk mengisi sebuah topik, admin juga perlu menjadi anggota timnya
+
+Susun unitnya di **Admin → Unit**, lalu pilih unit tiap orang di **Admin → Pengguna**. Tanpa itu, pimpinan unit belum melihat topik di luar timnya. Bila ada yang pindah tugas, tekan **Cabut dari topik** pada namanya.
 
 ### Memasang di layar HP
 Di halaman masuk atau **Profil**, ketuk **Pasang aplikasi**. Bila browser tidak menawarkan pemasangan langsung (misalnya di iPhone), petunjuknya ditampilkan. Aplikasi tetap memerlukan internet.
@@ -151,6 +156,11 @@ Di halaman masuk atau **Profil**, ketuk **Pasang aplikasi**. Bila browser tidak 
 ### Memperbarui ke versi terbaru
 1. Ambil kode terbaru, lalu push ke repo Anda. GitHub Pages menayangkannya dalam 1–2 menit.
 2. Bila [`supabase/schema.sql`](supabase/schema.sql) ikut berubah, unduh cadangan dari halaman **Admin**, lalu jalankan ulang seluruh file itu di **SQL Editor**. Data dan notulen final yang sudah ada tidak berubah.
+3. Bila fitur AI dipakai dan [`index.ts`](supabase/functions/notulen-ai/index.ts) berubah, pasang ulang Edge Function-nya.
+
+Lakukan berurutan: tampilan baru tetap berjalan dengan database lama, tetapi tampilan lama tidak bisa membuat topik di database baru.
+
+**Saat tim topik pertama kali dipasang,** pembuat dan semua orang yang pernah mengisi sebuah topik otomatis menjadi anggotanya. Akun Pembaca dan orang yang hanya memberi paraf tidak ikut, jadi topiknya tertutup bagi mereka sampai dimasukkan ke tim. Unit topik lama masih kosong; aturlah di **Admin → Unit**.
 
 ---
 
@@ -203,7 +213,9 @@ Contoh dari folder `ContohTopicPelatihanCPO` (hanya ada di komputer pengelola, t
 - **Judul topik terkunci** begitu ada rapat final di dalamnya.
 - **PDF hasil pindai** dibaca dengan OCR di browser, paling banyak 20 halaman per file. Angka dan nomor bisa salah baca, jadi cocokkan dengan aslinya. Format lama .doc dan .ppt perlu disimpan ulang sebagai .docx dan .pptx.
 - **Transkrip** dikenali per pembicara bila berbentuk `00:00:01 Speaker 1 …` atau `Nama: ucapan`. Bentuk `Speaker 1 00:00:01` dengan ucapan di baris berikutnya juga dikenali.
-- **Semua Pembaca melihat semua topik**, termasuk posisi terkini dan isu yang ditulis di sana. Belum ada pembatasan per topik.
+- **Judul topik dan nama timnya terlihat oleh semua pengguna** yang disetujui, dari unit mana pun. Jangan menulis hal yang peka di judul.
+- **Semua anggota tim haknya sama**, termasuk mengeluarkan pembuat topik atau atasannya. Setiap perubahan tim tercatat.
+- **Peserta rapat di luar tim tidak bisa memberi paraf** sampai dimasukkan ke tim topiknya.
 - **Teks yang dihapus tetap tersimpan di jejak audit.** Jangan mengetik isi naskah rahasia atau terbatas.
 - **Cadangan JSON** hanya bisa diunduh. Belum ada tombol untuk memulihkannya, dan file materi tidak termasuk di dalamnya.
 

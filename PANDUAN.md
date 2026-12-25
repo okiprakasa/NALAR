@@ -19,9 +19,10 @@ Teks yang sudah disimpan lalu dihapus tetap ada di jejak audit, jadi pemilahan i
 ## 2. Buat topiknya
 
 1. Di **Beranda**, pilih **Buat baru**, lalu **Topik baru**.
-2. Isi **Judul topik**. Pakai nama perkaranya, bukan nama rapatnya. Judul terkunci setelah ada rapat yang disahkan.
+2. Isi **Judul topik**. Pakai nama perkaranya, bukan nama rapatnya. Judul terkunci setelah ada rapat yang disahkan, dan terlihat oleh semua pengguna NALAR, jadi jangan menulis hal yang peka di sini.
 3. Isi **Deskripsi singkat** dengan satu kalimat.
 4. Isi **Latar belakang** untuk orang yang belum tahu apa-apa: mengapa topik ini ada, siapa saja pihaknya, dasar aturannya, dan arti istilahnya.
+5. Pilih **Rekan satu tim** dan **Atasan yang ikut tim**. Hanya tim yang bisa mengisi topik ini. Anggota lain bisa ditambahkan nanti di tab **Tim**.
 
 > Contoh judul: *Penataan Katalog dan Rak Keliling Taman Baca*
 
@@ -86,7 +87,8 @@ Bila keadaannya berubah, klik **Tulis posisi baru**. Posisi lama tetap tersimpan
 - [ ] Buka **Gambaran umum** dan baca seperti orang yang baru bergabung. Apakah ceritanya bisa diikuti?
 - [ ] Urutan di **Lini masa** benar dan tidak ada tanggal yang tertukar.
 - [ ] Setiap keputusan punya sumber.
-- [ ] Tidak ada isi naskah rahasia atau terbatas. Semua pengguna yang sudah disetujui bisa membaca semua topik.
+- [ ] Tidak ada isi naskah rahasia atau terbatas. Seluruh tim, pimpinan unit, dan admin bisa membaca topik ini.
+- [ ] Tab **Tim** berisi orang yang tepat, dan tidak ada permintaan bergabung yang belum dijawab.
 - [ ] **Sahkan notulen** hanya untuk rapat yang isinya sudah pasti. Rapat yang pernah disahkan tidak bisa dihapus lagi.
 
 ## Naskah video (sekitar 4 menit)

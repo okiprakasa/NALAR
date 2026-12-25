@@ -77,6 +77,7 @@ select uji.masuk(:editor, 'editor@contoh.test');
 select uji.nol_baris('update public.app_settings set nd_yth = ''x''', 'editor tidak dapat mengubah pengaturan');
 select uji.ditolak(format('update public.profiles set role = ''admin'' where id = %L', :editor), 'Hanya admin', 'editor tidak dapat menaikkan perannya');
 insert into public.topics (id, title) values (:topik, 'Topik contoh');
+insert into public.topic_members (topic_id, user_id) values (:topik, :viewer), (:topik, :admin);   -- hak di luar tim diuji di uji-tim.sql
 insert into public.meetings (id, topic_id, title, meeting_date, status) values
   (:rapat, :topik, 'Rapat contoh', '2026-01-05', 'final'), (:rapat2, :topik, 'Rapat contoh kedua', '2026-01-12', 'draft');
 select uji.benar((select bool_and(status = 'draft') from public.meetings), 'rapat baru selalu draft walau klien mengirim final');
@@ -192,6 +193,7 @@ select uji.benar((select count(*) from public.topic_letters) = 1, 'nomor yang sa
 select uji.ditolak(format('insert into public.topic_letters (topic_id, hal) values (%L, ''x'')', :topik), 'null value', 'naskah wajib bernomor atau ber-ID Nadine');
 select uji.ditolak(format('insert into public.topic_letters (topic_id, nomor, hal, urgensi) values (%L, ''R-1/CTH/2026'', ''x'', ''rahasia'')', :topik), 'check constraint', 'urgensi rahasia ditolak database');
 insert into public.topics (id, title) values ('00000000-0000-4000-8000-0000000000b9', 'Topik lain');
+insert into public.topic_members (topic_id, user_id) values ('00000000-0000-4000-8000-0000000000b9', :admin);
 select uji.ditolak('insert into public.topic_actions (topic_id, letter_id, task) values (''00000000-0000-4000-8000-0000000000b9'', ''00000000-0000-4000-8000-0000000000d1'', ''x'')', 'foreign key', 'tindak lanjut tidak dapat menunjuk naskah topik lain');
 insert into public.topic_actions (topic_id, letter_id, task, due_date) values (:topik, '00000000-0000-4000-8000-0000000000d1', 'Menyiapkan bahan contoh', '2026-12-30');
 delete from public.topic_letters;

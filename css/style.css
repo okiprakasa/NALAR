@@ -479,6 +479,10 @@ input[type=range] { width: 100%; height: 40px; accent-color: var(--primary); cur
 .pilih-daftar { overflow-y: auto; overscroll-behavior: contain; padding: 0 8px 12px; } .pilih-daftar h4 { position: sticky; top: 0; z-index: 1; margin: 0; padding: 12px 12px 6px; background: var(--surface); color: var(--muted); font-size: .84rem; font-weight: 600; }
 .pilih-baris { width: 100%; justify-content: flex-start; align-items: flex-start; gap: 12px; padding: 10px 12px; border: none; text-align: left; font-weight: 400; } .pilih-baris[aria-pressed=true] { background: var(--primary-soft); } .pilih-baris > .icon { color: var(--primary); margin-top: 6px; }
 
+.pilih-daftar.orang { padding-top: 8px; } .pilih-daftar.orang .pilih-tanda .icon { margin: 0; }
+.topik-lain { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; } .topik-lain > :first-child { flex: 1 1 220px; min-width: 0; } .topik-lain > :not(:first-child) { flex: none; }
+.cari-topik { margin-bottom: 12px; } .cari-topik ~ button { margin-bottom: 16px; }
+
 /* Perjalanan topik: satu garis berkelok, terisi sampai titik yang sedang dibaca */
 .jalur-bidang { position: relative; margin: 6px 0 4px; } .jalur-bidang svg { position: absolute; inset: 0; overflow: visible; } .jalur-bidang path { fill: none; stroke-width: 4; stroke-linecap: round; }
 .jalur-dasar { stroke: var(--border); } .jalur-dasar.nanti { stroke: var(--border-2); stroke-width: 2.5; stroke-dasharray: 1 8; } .jalur-lewat { stroke: var(--primary); }

@@ -1,7 +1,7 @@
 // Isi halaman "Ketentuan dan privasi" (murni, tanpa DOM).
 // Ubah tanggal VERSI_KETENTUAN setiap kali maknanya berubah; semua pengguna lalu diminta menyetujuinya lagi saat membuka aplikasi. Layanan luar baru wajib masuk PIHAK_KETIGA;
 // tests/ketentuan.test.mjs gagal bila ada alamat luar di kode yang belum disebut di sini.
-export const VERSI_KETENTUAN = '2026-12-25';
+export const VERSI_KETENTUAN = '2026-12-26';
 
 export const PIHAK_KETIGA = [
   { nama: 'Supabase', host: ['supabase.co'], guna: 'Login, database, dan penyimpanan file', data: 'Semua data akun, rapat, topik, dan file, serta catatan akses seperti alamat IP' },
@@ -16,7 +16,7 @@ export const PIHAK_KETIGA = [
 export const susunKetentuan = ({ wilayah = '', kontak = '' } = {}) => [
   { id: 'ringkas', judul: 'Ringkasnya', ikon: ['book', 'users', 'ban', 'lock', 'spark', 'alert'], isi: [[
     'NALAR dipakai untuk mencatat rapat dan perkembangan suatu topik. Isinya hanya untuk pengguna yang disetujui admin.',
-    'Setiap pengguna yang disetujui bisa membaca semua topik dan rapat di sini. Belum ada pembatasan per topik.',
+    'Isi sebuah topik hanya terbuka bagi timnya, pimpinan unit pemiliknya, dan admin. Judul topik dan nama timnya terlihat oleh semua pengguna.',
     'Jangan memasukkan naskah atau informasi yang bersifat rahasia atau terbatas.',
     'Notulen yang sudah disahkan dan jejak audit tidak bisa dihapus lewat aplikasi.',
     'Hasil AI dan hasil baca dokumen bisa keliru. Periksa dulu sebelum dipakai.',
@@ -26,7 +26,8 @@ export const susunKetentuan = ({ wilayah = '', kontak = '' } = {}) => [
     'Dalam halaman ini, "pengelola" ialah pihak yang menjalankan NALAR di alamat ini, dan "admin" ialah orang yang ditunjuknya untuk mengurus akun.',
     [
       'Pakai akun Anda sendiri dan jangan membagikan password. Beri tahu admin bila akun Anda diduga dipakai orang lain, atau bila Anda pindah tugas.',
-      'Masukkan hanya data yang memang boleh Anda simpan dan bagikan kepada semua pengguna NALAR.',
+      'Masukkan hanya data yang memang boleh Anda simpan dan bagikan kepada tim topiknya, pimpinan unitnya, dan admin. Judul topik terlihat oleh semua pengguna, jadi jangan menulis hal yang peka di judul.',
+      'Masukkan hanya orang yang berkepentingan ke tim sebuah topik, dan keluarkan yang sudah tidak menanganinya.',
       'Jangan memasukkan naskah rahasia atau terbatas, password, nomor identitas, nomor rekening, data kesehatan, atau data pribadi lain yang tidak diperlukan untuk notulen.',
       'Sebelum merekam rapat atau mengunggah transkripnya, beri tahu peserta dan ikuti aturan perekaman di instansi Anda.',
       'Catat usulan, sikap, dan keputusan orang lain sesuai dengan yang terjadi. Pembetulan setelah notulen disahkan dilakukan lewat koreksi, bukan dengan mengganti isinya.',
@@ -46,7 +47,7 @@ export const susunKetentuan = ({ wilayah = '', kontak = '' } = {}) => [
   ]] },
   { id: 'privasi', judul: 'Data yang dicatat', ikon: 'data', sari: 'Jenis data, gunanya, dan dasar pemrosesannya', isi: [
     { tabel: [['Data', 'Isinya', 'Dipakai untuk'],
-      ['Akun', 'Nama, email, jabatan, unit, peran, tanggal mendaftar, serta versi ketentuan yang Anda setujui dan waktunya. Password disimpan layanan login dalam bentuk teracak dan tidak bisa dibaca admin.', 'Masuk ke aplikasi dan mengatur akses'],
+      ['Akun', 'Nama, email, jabatan, unit, peran, tim topik yang diikuti, permintaan bergabung beserta pesannya, tanggal mendaftar, serta versi ketentuan yang Anda setujui dan waktunya. Password disimpan layanan login dalam bentuk teracak dan tidak bisa dibaca admin.', 'Masuk ke aplikasi dan mengatur akses'],
       ['Peserta rapat', 'Nama, jabatan, unit, kehadiran, usulan, sikap beserta alasannya, dan ucapan di transkrip. Orangnya belum tentu pengguna NALAR.', 'Menyusun notulen dan laporan'],
       ['Topik dan surat', 'Nomor, tanggal, hal, catatan, isu, peristiwa, tindak lanjut, dan penanggung jawabnya', 'Melacak perkembangan topik'],
       ['Paraf dan koreksi', 'Nama, waktu, dan catatan orang yang memberi paraf atau koreksi pada notulen', 'Membuktikan siapa yang sudah membaca atau membetulkan'],
@@ -56,20 +57,24 @@ export const susunKetentuan = ({ wilayah = '', kontak = '' } = {}) => [
     'Status masuk Anda disimpan di browser supaya tidak perlu masuk berulang kali. Browser juga menyimpan data bahasa untuk membaca pindaian. NALAR tidak memasang iklan atau pelacak, dan tidak menjual data.',
     'Dasar pemrosesan mengikuti Undang-Undang Nomor 27 Tahun 2022 tentang Pelindungan Data Pribadi (UU 27/2022) Pasal 20 ayat (2). Data akun diproses atas persetujuan yang diberikan saat mendaftar, atau saat pertama kali masuk setelah ketentuan ini berlaku atau diperbarui. Bila tidak setuju, Anda bisa keluar dan menghubungi admin. Untuk data rapat, pengelola yang menetapkan dasarnya, misalnya pelaksanaan tugas instansi.',
   ] },
-  { id: 'akses', judul: 'Siapa yang bisa melihat', ikon: 'users', sari: 'Hak pembaca, editor, dan admin', isi: [[
-    'Pembaca bisa melihat semua topik, rapat, transkrip, dan file, serta data akun pengguna lain dan jejak audit.',
-    'Pembaca juga bisa memberi paraf pada notulen yang sudah disahkan. Nama dan waktunya terlihat oleh pengguna lain.',
-    'Editor juga bisa menambah dan mengubah isi. Setelah notulen disahkan, editor hanya bisa menambahkan koreksi, pindaian bertanda tangan, dan perkembangan tindak lanjut.',
-    'Admin juga mengatur akun, mengunduh cadangan seluruh data, dan bisa membuka kembali notulen yang sudah disahkan untuk diperbaiki. Pembukaan itu tercatat di jejak audit.',
+  { id: 'akses', judul: 'Siapa yang bisa melihat', ikon: 'users', sari: 'Hak tim topik, pimpinan unit, dan admin', isi: [[
+    'Isi topik, yaitu rapat, transkrip, surat, isu, file, dan jejak auditnya, hanya bisa dibaca anggota timnya, pimpinan unit pemilik topik itu dan unit di atasnya, serta admin.',
+    'Pengguna lain yang sudah disetujui hanya melihat judul, status, pembuat, dan nama timnya, lalu bisa meminta bergabung. Satu anggota tim cukup untuk menyetujuinya.',
+    'Pengguna yang mengetahui nomor sebuah surat juga bisa mengetahui topik mana yang mencatatnya dan siapa pembuatnya, tetapi bukan isinya.',
+    'Nama, email, jabatan, dan unit Anda terlihat oleh semua pengguna yang disetujui, supaya bisa dimasukkan ke tim.',
+    'Hanya anggota tim yang bisa mengisi. Haknya sama: menambah dan mengubah isi, mengesahkan notulen, serta memasukkan atau mengeluarkan anggota. Setelah notulen disahkan, yang bisa ditambahkan hanya koreksi, pindaian bertanda tangan, dan perkembangan tindak lanjut.',
+    'Akun berperan Pembaca hanya bisa membaca, juga di topik yang diikutinya. Setiap orang yang bisa membaca notulen yang sudah disahkan bisa memberi paraf; nama dan waktunya terlihat oleh pembaca lain.',
+    'Admin juga mengatur akun, unit, dan keanggotaan tim, mengunduh cadangan seluruh data, dan bisa membuka kembali notulen yang sudah disahkan untuk diperbaiki. Pembukaan itu tercatat di jejak audit.',
+    'Pembatasan per topik ini berlaku setelah admin memasang pembaruan databasenya. Sampai saat itu, semua pengguna yang disetujui masih bisa membaca semua topik.',
     'Pengelola database dapat mengakses data secara teknis untuk pemeliharaan.',
-    'Orang yang belum masuk, atau yang akunnya belum disetujui, tidak bisa melihat isi rapat.',
+    'Orang yang belum masuk, atau yang akunnya belum disetujui, tidak bisa melihat isi rapat maupun daftar topik.',
   ]] },
   { id: 'pihak-ketiga', judul: 'Layanan luar yang dipakai', ikon: 'globe', sari: 'Siapa saja yang menerima data, dan data apa', isi: [
     { tabel: [['Layanan', 'Gunanya', 'Data yang diterima'], ...PIHAK_KETIGA.map((p) => [p.nama, p.guna, p.data])] },
     `Database dan file disimpan di server Supabase${wilayah ? ` di ${wilayah}` : ''}. Layanan lain juga dapat memproses data di luar Indonesia. UU 27/2022 Pasal 56 mengatur syarat pengiriman data pribadi ke luar negeri.`,
   ] },
   { id: 'ai', judul: 'Penggunaan AI', ikon: 'spark', sari: 'Yang dikirim ke penyedia AI, dan aturannya', isi: [
-    'AI hanya berjalan bila editor menekan tombolnya. Membaca undangan, daftar hadir, dan pindaian dilakukan di perangkat Anda tanpa layanan AI luar.',
+    'AI hanya berjalan bila anggota tim topiknya menekan tombolnya. Membaca undangan, daftar hadir, dan pindaian dilakukan di perangkat Anda tanpa layanan AI luar.',
     'Yang dikirim ke penyedia AI:',
     [
       'data rapat: judul, waktu, tempat, nomor undangan, pimpinan, notulis, tujuan, serta ringkasan dan notulensi yang sudah diisi;',
@@ -87,10 +92,10 @@ export const susunKetentuan = ({ wilayah = '', kontak = '' } = {}) => [
     'Ketentuan penyedia di atas dibaca pada 25 Desember 2026 dan bisa berubah. Hasil AI selalu berupa draf: editor memeriksanya dan bertanggung jawab atas isi yang disimpan.',
   ] },
   { id: 'simpan', judul: 'Lama penyimpanan dan penghapusan', ikon: 'archive', sari: 'Yang bisa dan tidak bisa dihapus', isi: [[
-    'Topik dan rapat yang belum pernah disahkan tersimpan sampai dihapus editor atau admin.',
+    'Topik dan rapat yang belum pernah disahkan tersimpan sampai dihapus. Rapat dihapus anggota timnya, dan topik dihapus admin yang menjadi anggota timnya.',
     'Rapat yang pernah disahkan tidak bisa dihapus lewat aplikasi, supaya notulennya tetap bisa dibuktikan.',
     'Isi yang diubah atau dihapus tetap tersimpan di jejak audit, termasuk teks yang terbaca dari sebuah file. Filenya sendiri terhapus dari penyimpanan.',
-    'Bila akses akun dicabut, nama Anda tetap ada pada catatan yang pernah Anda buat.',
+    'Bila akses akun dicabut, atau Anda dikeluarkan dari sebuah tim, nama Anda tetap ada pada catatan yang pernah Anda buat.',
     'Cadangan yang sudah diunduh admin berada di luar kendali aplikasi. Admin wajib menyimpannya dengan aman dan menghapusnya bila tidak diperlukan.',
     'Belum ada penghapusan otomatis. Masa simpan mengikuti ketentuan arsip yang berlaku bagi pengelola.',
   ]] },

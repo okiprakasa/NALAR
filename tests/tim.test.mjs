@@ -1,0 +1,27 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { barisAnggota, hanyaDia, singkatTim, susunUnit } from '../js/tim.js';
+
+test('nama tim diringkas dalam satu baris', () => {
+  assert.equal(singkatTim(null), 'belum ada anggota');
+  assert.equal(singkatTim(['Ayu']), 'Ayu');
+  assert.equal(singkatTim(['Ayu', 'Bima']), 'Ayu dan Bima');
+  assert.equal(singkatTim(['Ayu', 'Bima', 'Citra']), 'Ayu, Bima, dan Citra');
+  assert.equal(singkatTim(['Ayu', 'Bima', 'Citra', 'Danu', 'Eka']), 'Ayu, Bima, Citra, dan 2 lainnya');
+});
+
+test('orang yang dipilih di dua tempat dicatat sekali sebagai atasan', () => {
+  assert.deepEqual(barisAnggota('t', ['a', 'b'], ['b']), [{ topic_id: 't', user_id: 'a', sebagai: 'anggota' }, { topic_id: 't', user_id: 'b', sebagai: 'atasan' }]);
+  assert.deepEqual(barisAnggota('t', [], null), []);
+});
+
+test('topik yang akan kehilangan anggota terakhirnya dikenali', () => {
+  const a = [['t1', 'x'], ['t2', 'x'], ['t2', 'y'], ['t3', 'y']].map(([topic_id, user_id]) => ({ topic_id, user_id }));
+  assert.deepEqual(hanyaDia(a, 'x'), ['t1']);
+  assert.deepEqual(hanyaDia(a, 'z'), []);
+});
+
+test('unit disusun menurut jenjang, dan jenjang yang melingkar tidak hilang', () => {
+  const u = (kode, induk = null) => ({ kode, induk });
+  assert.deepEqual(susunUnit([u('A1', 'A'), u('A'), u('A11', 'A1'), u('B')]).map((x) => [x.kode, x.dalam]), [['A', 0], ['A1', 1], ['A11', 2], ['B', 0]]);
+  assert.deepEqual(susunUnit([u('X', 'Y'), u('Y', 'X')]).map((x) => x.kode), ['X', 'Y']);
+});

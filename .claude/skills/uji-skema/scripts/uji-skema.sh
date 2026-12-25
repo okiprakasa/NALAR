@@ -30,14 +30,16 @@ sql < "$sini/tiruan-supabase.sql"
 echo "1. Memasang skema pada database kosong"; pasang
 echo "2. Memasang ulang (harus aman diulang)"; pasang
 echo "3. Menguji perilaku"
-if ! hasil=$(sql < "$sini/uji.sql" 2>&1); then
-  printf '%s\n' "$hasil" | grep -E 'LULUS|ERROR|GAGAL|DETAIL|HINT' >&2 || printf '%s\n' "$hasil" >&2
-  exit 1
-fi
-printf '%s\n' "$hasil" | sed -nE 's/^.*NOTICE: +(LULUS - .*)$/   \1/p'
+uji() {
+  if ! hasil=$(sql < "$sini/$1" 2>&1); then
+    printf '%s\n' "$hasil" | grep -E 'LULUS|ERROR|GAGAL|DETAIL|HINT' >&2 || printf '%s\n' "$hasil" >&2
+    exit 1
+  fi
+  printf '%s\n' "$hasil" | sed -nE 's/^.*NOTICE: +(LULUS - .*)$/   \1/p'
+  lulus=$((${lulus:-0} + $(printf '%s\n' "$hasil" | grep -c 'LULUS - ')))
+}
+uji uji.sql
+echo "   Tim topik dan hak akses"; uji uji-tim.sql
 echo "4. Memasang ulang di atas data yang sudah final"; pasang
-utuh=$(sql -At -c "select set_config('request.jwt.claims', '{\"sub\":\"00000000-0000-4000-8000-0000000000a1\"}', false)" \
-  -c "select bool_and(v.valid) and (select valid from public.verify_audit_chain()) from public.meetings m, public.verify_meeting(m.id) v where m.status = 'final'" | tail -1)
-[ "$utuh" = t ] || { echo "GAGAL - sidik digital notulen final atau rantai audit berubah setelah skema dipasang ulang" >&2; exit 1; }
-echo "   LULUS - sidik digital dan rantai audit tetap cocok"
-echo "Selesai: $(printf '%s\n' "$hasil" | grep -c 'LULUS - ') uji perilaku + uji pasang ulang lulus ($image)."
+uji uji-pasang-ulang.sql
+echo "Selesai: $lulus uji lulus ($image)."

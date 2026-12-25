@@ -1,7 +1,8 @@
 // Menyajikan NALAR di komputer ini dengan tiruan Supabase berisi data fiktif, untuk melihat dan memotret tampilan.
 //   node alat/pratinjau.mjs [--port=8899]
 // Tanpa pustaka tambahan. Berkas aplikasi disajikan apa adanya; hanya js/config.js yang alamat dan kuncinya diganti saat dikirim.
-// Otomatis masuk sebagai admin fiktif (setelah "Keluar", muat ulang halaman). Semua simpanan ditolak, jadi pratinjau ini
+// Otomatis masuk sebagai admin fiktif (setelah "Keluar", muat ulang halaman). Tambahkan ?sebagai=editor sebelum # untuk melihatnya sebagai pengguna lain;
+// topik yang bukan timnya ikut disembunyikan, tetapi hanya tiruan. Semua simpanan ditolak, jadi pratinjau ini
 // tidak membuktikan RLS, kunci final, atau sidik digital; itu tugas uji-skema.
 // supabase.co tertutup tiga lapis: alamatnya diganti, CSP hanya mengizinkan server ini dan CDN, dan berkas yang masih memuat alamatnya tidak dikirim.
 import { createHash } from 'node:crypto';
@@ -26,16 +27,28 @@ const PANJANG = 'Peserta membahas susunan katalog, cara pinjam, dan jadwal kunju
 
 const data = {
   profiles: [
-    { id: 'admin', email: 'admin@contoh.test', full_name: 'Ayu Contoh', jabatan: 'Koordinator', unit: 'Taman Baca Contoh', role: 'admin' },
-    { id: 'editor', email: 'notulis@contoh.test', full_name: 'Bima Contoh', jabatan: 'Notulis', unit: 'Taman Baca Contoh', role: 'editor' },
+    { id: 'admin', email: 'admin@contoh.test', full_name: 'Ayu Contoh', jabatan: 'Koordinator', unit: 'Taman Baca Contoh', unit_kode: 'TB', role: 'admin' },
+    { id: 'editor', email: 'notulis@contoh.test', full_name: 'Bima Contoh', jabatan: 'Notulis', unit: 'Taman Baca Contoh', unit_kode: 'TB', role: 'editor' },
     { id: 'pembaca', email: 'pembaca@contoh.test', full_name: 'Citra Contoh', role: 'viewer' },
+    { id: 'atasan', email: 'hesti@contoh.test', full_name: 'Hesti Contoh', jabatan: 'Kepala Layanan Anak', unit: 'Layanan Anak', unit_kode: 'TB1', role: 'pimpinan' },
+    { id: 'rekan', email: 'gilang@contoh.test', full_name: 'Gilang Contoh Berwibawa Panjang Sekali', jabatan: 'Pengelola Sarana', unit: 'Sarana', role: 'editor' },
     { id: 'baru', email: 'alamat.surel.yang.cukup.panjang@contoh.test', full_name: 'Danu Contoh', role: 'pending' },
   ],
+  units: [{ kode: 'TB', nama: 'Taman Baca Contoh' }, { kode: 'TB1', nama: 'Layanan Anak', induk: 'TB' }, { kode: 'TB2', nama: 'Sarana dan Rak Keliling Seluruh Lokasi', induk: 'TB' }],
   app_settings: [{ id: 1, ai_provider: 'claude', org_name: 'Taman Baca Contoh (data fiktif)', nd_yth: 'Ketua Yayasan Contoh', nd_dari: 'Koordinator Taman Baca', nd_ttd_jabatan: 'Koordinator Taman Baca', nd_ttd_nama: 'Ayu Contoh' }],
   topics: [
     { id: 'utama', title: 'Penataan Katalog dan Rak Keliling Taman Baca', status: 'aktif', updated_at: jam(-1), created_by: 'admin', nadine_tags: ['KATALOG_RAK', 'Taman Baca'], description: 'Menata ulang katalog buku dan jadwal rak keliling. Seluruh isi topik ini fiktif.', background: 'Katalog lama ditulis tangan dan sulit dicari. Rak keliling melayani tiga lokasi dengan jadwal yang sering bentrok.\n\nTarget: katalog baru dipakai di semua lokasi.' },
     { id: 'selesai', title: 'Lomba Resensi Buku Anak', status: 'selesai', created_by: 'admin', description: 'Topik fiktif yang sudah selesai.' },
     { id: 'kosong', title: 'Kerja Sama Percetakan', status: 'ditunda', created_by: 'editor' },
+    { id: 'luar', title: 'Perbaikan Atap Ruang Baca dan Gudang Rak Keliling', status: 'aktif', created_by: 'rekan' },
+    { id: 'anak', title: 'Pojok Baca Anak', status: 'aktif', created_by: 'rekan', unit_kode: 'TB1' },
+  ],
+  topic_members: [['utama', 'admin'], ['utama', 'editor'], ['utama', 'atasan', 'atasan'], ['utama', 'pembaca'], ['selesai', 'admin'], ['kosong', 'editor'], ['kosong', 'admin'], ['luar', 'rekan'], ['anak', 'rekan']]
+    .map(([topic_id, user_id, sebagai = 'anggota'], i) => ({ id: `tm${i}`, topic_id, user_id, sebagai, added_by: user_id === 'admin' ? 'admin' : 'editor' })),
+  topic_join_requests: [
+    { id: 'jr1', topic_id: 'utama', user_id: 'rekan', pesan: 'Saya menerima disposisi surat permintaan daftar buku dan diminta menyiapkan raknya.', status: 'menunggu' },
+    { id: 'jr2', topic_id: 'anak', user_id: 'editor', status: 'menunggu' },
+    { id: 'jr3', topic_id: 'luar', user_id: 'editor', status: 'ditolak', decided_by: 'rekan', decided_at: jam(-3) },
   ],
   meetings: [
     { id: 'final', topic_id: 'utama', title: 'Rapat Pembahasan Katalog Rak Keliling Tahap Pertama', meeting_date: hari(-40), start_time: '09:00:00', end_time: '11:30:00', location: 'Ruang Baca Lantai 2', mode: 'hybrid', chair: 'Ayu Contoh', secretary: 'Bima Contoh', invitation_ref: `${UND} tanggal ${hari(-45).split('-').reverse().join('-')}`, objective: 'Menyepakati bentuk katalog dan jadwal rak keliling.', summary: 'Katalog daring disepakati sebagai katalog utama. Katalog cetak dibuat ringkas untuk lokasi tanpa jaringan.', minutes: PANJANG, status: 'final', finalized_at: jam(-38, '14:05'), finalized_by: 'admin', content_hash: hash, created_by: 'editor' },
@@ -141,7 +154,7 @@ const lengkapi = (t, rows) => rows.map((r, i) => {
   return Object.fromEntries([...kolom[t]].map(([k, tipe]) => [k, r[k] ?? (tipe.endsWith('[]') ? [] : ['created_at', 'updated_at'].includes(k) ? waktu : null)]));
 });
 for (const t in data) data[t] = lengkapi(t, data[t]);
-const dicatat = ['topics', 'meetings', 'meeting_participants', 'agenda_items', 'proposals', 'proposal_positions', 'decisions', 'action_items', 'transcripts', 'attachments', 'topic_issues'].flatMap((t) => data[t].map((r) => [t, 'INSERT', null, r]));
+const dicatat = ['topics', 'meetings', 'meeting_participants', 'agenda_items', 'proposals', 'proposal_positions', 'decisions', 'action_items', 'transcripts', 'attachments', 'topic_issues', 'topic_members'].flatMap((t) => data[t].map((r) => [t, 'INSERT', null, r]));
 const [rapat, tugas] = [data.meetings[0], data.action_items[0]];
 dicatat.push(['meetings', 'UPDATE', { ...rapat, status: 'draft', content_hash: null }, rapat], ['action_items', 'UPDATE', { ...tugas, status: 'belum', progress_note: null }, tugas], ['agenda_items', 'DELETE', { title: 'Agenda yang dihapus', meeting_id: 'draf' }, null]);
 data.audit_log = lengkapi('audit_log', dicatat.map(([table_name, action, old_data, new_data], i) => {
@@ -155,6 +168,8 @@ const INDUK = { topics: 'topic_id', meetings: 'meeting_id' };
 const pisah = (s) => s.split(/,(?![^(]*\))/).filter(Boolean);
 const cekKolom = (t, k) => { if (!kolom[t].has(k)) throw new Galat(400, '42703', `Kolom ${t}.${k} tidak ada di schema.sql`); return k; };
 function cocok(t, k, op, nilai) {
+  const [kol, isi] = k.split('->>'); // isi kolom jsonb, mis. new_data->>topic_id
+  if (isi) { cekKolom(t, kol); return (r) => String(r[kol]?.[isi]) === nilai; }
   cekKolom(t, k);
   if (op === 'eq') return (r) => String(r[k]) === nilai;
   if (op === 'in') { const pilihan = nilai.slice(1, -1).split(',').map((x) => x.replace(/^"|"$/g, '')); return (r) => pilihan.includes(String(r[k])); }
@@ -177,9 +192,22 @@ function pilih(t, r, select) {
   }
   return hasil;
 }
-function ambil(t, q, tunggal) {
+/** Tiruan kasar visible_topics: anggota, admin, dan pimpinan untuk unitnya beserta unit di bawahnya. */
+const anggota = (topik, saya) => data.topic_members.some((a) => a.topic_id === topik && a.user_id === saya);
+function terbuka(topik, saya) {
+  const { role, unit_kode } = data.profiles.find((p) => p.id === saya) ?? {};
+  let u = role === 'pimpinan' ? data.topics.find((t) => t.id === topik)?.unit_kode : null;
+  while (u && u !== unit_kode) u = data.units.find((x) => x.kode === u)?.induk;
+  return role === 'admin' || anggota(topik, saya) || !!u;
+}
+function boleh(t, r, saya) {
+  if (t === 'topic_join_requests' && r.user_id === saya) return true;
+  const topik = t === 'topics' ? r.id : kolom[t].has('topic_id') ? r.topic_id : kolom[t].has('meeting_id') && t !== 'audit_log' ? data.meetings.find((m) => m.id === r.meeting_id)?.topic_id : null;
+  return !topik || terbuka(topik, saya);
+}
+function ambil(t, q, tunggal, saya) {
   if (!kolom[t]) throw new Galat(404, 'PGRST205', `Tabel ${t} tidak ada di schema.sql`);
-  let rows = [...(data[t] ?? [])];
+  let rows = (data[t] ?? []).filter((r) => boleh(t, r, saya));
   for (const [k, v] of q) {
     if (['select', 'order', 'limit', 'offset'].includes(k)) continue;
     if (k === 'or') { const f = pisah(v.slice(1, -1)).map((s) => urai(t, s)); rows = rows.filter((r) => f.some((x) => x(r))); } else rows = rows.filter(urai(t, `${k}.${v}`));
@@ -192,8 +220,11 @@ function ambil(t, q, tunggal) {
   if (rows.length !== 1) throw new Galat(406, 'PGRST116', 'Data tidak ditemukan');
   return rows[0];
 }
+const namaOrang = (id) => data.profiles.find((p) => p.id === id)?.full_name;
 const RPC = {
   verify_meeting: ({ p_id }) => { const m = data.meetings.find((x) => x.id === p_id); return [{ status: m.status, stored_hash: m.content_hash, current_hash: m.content_hash, valid: m.status === 'final' }]; },
+  topic_directory: (_, saya) => data.topics.map((t) => ({ id: t.id, title: t.title, status: t.status, pembuat: namaOrang(t.created_by), anggota: data.topic_members.filter((a) => a.topic_id === t.id).map((a) => namaOrang(a.user_id)),
+    saya_anggota: anggota(t.id, saya), bisa_dibuka: terbuka(t.id, saya), sudah_minta: data.topic_join_requests.some((r) => r.topic_id === t.id && r.user_id === saya && r.status === 'menunggu') })),
   verify_audit_chain: () => [{ total: data.audit_log.length, valid: true, first_broken_id: null }],
 };
 
@@ -203,11 +234,12 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
 const CDN = 'https://cdn.jsdelivr.net https://cdnjs.cloudflare.com';
 const CSP = `default-src 'self'; script-src 'self' 'wasm-unsafe-eval' ${CDN}; connect-src 'self' data: ${CDN}; worker-src 'self' blob: ${CDN}; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:`;
 /** Berjalan di browser sebelum app.js: memasang sesi admin fiktif, dan membuka tab rapat dari #/meeting/<id>?tab=<tab>. Alamat /?keluar membuka halaman masuk, /?belum-setuju membuka permintaan persetujuan ketentuan. */
-function siapkan(user) {
+function siapkan(orang) {
+  const user = orang.find((o) => o.id === new URLSearchParams(location.search).get('sebagai')) || orang[0];
   const sesi = `sb-${location.hostname.split('.')[0]}-auth-token`;
   if (new URLSearchParams(location.search).has('keluar')) { localStorage.removeItem(sesi); return; }
   if (new URLSearchParams(location.search).has('belum-setuju')) user.user_metadata = {};
-  localStorage.setItem(sesi, JSON.stringify({ access_token: 'pratinjau', refresh_token: 'pratinjau', token_type: 'bearer', expires_in: 31536000, expires_at: Math.floor(Date.now() / 1000) + 31536000, user }));
+  localStorage.setItem(sesi, JSON.stringify({ access_token: `pratinjau-${user.id}`, refresh_token: 'pratinjau', token_type: 'bearer', expires_in: 31536000, expires_at: Math.floor(Date.now() / 1000) + 31536000, user }));
   let alamat = '';
   new MutationObserver(() => {
     const tab = /^#\/meeting\/[\w-]+\?tab=(\w+)$/.exec(location.hash)?.[1], panel = [...document.querySelectorAll('.tab-panel')];
@@ -220,8 +252,7 @@ function siapkan(user) {
   }).observe(document, { childList: true, subtree: true });
   addEventListener('hashchange', () => { alamat = ''; }, true);
 }
-const { id, email } = data.profiles[0];
-const skrip = `(${siapkan})(${JSON.stringify({ id, email, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: { ketentuan: VERSI_KETENTUAN }, created_at: jam(-90) })});`;
+const skrip = `(${siapkan})(${JSON.stringify(data.profiles.map(({ id, email }) => ({ id, email, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: { ketentuan: VERSI_KETENTUAN }, created_at: jam(-90) })))});`;
 
 function sajikan(p) {
   if (p === '/pratinjau.js') return skrip;
@@ -240,9 +271,10 @@ async function jawab(q) {
   if (!/^(?:localhost|127\.0\.0\.1)(?::\d+)?$/.test(q.headers.host ?? '') || url.hostname !== 'localhost') throw new Galat(403, 'PRATINJAU', 'Hanya melayani komputer ini; permintaan ke alamat lain ditolak');
   const [, layanan, , nama, fungsi] = url.pathname.split('/');
   if (!['rest', 'auth', 'storage', 'functions'].includes(layanan)) return { isi: sajikan(url.pathname === '/' ? '/index.html' : url.pathname), tipe: MIME[extname(url.pathname) || '.html'] };
+  const saya = /pratinjau-(\w+)$/.exec(q.headers.authorization ?? '')?.[1];
   if (layanan === 'auth' && nama === 'logout') return { status: 204 };
-  if (layanan === 'rest' && nama === 'rpc' && Object.hasOwn(RPC, fungsi)) { let b = ''; for await (const x of q) b += x; return { isi: JSON.stringify(RPC[fungsi](JSON.parse(b || '{}'))) }; }
-  if (layanan === 'rest' && q.method === 'GET') return { isi: JSON.stringify(ambil(nama, url.searchParams, q.headers.accept?.includes('pgrst.object'))) };
+  if (layanan === 'rest' && nama === 'rpc' && Object.hasOwn(RPC, fungsi)) { let b = ''; for await (const x of q) b += x; return { isi: JSON.stringify(RPC[fungsi](JSON.parse(b || '{}'), saya)) }; }
+  if (layanan === 'rest' && q.method === 'GET') return { isi: JSON.stringify(ambil(nama, url.searchParams, q.headers.accept?.includes('pgrst.object'), saya)) };
   throw new Galat(403, 'PRATINJAU', 'Pratinjau hanya untuk melihat tampilan: tidak ada yang disimpan atau dikirim.');
 }
 http.createServer(async (q, r) => {
@@ -254,10 +286,11 @@ http.createServer(async (q, r) => {
 }).on('error', (e) => { console.error(e.code === 'EADDRINUSE' ? `Port ${port} sedang dipakai. Coba --port=${port + 1}` : e.message); process.exit(1); })
   .listen(port, '127.0.0.1', () => console.log(`Pratinjau NALAR (data fiktif): http://localhost:${port}
   #/                       #/search?q=katalog       #/profile       #/ketentuan
-  #/admin?tab=             users settings backup audit
-  #/topic/utama?tab=       overview journey issues decisions actions letters people   (juga: selesai, kosong)
+  #/admin?tab=             users units settings backup audit
+  #/topic/utama?tab=       overview journey issues decisions actions letters people team   (juga: selesai, kosong, luar, anak)
   #/meeting/final?tab=     summary parts discussion actions transcripts files report amend audit   (juga: draf, baru)
   #/meeting/final/print    #/meeting/draf/print
   /?keluar                 halaman masuk
+  /?sebagai=editor#/       sebagai pengguna lain: editor, pembaca, atasan, rekan, baru
   /?belum-setuju           persetujuan ketentuan untuk akun lama
 Berhenti: Ctrl+C`));
