@@ -12,7 +12,6 @@ Kerjakan ini sebelum membuka NALAR.
 2. **Sisihkan yang tidak perlu:** salinan ganda, konsep lama, dan surat yang salah folder.
 3. **Jangan mencatat** nomor telepon, sandi rapat daring, atau data perusahaan yang tidak diperlukan untuk memahami perkaranya.
 4. **Urutkan menurut tanggal.** Untuk tiap rapat, cari pasangannya: undangan (jadwal) dan risalah, berita acara, atau surat hasil rapat (isi).
-
 5. **Tulis dulu isiannya di satu berkas**, misalnya di Word: daftar rapat, peserta, keputusan, surat, isu, dan tindak lanjut. Setelah itu tinggal menyalin ke formulir, dan tanggal atau nomor yang tidak cocok antarberkas ketahuan sejak awal. Simpan berkas itu bersama dokumen perkaranya.
 
 Teks yang sudah disimpan lalu dihapus tetap ada di jejak audit, jadi pemilahan ini tidak bisa ditunda.
@@ -49,11 +48,17 @@ Bila hasil rapat, pimpinan, atau jamnya tidak tertulis di berkas mana pun, koson
 Buka tab **Naskah & dokumen**. Bila tab ini atau tab **Isu** bertuliskan belum aktif, admin perlu menjalankan `supabase/schema.sql` terbaru lebih dulu; caranya ada di [README.md](README.md).
 
 - **Surat dari Nadine:** salin kartunya di Nadine, lalu klik **Tempel dari Nadine**.
-- **Surat lain:** klik **Isi manual**, lalu isi nomor, hal, tanggal, jenis, dan urgensi.
+- **Surat lain:** klik **Isi manual** di bawah daftar naskah, lalu isi nomor, hal, tanggal, jenis, dan urgensi. Tanggal dan jenisnya sudah terisi bawaan (hari ini dan Lainnya), jadi ganti keduanya. Untuk surat keluar dari unit Anda, pilih **Konsep** di **Disalin dari**.
 
 Tulis nomor surat persis seperti di suratnya. Dari nomor itu NALAR menghubungkan undangan dengan rapatnya.
 
-Untuk berkas yang tidak milik satu rapat, misalnya aturan atau bahan paparan, klik **Unggah dokumen**. Setelah tersimpan, klik **Ubah** untuk mengisi tanggalnya. Centang **Tampilkan di lini masa** bila dokumen itu penting bagi jalan ceritanya.
+Untuk berkas yang tidak milik satu rapat, misalnya aturan atau bahan paparan, klik **Unggah dokumen**. Perhatikan tiga hal:
+
+- Periksa **Jenis** sebelum menekan **Lanjutkan**. Tebakannya hanya dari nama berkas.
+- Untuk berkas hasil pindaian, Anda diminta memastikan sendiri bahwa isinya tidak rahasia atau terbatas. Lihat semua halamannya dulu, baru centang.
+- Judulnya diambil dari nama berkas dan tanggalnya kosong. Setelah tersimpan, klik **Ubah** untuk merapikan keduanya.
+
+Centang **Tampilkan di lini masa** bila dokumen itu penting bagi jalan ceritanya.
 
 ## 5. Lengkapi lini masa
 
@@ -62,7 +67,7 @@ Buka tab **Lini masa**. Rapat dan surat yang penting sudah muncul di sana. Klik 
 ## 6. Catat isu dan tindak lanjut
 
 - Tab **Isu**, **+ Isu:** satu pertanyaan per isu, ditulis sebagai kalimat tanya, beserta siapa yang berwenang menjawabnya.
-- Isu yang sudah selesai tetap dicatat. Klik **Tandai terjawab**, lalu isi jawaban, tanggal, dan sumbernya.
+- Isu yang sudah selesai tetap dicatat. Klik **Tandai terjawab**, lalu isi jawaban, tanggal, dan sumbernya. Tanggalnya diisi tanggal jawaban itu keluar, bukan hari ini. Masukkan suratnya lebih dulu supaya bisa dipilih sebagai sumber.
 - Tab **Tindak lanjut**, **+ Tindak lanjut:** satu tugas, satu penanggung jawab, dan tenggat bila ada.
 
 > Contoh isu: *Berapa rak yang wajar dibawa dalam satu kunjungan?* Yang berwenang menjawab: Dinas Perpustakaan Contoh.
