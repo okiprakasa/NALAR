@@ -208,6 +208,8 @@ th, td { text-align: left; padding: 10px 12px 10px 0; border-bottom: 1px solid v
 th { font-size: .82rem; color: var(--muted); font-weight: 600; padding-top: 0; }
 tbody tr:last-child td { border-bottom: none; padding-bottom: 0; }
 .stack td[data-label="#"], .stack td button { white-space: nowrap; word-break: normal; }
+/* Nama file tanpa spasi tidak boleh menghimpit pilihan jenisnya */
+.tabel-file .nama-file { overflow-wrap: anywhere; min-width: 150px; } .tabel-file select { min-width: 150px; }
 @media screen and (max-width: 640px) {
   .stack thead { display: none; }
   .stack, .stack tbody, .stack tr { display: block; } .stack td { display: flow-root; }
@@ -239,7 +241,7 @@ tbody tr:last-child td { border-bottom: none; padding-bottom: 0; }
 .letter > .baris-isu { padding: 4px 0; }
 .baris-isu { flex-wrap: wrap; gap: 6px 12px; } .baris-isu > :first-child { flex: 1 1 180px; }
 .tl-item .baris-isu, .catatan-isu .baris-isu { padding: 0; }
-.card > .letter { margin: 0 -8px; }
+:is(.card, .modal-body > div) > .letter { margin: 0 -8px; }
 .card-head > .btn-row + button { margin-left: auto; } .card-head + .timeline { margin-top: 20px; }
 @media screen and (max-width: 760px) { .card-head > a { display: inline-flex; align-items: center; min-height: 44px; margin: -11px 0; } }
 .kaki a { display: inline-flex; align-items: center; min-height: 44px; }
@@ -352,7 +354,7 @@ mark { background: #ffe58a; color: #17233a; padding: 0 1px; border-radius: 2px; 
 .modal-head h3 { margin: 0; font-size: 1.1rem; }
 .modal-body { padding: 20px; }
 /* Tombolnya selalu tampak saat isian panjang digulir; nilai minus menutup jarak bawah .modal-backdrop */
-.modal-foot { position: sticky; bottom: -40px; z-index: 3; padding: 14px 20px; border-top: 1px solid var(--border); border-radius: 0 0 18px 18px; background: var(--surface); display: flex; justify-content: flex-end; gap: 8px; }
+.modal-foot { position: sticky; bottom: -40px; z-index: 3; padding: 14px 20px; border-top: 1px solid var(--border); border-radius: 0 0 18px 18px; background: var(--surface); display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 @media (prefers-reduced-motion: no-preference) { .modal { animation: buka .2s ease-out; } @keyframes buka { from { opacity: 0; transform: translateY(12px); } } }
 
 /* Pesan singkat */

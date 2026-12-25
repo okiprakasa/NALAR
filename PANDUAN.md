@@ -50,15 +50,17 @@ Buka tab **Naskah & dokumen**. Bila tab ini atau tab **Isu** bertuliskan belum a
 - **Surat dari Nadine:** salin kartunya di Nadine, lalu klik **Tempel dari Nadine**.
 - **Surat lain:** klik **Isi manual** di bawah daftar naskah, lalu isi nomor, hal, tanggal, jenis, dan urgensi. Tanggal dan jenisnya sudah terisi bawaan (hari ini dan Lainnya), jadi ganti keduanya. Untuk surat keluar dari unit Anda, pilih **Konsep** di **Disalin dari**.
 
+Bila suratnya banyak, tekan **Simpan dan tambah lagi**: suratnya tersimpan dan formulirnya kosong kembali. Tekan **Selesai** setelah surat terakhir. Tombol yang sama ada di formulir peristiwa, isu, dan tindak lanjut.
+
 Tulis nomor surat persis seperti di suratnya. Dari nomor itu NALAR menghubungkan undangan dengan rapatnya.
 
 Untuk berkas yang tidak milik satu rapat, misalnya aturan atau bahan paparan, klik **Unggah dokumen**. Perhatikan tiga hal:
 
-- Periksa **Jenis** sebelum menekan **Lanjutkan**. Tebakannya hanya dari nama berkas.
+- Periksa **Judul**, **Jenis**, dan **Tanggal dokumen** tiap berkas sebelum menekan **Lanjutkan**. Isian awalnya hanya tebakan dari nama berkas.
 - Untuk berkas hasil pindaian, Anda diminta memastikan sendiri bahwa isinya tidak rahasia atau terbatas. Lihat semua halamannya dulu, baru centang.
-- Judulnya diambil dari nama berkas dan tanggalnya kosong. Setelah tersimpan, klik **Ubah** untuk merapikan keduanya.
+- Bila ada yang keliru setelah tersimpan, klik **Ubah**.
 
-Centang **Tampilkan di lini masa** bila dokumen itu penting bagi jalan ceritanya.
+Di **Ubah**, centang **Tampilkan di lini masa** bila dokumen itu penting bagi jalan ceritanya.
 
 ## 5. Lengkapi lini masa
 

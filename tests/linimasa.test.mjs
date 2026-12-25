@@ -2,7 +2,7 @@
 //   node --test tests/*.test.mjs
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { labelWaktu, rapikanPeristiwa, susunLiniMasa, tebakDokumen } from '../js/linimasa.js';
+import { labelWaktu, rapikanPeristiwa, susunLiniMasa, tebakDokumen, tebakJudul } from '../js/linimasa.js';
 
 describe('label waktu peristiwa', () => {
   for (const [v, harap] of [
@@ -50,4 +50,12 @@ describe('urutan lini masa', () => {
 it('jenis dokumen diduga dari nama file', () => {
   assert.deepEqual(['PMK 1 Tahun 2026.pdf', 'Konsep surat rak.docx', 'Draf_ND.docx', 'Laporan_Rapat.docx', 'Bahan rak.pdf', 'Rak.pptx', 'Rak.xlsx', 'Database rak.pdf', 'Surat.pdf', 'PPN rak.xlsx', 'PPT Paparan rak.pptx'].map(tebakDokumen),
     ['aturan', 'konsep', 'konsep', 'laporan', 'bahan', 'bahan', 'data', 'lainnya', 'lainnya', 'data', 'bahan']);
+  assert.deepEqual(['Permencontoh 5 Tahun 2024.pdf', '16_2026-11-16_Inmencontoh_Nomor_3.pdf', 'Kepmen 7.pdf', '09_2026-10-29_BA_RAK.04_10.pdf', 'BERITA ACARA RAK.pdf', 'Konsep berita acara.docx', 'Permohonan rak.pdf', 'Bahasa rak.pdf', '2026.pdf'].map(tebakDokumen),
+    ['aturan', 'aturan', 'aturan', 'laporan', 'laporan', 'konsep', 'lainnya', 'lainnya', 'lainnya']);
+});
+
+it('judul dan tanggal awal diambil dari nama file', () => {
+  const j = (n) => { const x = tebakJudul(n); return [x.judul, x.tanggal]; };
+  assert.deepEqual(['16_2026-11-16_Aturan_Rak.pdf', '2026-10-29 BA RAK.04-10.pdf', '3 Skenario rak.pptx', 'Rak 2026-01-02.xlsx', '2026-02-31_Rak.pdf', '2026-01-02.pdf', '_.pdf'].map(j),
+    [['Aturan Rak', '2026-11-16'], ['BA RAK.04-10', '2026-10-29'], ['3 Skenario rak', null], ['Rak 2026-01-02', null], ['2026-02-31 Rak', null], ['2026-01-02', '2026-01-02'], ['_.pdf', null]]);
 });

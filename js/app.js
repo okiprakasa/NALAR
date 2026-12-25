@@ -3,7 +3,7 @@ import { SUPABASE_URL, SUPABASE_ANON_KEY, APP_NAME, ORG_NAME, DOMAIN_EMAIL, WILA
 import { VERSI_KETENTUAN, susunKetentuan } from './ketentuan.js';
 import { extractText, classifyDocument, parseInvitation, parseAttendance, parseTranscript, tanggalToISO } from './docparse.js';
 import { bacaKartu, bacaMetadata, lengkapiNaskah, periksaGembok, kelompokTag, rapiTag, kunciNaskah, kunciUndangan, yangDiganti, naskahTertutup, bacaIsiNaskah, tandaTenggat } from './naskah.js';
-import { labelWaktu, rapikanPeristiwa, susunLiniMasa, tebakDokumen } from './linimasa.js';
+import { labelWaktu, rapikanPeristiwa, susunLiniMasa, tebakDokumen, tebakJudul } from './linimasa.js';
 import { reportFromData, reportPreview, reportDocx, lampiranTable } from './ndreport.js';
 
 // =====================================================================
@@ -202,14 +202,15 @@ function snippet(text, q, radius = 110) {
 // =====================================================================
 function closeModals() { document.getElementById('modal-root').innerHTML = ''; }
 
-function modalShell({ title, body, footer, wide, asForm, onsubmit }) {
+function modalShell({ title, body, footer, wide, asForm, onsubmit, onclose }) {
   const backdrop = h('div', { class: 'modal-backdrop' });
+  const tutup = () => { backdrop.remove(); onclose?.(); };
   const modal = h(asForm ? 'form' : 'div', { class: 'modal' + (wide ? ' wide' : ''), onsubmit },
-    h('div', { class: 'modal-head' }, h('h3', null, title), h('button', { type: 'button', class: 'btn-sm', onclick: () => backdrop.remove(), 'aria-label': 'Tutup' }, '✕')),
+    h('div', { class: 'modal-head' }, h('h3', null, title), h('button', { type: 'button', class: 'btn-sm', onclick: tutup, 'aria-label': 'Tutup' }, '✕')),
     h('div', { class: 'modal-body' }, body),
     footer ? h('div', { class: 'modal-foot' }, footer) : null);
   backdrop.append(modal);
-  backdrop.addEventListener('keydown', (e) => { if (e.key === 'Escape') backdrop.remove(); });
+  backdrop.addEventListener('keydown', (e) => { if (e.key === 'Escape') tutup(); });
   document.getElementById('modal-root').append(backdrop);
   setTimeout(() => modal.querySelector('input:not([type=hidden]):not([type=file]),textarea,select')?.focus(), 30);
   return { backdrop, modal, close: () => backdrop.remove() };
@@ -244,10 +245,15 @@ function fieldEl(f, val, inputs) {
     f.hint ? h('div', { class: 'hint' }, f.hint) : null);
 }
 
-/** Form dalam modal. onSubmit(values) dijalankan; bila gagal modal tetap terbuka. */
-function formModal({ title, fields, values = {}, submitLabel = 'Simpan', wide, intro, catatan, onSubmit, extra }) {
+/** Form dalam modal. onSubmit(values) dijalankan; bila gagal modal tetap terbuka. lagi: beri tombol untuk mengisi beberapa catatan berturut-turut. */
+function formModal({ title, fields, values = {}, submitLabel = 'Simpan', wide, intro, catatan, onSubmit, extra, lagi }) {
   return new Promise((resolve) => {
     const inputs = {};
+    let jumlah = 0; let menyimpan = false; let ulang = false;
+    // Bila ditutup saat masih menyimpan, hasilnya ditunggu dulu supaya daftar di belakangnya ikut dimuat ulang
+    const selesai = () => { if (!menyimpan) resolve(jumlah ? true : null); };
+    const batalBtn = h('button', { type: 'button', onclick: () => { shell.close(); selesai(); } }, 'Batal');
+    const lagiBtn = lagi ? h('button', { type: 'button', onclick: () => { if (shell.modal.reportValidity()) { ulang = true; shell.modal.requestSubmit(); } } }, 'Simpan dan tambah lagi') : null;
     const submitBtn = h('button', { type: 'submit', class: 'btn-primary' }, submitLabel);
     const body = h('div', null,
       intro ? h('div', { class: 'notice info' }, intro) : null,
@@ -256,9 +262,11 @@ function formModal({ title, fields, values = {}, submitLabel = 'Simpan', wide, i
       extra ? extra(inputs) : null);
     const shell = modalShell({
       title, body, wide, asForm: true,
-      footer: [h('button', { type: 'button', onclick: () => { shell.close(); resolve(null); } }, 'Batal'), submitBtn],
+      footer: [batalBtn, lagiBtn, submitBtn], onclose: selesai,
       onsubmit: async (e) => {
         e.preventDefault();
+        if (menyimpan) return;
+        const lanjut = ulang; ulang = false;
         const out = {};
         for (const f of fields) {
           const el = inputs[f.name];
@@ -267,11 +275,15 @@ function formModal({ title, fields, values = {}, submitLabel = 'Simpan', wide, i
           else { const v = el.value.trim(); out[f.name] = v === '' ? null : v; }
           if (f.required && f.type === 'checkbox' && !out[f.name]) return toast(`"${f.label}" wajib dicentang`, 'error');
         }
-        submitBtn.disabled = true; submitBtn.textContent = 'Menyimpan…';
+        const sibuk = (ya) => { menyimpan = ya; submitBtn.disabled = ya; submitBtn.textContent = ya ? 'Menyimpan…' : submitLabel; if (lagiBtn) lagiBtn.disabled = ya; };
+        sibuk(true);
         try {
           const r = onSubmit ? await onSubmit(out, inputs) : out;
-          shell.close(); resolve(r ?? out);
-        } catch (err) { showError(err); submitBtn.disabled = false; submitBtn.textContent = submitLabel; }
+          if (!lanjut || !shell.backdrop.isConnected) { shell.close(); resolve(r ?? out); return; }
+          jumlah++; sibuk(false); batalBtn.textContent = 'Selesai'; toast(`${jumlah} tersimpan. Isi berikutnya, atau tekan Selesai.`, 'ok');
+          for (const f of fields) if (f.type === 'checkbox') inputs[f.name].checked = !!values[f.name]; else inputs[f.name].value = values[f.name] ?? f.default ?? '';
+          shell.backdrop.scrollTop = 0; inputs[fields[0].name].focus();
+        } catch (err) { showError(err); sibuk(false); if (!shell.backdrop.isConnected) selesai(); }
       },
     });
   });
@@ -1005,7 +1017,7 @@ function timelineTab(T, meetingCard, graphic) {
 }
 function editEvent(T, e) {
   return editOrDelete({
-    title: e ? 'Ubah peristiwa' : 'Tambah peristiwa', values: e || { tanggal: todayISO(), ketelitian: 'hari' },
+    title: e ? 'Ubah peristiwa' : 'Tambah peristiwa', lagi: !e, values: e || { tanggal: todayISO(), ketelitian: 'hari' },
     intro: e ? null : `Untuk kejadian yang tidak berupa rapat atau surat, misalnya aturan mulai berlaku, berita, atau kesepakatan lisan. ${PETUNJUK_KETIK}`,
     fields: [{ name: 'isi', label: 'Apa yang terjadi', type: 'textarea', rows: 3, required: true },
       { name: 'tanggal', label: 'Tanggal', type: 'date', required: true }, { name: 'sampai', label: 'Sampai tanggal (bila berlangsung beberapa hari)', type: 'date' },
@@ -1065,7 +1077,7 @@ function tabIssues(T) {
 function editIssue(T, i) {
   const buka = !i || isuTerbuka(i);
   return editOrDelete({
-    title: i ? 'Ubah isu' : 'Tambah isu', wide: true, values: i || { status: 'terbuka', dibuka_pada: todayISO() }, intro: i ? null : PETUNJUK_KETIK,
+    title: i ? 'Ubah isu' : 'Tambah isu', lagi: !i, wide: true, values: i || { status: 'terbuka', dibuka_pada: todayISO() }, intro: i ? null : PETUNJUK_KETIK,
     fields: [{ name: 'pertanyaan', label: 'Pertanyaan yang belum terjawab', type: 'textarea', rows: 2, required: true },
       { name: 'penjawab', label: 'Siapa yang berwenang menjawab', placeholder: 'mis. nama kementerian atau unit' }, { name: 'dibuka_pada', label: 'Muncul sejak', type: 'date', required: true },
       buka ? { name: 'status', label: 'Status', type: 'select', options: opts(L.issueStatus).filter(([k]) => ['terbuka', 'menunggu'].includes(k)), hint: 'Pilih "Menunggu jawaban" bila sudah ditanyakan.' } : null,
@@ -1158,7 +1170,7 @@ async function saveTopicDocs(topicId, items, doc) {
       await run(sb.storage.from(BUCKET).upload(path, it.file, { contentType: it.file.type || 'application/octet-stream', upsert: false }));
       let baru = null;
       try {
-        if (!doc) baru = await run(sb.from('topic_documents').insert({ topic_id: topicId, judul: it.file.name.replace(/\.[^.]+$/, ''), jenis: it.kind }).select('id').single());
+        if (!doc) baru = await run(sb.from('topic_documents').insert({ topic_id: topicId, judul: it.judul, jenis: it.kind, tanggal: it.tanggal }).select('id').single());
         // Nomor versi diisi database
         await run(sb.from('topic_document_files').insert({ topic_id: topicId, document_id: (doc || baru).id, file_name: it.file.name, storage_path: path, mime_type: it.file.type || null, size_bytes: it.file.size, sha256: it.sha, extracted_text: it.text || null, extract_note: it.note || null }));
       } catch (e) {
@@ -1325,7 +1337,7 @@ const editOrDelete = (form, label, table, row, files) => new Promise((resolve, r
 
 function editLetter(topicId, l) {
   return editOrDelete({
-    title: l ? 'Ubah naskah' : 'Tambah naskah', values: l || { jenis: 'lain', asal: 'masuk', urgensi: 'biasa', tanggal: todayISO() },
+    title: l ? 'Ubah naskah' : 'Tambah naskah', lagi: !l, values: l || { jenis: 'lain', asal: 'masuk', urgensi: 'biasa', tanggal: todayISO() },
     intro: l ? null : 'Jangan mencatat naskah yang bersifat rahasia atau terbatas.',
     fields: [
       { name: 'nomor', label: 'Nomor surat', required: !l?.nadine_id, full: true }, { name: 'hal', label: 'Hal', type: 'textarea', rows: 2, required: true },
@@ -1344,7 +1356,7 @@ function editLetter(topicId, l) {
 }
 function editTopicAction(topicId, a) {
   return editOrDelete({
-    title: a ? 'Perbarui tindak lanjut' : 'Tambah tindak lanjut', values: a || { status: 'belum' },
+    title: a ? 'Perbarui tindak lanjut' : 'Tambah tindak lanjut', lagi: !a, values: a || { status: 'belum' },
     fields: [{ name: 'task', label: 'Tugas / tindak lanjut', type: 'textarea', rows: 3, required: true }, { name: 'pic', label: 'Penanggung jawab (PIC)' }, { name: 'due_date', label: 'Tenggat', type: 'date' },
       { name: 'status', label: 'Status', type: 'select', options: opts(L.actionStatus) }, { name: 'progress_note', label: 'Catatan progres', type: 'textarea', rows: 3 }],
     onSubmit: (v) => run(a ? sb.from('topic_actions').update(v).eq('id', a.id) : sb.from('topic_actions').insert({ ...v, topic_id: topicId })).then(() => true),
@@ -2447,7 +2459,7 @@ function pickAndAnalyze({ title, intro, meeting = null, topic = null, doc = null
           const { text, note, tertutup, pasti } = await extractText(f, { lapor });
           if (tertutup) { items.push({ file: f, error: PESAN_TERTUTUP, kind: 'lainnya' }); continue; }
           const kind = doc ? doc.jenis : topic ? tebakDokumen(f.name) : classifyDocument(f.name, f.type, text);
-          const it = { file: f, sha, text, note, pasti, kind, dokumen: !!topic };
+          const it = { file: f, sha, text, note, pasti, kind, dokumen: !!topic, ...(topic && !doc ? tebakJudul(f.name) : {}) };
           if (kind === 'undangan' && text) it.parsed = parseInvitation(text);
           if (kind === 'daftar_hadir' && text) { it.attendees = parseAttendance(text); it.useAttendees = it.attendees.length > 0; }
           items.push(it);
@@ -2464,6 +2476,7 @@ function pickAndAnalyze({ title, intro, meeting = null, topic = null, doc = null
           h('span', null, `Saya sudah memastikan ${ragu.length} file ini bukan naskah rahasia atau terbatas: ${ragu.map((it) => it.file.name).join('; ')}. Tandanya tidak bisa dipastikan otomatis; lihat keterangan di tiap file.`)));
         saveBtn.disabled = !dipakai.length || (ragu.length > 0 && !yakin.checked);
       };
+      const berjudul = topic && !doc; // dokumen topik diberi judul dan tanggal sebelum disimpan
       const rows = items.map((it) => {
         const info = h('div', null, describeItem(it));
         const sel = h('select', { value: it.kind, disabled: !!it.error || !!doc, 'aria-label': 'Jenis dokumen', onchange: (e) => {
@@ -2472,21 +2485,35 @@ function pickAndAnalyze({ title, intro, meeting = null, topic = null, doc = null
           if (it.kind === 'daftar_hadir' && it.text && !it.attendees) { it.attendees = parseAttendance(it.text); it.useAttendees = it.attendees.length > 0; }
           info.replaceChildren(describeItem(it));
         } }, (topic ? opts(L.docKind) : KIND_OPTS).map(([v, l]) => h('option', { value: v }, l)));
-        return h('tr', null, h('td', null, h('b', { class: 'small' }, it.file.name), h('div', { class: 'meta-line' }, fmtSize(it.file.size))), h('td', null, sel), h('td', null, info, it.kembar ? h('div', { class: 'small', style: 'color:var(--warn)' }, `Isinya sama persis dengan ${it.kembar}.`) : null,
-          it.lewati != null ? h('label', { class: 'small', style: 'display:flex;gap:6px;font-weight:500' }, h('input', { type: 'checkbox', style: 'width:auto', onchange: (e) => { it.lewati = !e.target.checked; yakin.checked = false; segar(); } }), 'Tetap unggah') : null));
+        const hasil = [info, it.kembar ? h('div', { class: 'small', style: 'color:var(--warn)' }, `Isinya sama persis dengan ${it.kembar}.`) : null,
+          it.lewati != null ? h('label', { class: 'small', style: 'display:flex;gap:6px;font-weight:500' }, h('input', { type: 'checkbox', style: 'width:auto', onchange: (e) => { it.lewati = !e.target.checked; yakin.checked = false; segar(); } }), 'Tetap unggah') : null];
+        if (berjudul) return h('article', { class: 'letter' }, h('div', { class: 'meta-line', style: 'margin-bottom:8px' }, `${it.file.name} (${fmtSize(it.file.size)})`),
+          it.error ? null : h('div', { class: 'form-grid' }, fieldEl({ name: 'judul', label: 'Judul', required: true, full: true }, it.judul, it.isian = {}), h('div', { class: 'field' }, h('label', { for: sel.id = `jenis_${it.sha}_${items.indexOf(it)}` }, 'Jenis'), sel), fieldEl({ name: 'tanggal', label: 'Tanggal dokumen', type: 'date' }, it.tanggal, it.isian)), hasil);
+        return h('tr', null, h('td', { class: 'nama-file' }, h('b', { class: 'small' }, it.file.name), h('div', { class: 'meta-line' }, fmtSize(it.file.size))), h('td', null, sel), h('td', null, hasil));
       });
       const att = items.filter((it) => it.kind === 'daftar_hadir' && it.attendees?.length);
       setKids(body,
-        h('div', { class: 'notice info' }, `Periksa jenis setiap dokumen. Isi teksnya disimpan untuk pencarian${topic ? '' : ' dan penyusunan notulen'}. Sidik digital SHA-256 dihitung untuk setiap file.`),
-        h('div', { class: 'table-wrap' }, h('table', null, h('thead', null, h('tr', null, ['File', 'Jenis', 'Hasil baca'].map((x) => h('th', null, x)))), h('tbody', null, rows))),
+        h('div', { class: 'notice info' }, `Periksa ${berjudul ? 'judul, jenis, dan tanggal' : 'jenis'} setiap dokumen. Isi teksnya disimpan untuk pencarian${topic ? '' : ' dan penyusunan notulen'}. Sidik digital SHA-256 dihitung untuk setiap file.`),
+        berjudul ? rows : h('div', { class: 'table-wrap' }, h('table', { class: 'tabel-file' }, h('thead', null, h('tr', null, ['File', 'Jenis', 'Hasil baca'].map((x) => h('th', null, x)))), h('tbody', null, rows))),
         att.length ? h('label', { style: 'display:flex;gap:8px;margin-top:10px;font-weight:500' },
           h('input', { type: 'checkbox', checked: true, style: 'width:auto', onchange: (e) => att.forEach((a) => { a.useAttendees = e.target.checked; }) }),
           `Tambahkan nama dari daftar hadir ke daftar peserta (${att.reduce((n, a) => n + a.attendees.length, 0)} nama)`) : null,
         pernyataan);
-      labelTable(body.querySelector('table'));
+      if (!berjudul) labelTable(body.querySelector('table'));
       segar();
     });
-    saveBtn.addEventListener('click', () => { shell.close(); resolve(items.filter((it) => !it.error && !it.lewati)); });
+    saveBtn.addEventListener('click', () => {
+      const dipakai = items.filter((it) => !it.error && !it.lewati);
+      try {
+        for (const it of dipakai) {
+          if (!it.isian) continue;
+          const { judul, tanggal } = it.isian; judul.value = judul.value.trim();
+          if (!judul.reportValidity() || !tanggal.reportValidity()) return;
+          Object.assign(it, tolakTertutup({ judul: judul.value, tanggal: tanggal.value || null }));
+        }
+      } catch (e) { showError(e); return; }
+      shell.close(); resolve(dipakai);
+    });
   });
 }
 

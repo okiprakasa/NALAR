@@ -52,11 +52,21 @@ export function susunLiniMasa({ meetings = [], letters = [], events = [], docume
 
 /** Dugaan jenis dokumen topik dari nama filenya; pengguna masih bisa menggantinya. */
 export function tebakDokumen(nama) {
-  const n = nama.toLowerCase().replace(/[_.-]+/g, ' ');
-  if (/^(?:uu|pp|perpres|pmk|kmk|kepmen|permen|inmen|keputusan|peraturan|instruksi|perdirjen|kepdirjen)(?![a-z])/.test(n)) return 'aturan';
+  // Nomor urut dan tanggal di depan nama diabaikan; "permen", "kepmen", dan "inmen" boleh bersambung nama kementeriannya
+  const n = nama.toLowerCase().replace(/[_.-]+/g, ' ').replace(/^(?:\d+\s+)+/, '');
+  if (/^(?:uu|pp|perpres|pmk|kmk|(?:per|kep|in)men[a-z]*|keputusan|peraturan|instruksi|perdirjen|kepdirjen)(?![a-z])/.test(n)) return 'aturan';
   if (/\b(?:konsep|draft?|rancangan)\b/.test(n)) return 'konsep';
-  if (/\b(?:laporan|risalah|notula|notulen|kronologi)\b/.test(n)) return 'laporan';
+  if (/\b(?:laporan|risalah|notula|notulen|kronologi|berita acara)\b|^ba\b/.test(n)) return 'laporan';
   if (/\b(?:paparan|bahan|presentasi|materi)\b|\s(?:pptx?|ppsx)$/.test(n)) return 'bahan';
   if (/\bdata\b|\s(?:xlsx?|xlsm|csv)$/.test(n)) return 'data';
   return 'lainnya';
+}
+/** Judul dan tanggal awal dari nama file: "16_2026-11-16_Aturan_Rak.pdf" menjadi "Aturan Rak" bertanggal 2026-11-16. Pengguna memeriksanya sebelum disimpan. */
+export function tebakJudul(nama) {
+  const dasar = nama.replace(/\.[^.]+$/, '');
+  const m = /^(?:\d{1,3}[\s._-]+)?(\d{4}-\d{2}-\d{2})(?!\d)[\s._-]*/.exec(dasar);
+  const hari = m && new Date(`${m[1]}T00:00:00Z`);
+  const sah = !!hari && !Number.isNaN(hari.getTime()) && hari.toISOString().startsWith(m[1]);
+  const rapi = (s) => s.replace(/[_\s]+/g, ' ').trim();
+  return { judul: (sah && rapi(dasar.slice(m[0].length))) || rapi(dasar) || nama, tanggal: sah ? m[1] : null };
 }
