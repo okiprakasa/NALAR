@@ -855,6 +855,8 @@ end $$;
 --    Peristiwa, isu, posisi terkini, dan dokumen tingkat topik. Di luar meeting_snapshot.
 -- =====================================================================
 alter table public.topic_letters add column if not exists lini_masa boolean not null default true;
+-- Kartu dari tab Disposisi di Nadine hanya memuat tanggal disposisi. Benar bila "tanggal" bukan tanggal suratnya
+alter table public.topic_letters add column if not exists tanggal_disposisi boolean not null default false;
 -- Sasaran kunci asing (rapat, topik); hanya indeks, isi baris rapat tidak berubah
 create unique index if not exists meetings_id_topic on public.meetings(id, topic_id);
 

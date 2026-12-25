@@ -98,7 +98,7 @@ const data = {
     ['jadwal', JADWAL, 'Perubahan Jadwal Rapat Lanjutan Rak Keliling', -9, 'sangat segera', [UND2]],
     ['aturan', `KEP-5/CONTOH/${th}`, 'Pedoman Peminjaman Buku', -8, 'penting'],
     ['lain', `S-130/CONTOH/${th}`, 'Ucapan Terima Kasih', -3, 'biasa'],
-  ].map(([jenis, nomor, hal, n, urgensi, rujukan = []], i) => ({ id: `n${i + 1}`, topic_id: 'utama', jenis, nomor, hal, tanggal: hari(n), urgensi, rujukan, asal: jenis === 'hasil' ? 'keluar' : 'masuk', nadine_id: `9000${i + 1}`, tag: ['KATALOG_RAK'], kunci: nomor ?? `ID:9000${i + 1}`, note: i === 5 ? 'Dimajukan setengah jam.' : null, created_by: 'editor' })),
+  ].map(([jenis, nomor, hal, n, urgensi, rujukan = []], i) => ({ id: `n${i + 1}`, topic_id: 'utama', jenis, nomor, hal, tanggal: hari(n), urgensi, rujukan, asal: jenis === 'hasil' ? 'keluar' : 'masuk', tanggal_disposisi: ['permintaan', 'tanggapan'].includes(jenis), nadine_id: `9000${i + 1}`, tag: ['KATALOG_RAK'], kunci: nomor ?? `ID:9000${i + 1}`, note: i === 5 ? 'Dimajukan setengah jam.' : null, created_by: 'editor' })),
   topic_actions: [
     { id: 'ta1', topic_id: 'utama', letter_id: 'n2', task: 'Mengirim daftar buku untuk katalog.', pic: 'Bima Contoh', due_date: hari(-1), status: 'belum' },
     { id: 'ta2', topic_id: 'utama', task: 'Menyiapkan label rak.', due_date: hari(14), status: 'proses', progress_note: 'Menunggu ukuran rak dan katalog akhir.' },

@@ -49,6 +49,8 @@ const BUKAN_ISI = /^(?:content_copy|none|article|selengkapnya|\d{1,3}|check_box\
 const NOMOR_KARTU = /^(?=.*\d)(?=.*\/)[A-Z0-9][A-Z0-9 ./()_-]{3,99}$/i;
 /** Nadine menaruh "[Tembusan]" di depan hal bila naskahnya diterima sebagai tembusan. Itu bukan bagian dari halnya. */
 const TEMBUSAN = /^\[tembusan\]\s*/i;
+/** Label status di Legend Nadine. Bila muncul tepat di atas tanggal, letaknya di kepala kartu dan bukan bagian dari hal atau tag. */
+const STATUS_KARTU = /^(?:diteruskan|ditolak|konsep|disposisi diterima)$/i;
 const POTONG = /\s*(?:\.{3}|…)\s*(?:selengkapnya)?$/i;
 
 /** "23 Des" tidak bertahun. Bila nomornya bertahun lebih lama, tahun nomornya yang dipakai, kecuali di awal tahun karena bisa berarti tahun berikutnya. */
@@ -96,7 +98,8 @@ export function bacaKartu(teks, hariIni, asal = 'masuk', bergembok = new Set()) 
   // Pada kartu yang dibuang, tagnya ikut dibuang.
   let kini = null;
   for (const [i, m] of [...id, null].entries()) {
-    const baris = barisTeks(teks.slice(lewat, m?.index).replace(/content_copy/g, '\n')).filter((b) => !BUKAN_ISI.test(b));
+    const baris = barisTeks(teks.slice(lewat, m?.index).replace(/content_copy/g, '\n')).filter((b) => !BUKAN_ISI.test(b))
+      .filter((b, j, semua) => !(STATUS_KARTU.test(b) && (semua[j + 1]?.length ?? 99) <= 24 && cariTanggal(semua[j + 1], '2024')));
     lewat = m ? m.index + m[0].length : teks.length;
     // Tag bisa saja bernama "Penting" atau "Segera", jadi kepala kartu dikenali dari tanggal di bawahnya.
     const bertanggal = (k) => { const b = baris[k + 1]; return Boolean(b && b.length <= 24 && cariTanggal(b, '2024')); };
@@ -125,6 +128,49 @@ export function bacaKartu(teks, hariIni, asal = 'masuk', bergembok = new Set()) 
     kartu.push(kini);
   }
   return { kartu: gabungKartu(kartu), tertutup, tagTersisa };
+}
+
+const LABEL_META = /^(urgensi|tanggal|perihal|jenis|sifat|pengirim|tipe ttd|penanda tanganan|lampiran|kode peraturan|klasifikasi|email pengirim|tujuan unit kemenkeu|metadata digital signature|lembar persetujuan|detail nd balasan)\s*(?::\s*(.*))?$/i;
+/**
+ * Panel Metadata di dalam naskah Nadine. Halnya utuh, tanggalnya pasti tanggal surat, dan sifatnya tertulis sebagai teks.
+ * Hasil: null bila bukan panel Metadata, { tertutup: true } bila rahasia atau terbatas, selain itu { tertutup: false, pasti, naskah }.
+ * "pasti" hanya bila sifatnya terbaca dan dikenal. Daftar kartu yang ikut tersalin hanya dipakai untuk mengambil ID-nya.
+ */
+export function bacaMetadata(teks, hariIni, asal = 'masuk', bergembok = new Set()) {
+  const baris = barisTeks(teks);
+  const mulai = baris.findLastIndex((b, i) => /^urgensi\s*(?::|$)/i.test(b) && baris.slice(i + 1, i + 7).some((x) => /^perihal\s*(?::|$)/i.test(x)));
+  if (mulai < 0) return null;
+  const isi = [];
+  for (const b of baris.slice(mulai)) { const m = LABEL_META.exec(b); if (m) isi.push([m[1].toLowerCase(), m[2] ? [m[2]] : []]); else isi.at(-1)[1].push(b); }
+  const nilai = (label) => isi.filter(([n]) => n === label).map(([, v]) => v.join(' ').trim());
+  const sifat = nilai('sifat'), hal = (nilai('perihal')[0] ?? '').replace(TEMBUSAN, '').trim().slice(0, 600);
+  if ([...sifat, ...nilai('urgensi')].some((s) => /rahasia|terbatas|konfidensial/i.test(s))) return { tertutup: true };
+  if (!hal) return null;
+  const terbuka = new RegExp(`^(?:${TINGKAT})$`, 'i'), urgensi = nilai('urgensi')[0] ?? '', atas = baris[mulai - 1] ?? '';
+  const nomor = NOMOR_KARTU.test(atas) ? atas.toUpperCase() : null;
+  // Naskah bernomor hanya dicocokkan menurut nomornya. Yang belum bernomor menurut awal halnya, dan bila lebih dari satu yang cocok berarti ragu.
+  const calon = bacaKartu(teks, hariIni, asal).kartu.filter((k) => (nomor ? k.nomor && kunciNaskah(k.nomor) === kunciNaskah(nomor) : !k.nomor && k.hal.length >= 20 && hal.toLowerCase().startsWith(k.hal.toLowerCase())));
+  if (calon.some((k) => bergembok.has(k.id_nadine))) return { tertutup: true };
+  const kartu = calon.length === 1 ? calon[0] : null;
+  return { tertutup: false, pasti: sifat.length === 1 && terbuka.test(sifat[0]),
+    naskah: { nomor, hal, jenis: jenisNaskah(hal), asal, urgensi: terbuka.test(urgensi) ? urgensi : null, tanggal: cariTanggal(nilai('tanggal')[0] ?? ''), id_nadine: kartu?.id_nadine ?? null, tag: [] } };
+}
+
+/**
+ * Yang perlu diubah pada naskah tercatat setelah sumber yang lebih lengkap dibaca. Tanggal disposisi selalu kalah dari tanggal surat.
+ * Hal hanya dilengkapi bila awalnya sama. pasti: sumbernya panel Metadata, jadi tanggalnya dipakai walau sudah ada tanggal lain.
+ */
+export function lengkapiNaskah(lama, { hal, tanggal }, pasti = false) {
+  const ubah = {};
+  if (tanggal && (pasti || !lama.tanggal || lama.tanggal_disposisi)) {
+    if (tanggal !== lama.tanggal) ubah.tanggal = tanggal;
+    if (lama.tanggal_disposisi) ubah.tanggal_disposisi = false;
+  }
+  if (hal && hal.length > lama.hal.length && hal.length <= 600 && hal.toLowerCase().startsWith(lama.hal.toLowerCase())) {
+    ubah.hal = hal;
+    if (lama.jenis === 'lain' && jenisNaskah(hal) !== 'lain') ubah.jenis = jenisNaskah(hal);
+  }
+  return ubah;
 }
 
 /** Nomor yang sama selalu satu naskah, walau sampai lewat dua disposisi dan ID-nya berbeda. */
@@ -187,7 +233,7 @@ const NOMOR_SURAT = new RegExp([
   String.raw`(?<![A-Z0-9/.-])\d{1,6}\/(?!PMK|KMK)(?=[A-Z0-9.-]*[A-Z])[A-Z0-9.-]{2,20}(?:\/[A-Z0-9.-]{1,20}){0,4}?\/20\d{2}(?![A-Z0-9/])`,
 ].join('|'), 'gi');
 const rapiRujukan = (s) => s.toUpperCase().replace(/\s+/g, '').replace(/[.-]+$/, '');
-const SIFAT_TERTUTUP = /^[ \t]*(?:sifat|klasifikasi keamanan|tingkat keamanan)[ \t]*:?[ \t]*(?:[^\n]{0,30}\b)?(?:rahasia|terbatas|konfidensial)\b|^[ \t]*(?:sangat[ \t]+)?(?:rahasia|terbatas)[ \t]*$/im;
+const SIFAT_TERTUTUP = /^[ \t]*(?:sifat|klasifikasi keamanan|tingkat keamanan)[ \t]*:?[ \t]*(?:[^\n]{0,30}\b)?(?:rahasia|terbatas|konfidensial)\b|^[ \t]*(?:(?:sangat[ \t]+)?segera[ \t]+dan[ \t]+)?(?:sangat[ \t]+)?(?:rahasia|terbatas)[ \t]*$/im;
 /** Naskah yang di kepalanya tertulis rahasia atau terbatas. */
 export const naskahTertutup = (teks) => SIFAT_TERTUTUP.test(teks.slice(0, 4000));
 

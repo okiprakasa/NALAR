@@ -2,7 +2,7 @@
 // Semua nomor, hal, dan tag di sini fiktif. Repo ini publik.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { bacaIsiNaskah, bacaKartu, jenisNaskah, kelompokTag, kunciNaskah, kunciUndangan, naskahTertutup, periksaGembok, rapiTag, tandaTenggat, yangDiganti } from '../js/naskah.js';
+import { bacaIsiNaskah, bacaKartu, bacaMetadata, lengkapiNaskah, jenisNaskah, kelompokTag, kunciNaskah, kunciUndangan, naskahTertutup, periksaGembok, rapiTag, tandaTenggat, yangDiganti } from '../js/naskah.js';
 
 /** Pembanding ringkas dengan gaya expect */
 const expect = (a, pesan) => ({
@@ -53,6 +53,10 @@ describe('kartu Nadine untuk Topik', () => {
     const { kartu: k } = bacaKartu(kartu('ND-1/CTH/2025', 'Biasa', '10 Nov', 'Hasil satu', '70000041') + kartu('ND-2/CTH/2025', 'Biasa', '10 Jan', 'Hasil dua', '70000042') + kartu('ND-3/CTH/2026', 'Biasa', '10 Nov', 'Hasil tiga', '70000043'), HARI);
     expect(k.map((x) => x.tanggal)).toEqual(['2025-11-10', null, '2026-11-10']);
   });
+  it('label status di atas tanggal dilewati, sedangkan tag bernama Konsep tetap terbaca', () => {
+    const { kartu: k } = bacaKartu(kartu('ND-1/CTH/2026', 'Biasa\nDisposisi Diterima', '20 Des', 'Hasil rapat contoh', '70000081', 'Konsep') + kartu('ND-2/CTH/2026', 'Segera\nDiteruskan', '19 Des', 'Undangan rapat contoh', '70000082'), HARI);
+    expect(k.map((x) => [x.nomor, x.tanggal, x.hal, x.tag])).toEqual([['ND-1/CTH/2026', '2026-12-20', 'Hasil rapat contoh', ['Konsep']], ['ND-2/CTH/2026', '2026-12-19', 'Undangan rapat contoh', []]]);
+  });
   it('teks lain tidak dikira kartu', () => expect(bacaKartu('Catatan rapat biasa tanpa kartu.\nBaris kedua.', HARI).kartu).toEqual([]));
   it('kelompok tag menyamakan cara menulis dan mengurutkan yang terbanyak', () => {
     const { kartu: k } = bacaKartu(kartu('ND-1/CTH/2026', 'Biasa', '20 Des', 'Hasil satu', '70000051', 'Topik B') + kartu('ND-2/CTH/2026', 'Biasa', '19 Des', 'Hasil dua', '70000052', 'TOPIK_B', 'TOPIK_A'), HARI);
@@ -85,6 +89,58 @@ describe('gembok di salinan berformat', () => {
     const h = bacaKartu(kartu('ND-1/CTH/2026', 'Biasa', '20 Des', 'Hal rahasia', '70000068', 'TAG_RAHASIA') + kartu('ND-2/CTH/2026', 'Biasa', '20 Des', 'Hal terbuka', '70000069', 'TOPIK_A'), HARI, 'masuk', new Set(['70000068']));
     expect(h.kartu.map((x) => [x.hal, x.tag])).toEqual([['Hal terbuka', ['TOPIK_A']]]);
     expect(h.tertutup).toBe(1);
+  });
+});
+
+describe('panel Metadata', () => {
+  const HAL = 'Undangan Rapat Pembahasan Pupuk Contoh Tahap Kedua di Balai Contoh';
+  const meta = ({ nomor = 'UND-101/CTH.5/2026', sifat = 'Sifat\nBiasa', urgensi = 'Segera', hal = HAL } = {}) =>
+    `Download\nNaskah ND\nDetail Naskah Dinas\nMetadata\n${nomor}\nUrgensi\n${urgensi}\nTanggal\n04-12-2026\nPerihal\n${hal}\nJenis\nUndangan\n${sifat}\nPengirim\nDirektorat Contoh\nLampiran\n\nKlasifikasi\n[CT1.2] Rapat terbatas contoh\nTujuan Unit Kemenkeu\n1\nSubdirektorat Contoh`;
+  it('hal utuh, tanggal surat bertahun, dan sifatnya pasti', () => {
+    const h = bacaMetadata(meta(), HARI);
+    expect([h.tertutup, h.pasti]).toEqual([false, true]);
+    expect(h.naskah).toEqual({ nomor: 'UND-101/CTH.5/2026', hal: HAL, jenis: 'undangan', asal: 'masuk', urgensi: 'Segera', tanggal: '2026-12-04', id_nadine: null, tag: [] });
+  });
+  it('rahasia dan terbatas dibuang, juga bila digabung dengan urgensi', () => {
+    for (const s of ['Rahasia', 'Segera dan Rahasia', 'Sangat Segera dan Rahasia', 'Terbatas']) {
+      expect(bacaMetadata(meta({ sifat: `Sifat\n${s}` }), HARI), s).toEqual({ tertutup: true });
+      expect(bacaMetadata(meta({ sifat: `Sifat: ${s}` }), HARI), s).toEqual({ tertutup: true });
+      expect(bacaMetadata(meta({ urgensi: s }), HARI), s).toEqual({ tertutup: true });
+    }
+  });
+  it('sifat yang kosong, hilang, atau tidak dikenal berarti belum pasti', () => {
+    for (const s of ['Sifat', '', 'Sifat\nLabel Baru']) expect(bacaMetadata(meta({ sifat: s }), HARI).pasti, s).toBe(false);
+  });
+  it('ID diambil dari kartu yang nomor atau halnya sama, dan kartu lain diabaikan', () => {
+    const lain = kartu('ND-9/CTH/2026', 'Biasa', '20 Des', 'Hasil rapat lain', '70000091');
+    expect(bacaMetadata(lain + kartu('UND-101/CTH.5/2026', 'Segera', '10 Des', 'Undangan Rapat ... selengkapnya', '70000092') + meta(), HARI).naskah).toMatchObject({ id_nadine: '70000092', tanggal: '2026-12-04', hal: HAL });
+    expect(bacaMetadata(lain + kartu('-', 'Segera', '10 Des', 'Undangan Rapat Pembahasan Pupuk ... selengkapnya', '70000093') + meta({ nomor: '-' }), HARI).naskah).toMatchObject({ nomor: null, id_nadine: '70000093' });
+    expect(bacaMetadata(lain + meta(), HARI).naskah.id_nadine).toBe(null);
+  });
+  it('ID tidak ditebak dari hal yang mirip', () => {
+    const mirip = (id) => kartu('-', 'Biasa', '10 Des', 'Undangan Rapat Pembahasan ... selengkapnya', id);
+    expect(bacaMetadata(mirip('70000095') + meta(), HARI).naskah.id_nadine, 'panel bernomor, kartu tidak').toBe(null);
+    expect(bacaMetadata(mirip('70000095') + mirip('70000096') + meta({ nomor: '-' }), HARI).naskah.id_nadine, 'dua kartu sama miripnya').toBe(null);
+  });
+  it('gembok di kartunya membuang naskahnya, walau sifat di panel tidak terbaca', () => {
+    const teks = kartu('UND-101/CTH.5/2026', 'Segera', '10 Des', 'Undangan Rapat', '70000097') + meta({ sifat: '' });
+    expect(bacaMetadata(teks, HARI, 'masuk', new Set(['70000097']))).toEqual({ tertutup: true });
+    expect(bacaMetadata(teks, HARI, 'masuk', new Set(['70000098'])).pasti).toBe(false);
+  });
+  it('kartu biasa dan surat biasa bukan panel Metadata', () => {
+    for (const t of [kartu('ND-1/CTH/2026', 'Biasa', '20 Des', 'Hasil', '70000094'), 'Saringan\nUrgensi\nStatus\nTenggat Waktu', '']) expect(bacaMetadata(t, HARI)).toBe(null);
+  });
+});
+
+describe('melengkapi naskah tercatat', () => {
+  const lama = { hal: 'Undangan Rapat', jenis: 'lain', tanggal: '2026-12-10', tanggal_disposisi: true };
+  it('tanggal disposisi diganti tanggal surat, dan hal yang terpotong dilengkapi', () =>
+    expect(lengkapiNaskah(lama, { hal: 'Undangan Rapat Pupuk Contoh', tanggal: '2026-12-04' })).toEqual({ tanggal: '2026-12-04', tanggal_disposisi: false, hal: 'Undangan Rapat Pupuk Contoh', jenis: 'undangan' }));
+  it('tanggal yang sama tetap menghapus tanda disposisinya', () => expect(lengkapiNaskah(lama, { tanggal: '2026-12-10' })).toEqual({ tanggal_disposisi: false }));
+  it('tanggal surat yang sudah ada hanya kalah dari Metadata, dan hal lain tidak menimpa', () => {
+    const surat = { ...lama, tanggal_disposisi: false };
+    expect(lengkapiNaskah(surat, { hal: 'Hasil Rapat Pupuk Contoh', tanggal: '2026-12-04' })).toEqual({});
+    expect(lengkapiNaskah(surat, { tanggal: '2026-12-04' }, true)).toEqual({ tanggal: '2026-12-04' });
   });
 });
 
@@ -134,7 +190,7 @@ Mohon Saudara dapat menyampaikan masukan tertulis sebelum tanggal 5 Januari 2027
     ]);
   });
   it('surat rahasia atau terbatas tidak dibaca sama sekali', () => {
-    for (const s of ['Sifat : Sangat Rahasia', 'Sifat: Segera/Terbatas', 'RAHASIA', 'Sifat : Rahasia']) {
+    for (const s of ['Sifat : Sangat Rahasia', 'Sifat\nSegera dan Rahasia', 'Sangat Segera dan Rahasia', 'Sifat: Segera/Terbatas', 'RAHASIA', 'Sifat : Rahasia']) {
       const t = SURAT.replace('Sifat    : Segera', s);
       expect(naskahTertutup(t), s).toBe(true);
       expect(bacaIsiNaskah(t)).toEqual({ tertutup: true, nomor: null, rujukan: [], tindak: [] });

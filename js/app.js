@@ -2,7 +2,7 @@ import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import { SUPABASE_URL, SUPABASE_ANON_KEY, APP_NAME, ORG_NAME, DOMAIN_EMAIL, WILAYAH_DATA, KONTAK_PRIVASI } from './config.js';
 import { VERSI_KETENTUAN, susunKetentuan } from './ketentuan.js';
 import { extractText, classifyDocument, parseInvitation, parseAttendance, parseTranscript, tanggalToISO } from './docparse.js';
-import { bacaKartu, periksaGembok, kelompokTag, rapiTag, kunciNaskah, kunciUndangan, yangDiganti, naskahTertutup, bacaIsiNaskah, tandaTenggat, jenisNaskah } from './naskah.js';
+import { bacaKartu, bacaMetadata, lengkapiNaskah, periksaGembok, kelompokTag, rapiTag, kunciNaskah, kunciUndangan, yangDiganti, naskahTertutup, bacaIsiNaskah, tandaTenggat } from './naskah.js';
 import { labelWaktu, rapikanPeristiwa, susunLiniMasa, tebakDokumen } from './linimasa.js';
 import { reportFromData, reportPreview, reportDocx, lampiranTable } from './ndreport.js';
 
@@ -38,7 +38,7 @@ const L = {
   docKind: { aturan: 'Aturan', bahan: 'Bahan paparan', laporan: 'Laporan / risalah', konsep: 'Konsep', data: 'Data', lainnya: 'Lainnya' },
   eventPrecision: { hari: 'Tanggalnya pasti', bulan: 'Hanya bulan dan tahunnya', tahun: 'Hanya tahunnya' },
   timeline: { rapat: 'Rapat', naskah: 'Naskah', peristiwa: 'Peristiwa', dokumen: 'Dokumen' },
-  letterFrom: { masuk: 'Disposisi Masuk', keluar: 'Konsep' },
+  letterFrom: { masuk: 'Surat masuk atau disposisi', keluar: 'Konsep' },
   letterUrgency: { biasa: 'Biasa', segera: 'Segera', 'sangat segera': 'Sangat segera', penting: 'Penting' },
   table: { meetings: 'Rapat', meeting_participants: 'Peserta', agenda_items: 'Agenda', proposals: 'Usulan', proposal_positions: 'Sikap peserta', decisions: 'Keputusan', action_items: 'Tindak lanjut', transcripts: 'Transkrip', attachments: 'File', amendments: 'Koreksi', meeting_acknowledgments: 'Paraf', meeting_snapshots: 'Versi yang disahkan', topics: 'Topik', profiles: 'Pengguna', meeting_reports: 'Laporan ND', signed_minutes: 'Notulen bertanda tangan', app_settings: 'Pengaturan', topic_letters: 'Naskah', topic_actions: 'Tindak lanjut topik', topic_events: 'Peristiwa', topic_issues: 'Isu', topic_issue_notes: 'Catatan isu', topic_positions: 'Posisi terkini', topic_documents: 'Dokumen topik', topic_document_files: 'File dokumen topik' },
   action: { INSERT: 'Menambah', UPDATE: 'Mengubah', DELETE: 'Menghapus' },
@@ -722,7 +722,7 @@ async function viewDashboard() {
   ]);
   const openActions = [...meetingActions, ...(topicActions || [])].sort((a, b) => (a.due_date || '9').localeCompare(b.due_date || '9')).slice(0, 12);
   const nLetters = new Map((letterCounts || []).map((t) => [t.id, t.topic_letters?.[0]?.count || 0]));
-  const searchInput = h('input', { type: 'search', placeholder: 'Cari rapat, keputusan, usulan, transkrip…' });
+  const searchInput = h('input', { type: 'search', placeholder: 'Cari rapat, surat, keputusan, transkrip…' });
   const today = todayISO();
   // Di layar sempit daftar tindak lanjut ada di bawah daftar topik, jadi ringkasannya ditaruh di atas
   const isLate = (a) => a.due_date && a.due_date < today;
@@ -954,7 +954,7 @@ const lalu = (p) => p.then((r) => r && rerender()).catch(showError);
 /** Rapat atau surat yang menjadi sumber sebuah jawaban atau catatan isu. */
 const sourceField = (T, label) => ({ name: 'sumber', label, type: 'select', full: true, options: [['', '(tidak ada di daftar)'],
   ...T.meetings.map((m, i) => [`m:${m.id}`, `Rapat ke-${i + 1}, ${fmtDate(m.meeting_date, false)}: ${short(m.title, 60)}`]).reverse(),
-  ...T.letters.map((l) => [`l:${l.id}`, `Naskah ${letterLabel(l)}${l.tanggal ? `, ${fmtDate(l.tanggal, false)}` : ''}: ${short(l.hal, 60)}`])] });
+  ...T.letters.map((l) => [`l:${l.id}`, `Naskah ${letterLabel(l)}${l.tanggal ? `, ${letterDate(l)}` : ''}: ${short(l.hal, 60)}`])] });
 const sourceOf = (x) => (x?.meeting_id ? `m:${x.meeting_id}` : x?.letter_id ? `l:${x.letter_id}` : '');
 const splitSource = ({ sumber, ...v }) => ({ ...v, meeting_id: sumber?.startsWith('m:') ? sumber.slice(2) : null, letter_id: sumber?.startsWith('l:') ? sumber.slice(2) : null });
 function sourceLink(T, x) {
@@ -978,7 +978,7 @@ function timelineTab(T, meetingCard, graphic) {
     h('div', { class: 'tl-num' }, `${waktu} · ${L.timeline[jenis]}`), isi);
   const gambar = {
     rapat: (m) => meetingCard(m, T.meetings.indexOf(m)),
-    naskah: (l) => kecil('naskah', fmtDate(l.tanggal, false), h('a', { class: 'who', href: `#/topic/${T.topic.id}?tab=letters` }, l.hal), h('div', { class: 'meta-line' }, `${letterLabel(l)} · ${L.letterKind[l.jenis]}`), l.note ? h('div', { class: 'pre small' }, l.note) : null, issueLinks(T, 'letter_id', l.id)),
+    naskah: (l) => kecil('naskah', letterDate(l), h('a', { class: 'who', href: `#/topic/${T.topic.id}?tab=letters` }, l.hal), h('div', { class: 'meta-line' }, `${letterLabel(l)} · ${L.letterKind[l.jenis]}`), l.note ? h('div', { class: 'pre small' }, l.note) : null, issueLinks(T, 'letter_id', l.id)),
     peristiwa: (e) => kecil('peristiwa', labelWaktu(e), h('div', { class: 'baris-isu' }, h('div', null, h('div', { class: 'pre' }, e.isi), e.sumber ? h('div', { class: 'meta-line' }, `Sumber: ${e.sumber}`) : null),
       editable ? btn('Ubah', () => lalu(editEvent(T, e)), 'btn-sm no-print') : null)),
     dokumen: (d) => { const f = T.files.find((x) => x.document_id === d.id);
@@ -1191,7 +1191,11 @@ async function removeStored(paths) {
 // tindak lanjutnya; naskah rahasia atau terbatas dibuang di browser sebelum tampil.
 // =====================================================================
 const splitTags = (v) => [...new Map((v || '').split(',').map((x) => x.trim()).filter(Boolean).map((x) => [rapiTag(x), x])).values()];
+/** Kunci yang mungkin dipakai naskah ini di database: nomornya, atau ID-nya bila dicatat sebelum bernomor. */
+const kunciMungkin = (k) => [k.nomor && kunciNaskah(k.nomor, null), k.id_nadine && kunciNaskah(null, k.id_nadine)].filter(Boolean);
 const letterLabel = (l) => l.nomor || `${L.letterKind[l.jenis]} tanpa nomor`;
+/** Kartu dari tab Disposisi hanya memuat tanggal disposisi, jadi tidak ditampilkan seolah-olah tanggal suratnya. */
+const letterDate = (l, kosong = 'Tanpa tanggal') => (!l.tanggal ? kosong : `${l.tanggal_disposisi ? 'Didisposisikan ' : ''}${fmtDate(l.tanggal, false)}`);
 const dueClass = { lewat: 'bad', mendekati: 'warn', biasa: '' };
 function dueBadge(a) {
   if (!a.due_date || !['belum', 'proses'].includes(a.status)) return null;
@@ -1243,9 +1247,9 @@ function drawer3D(all) {
     cur = Math.max(0, Math.min(n - 1, i));
     const l = letters[cur];
     sheets.forEach((s, j) => { s.classList.toggle('picked', j === cur); s.classList.toggle('down', j < cur); });
-    range.value = n - 1 - cur; range.setAttribute('aria-valuetext', `${l.tanggal ? fmtDate(l.tanggal, false) : 'tanpa tanggal'}, ${l.hal}`);
+    range.value = n - 1 - cur; range.setAttribute('aria-valuetext', `${letterDate(l, 'tanpa tanggal')}, ${l.hal}`);
     older.disabled = cur === n - 1; newer.disabled = cur === 0;
-    setKids(info, h('div', { class: 'meta-line' }, `${l.tanggal ? fmtDate(l.tanggal, false) : 'Tanpa tanggal'} · ${L.letterKind[l.jenis]}`),
+    setKids(info, h('div', { class: 'meta-line' }, `${letterDate(l)} · ${L.letterKind[l.jenis]}`),
       h('a', { href: '#', class: 'who', onclick: (e) => {
         e.preventDefault();
         const row = document.getElementById('lt-' + l.id); if (!row) return;
@@ -1267,8 +1271,8 @@ function tabLetters(T) {
   const editable = isEditor();
   if (!letters.length) return h('div', { class: 'card' }, h('h3', null, 'Kumpulkan surat dari Nadine'),
     editable ? [h('ol', { style: 'margin:0 0 12px;padding-left:20px' },
-      h('li', null, 'Di Nadine, saring daftar disposisi atau konsep dengan tagnya.'),
-      h('li', null, 'Blok kartu suratnya, lalu salin. Satu halaman sekaligus juga boleh.'),
+      h('li', null, 'Di Nadine, saring daftarnya: ikon corong, Filter, lalu gulir sampai Tag ND. Daftar hanya memuat satu tahun terakhir, jadi ubah rentang tanggalnya bila perlu.'),
+      h('li', null, 'Blok kartu suratnya, lalu salin. Satu halaman berisi 10 kartu dan boleh disalin sekaligus.'),
       h('li', null, 'Kembali ke halaman ini, lalu tekan Ctrl+V atau Cmd+V. Di HP, ketuk tombol di bawah.')),
     h('div', { class: 'btn-row' }, btn([icon('letter'), 'Tempel dari Nadine'], () => pasteLetters({ topicId: topic.id }).catch(showError), 'btn-primary'), btn('Isi manual', () => editLetter(topic.id).then((r) => r && rerender()).catch(showError)))]
       : empty('Belum ada naskah.'));
@@ -1279,7 +1283,7 @@ function tabLetters(T) {
     const known = l.rujukan.map((r) => byKey.get(kunciNaskah(r, null))).filter(Boolean);
     const missing = l.rujukan.filter((r) => !byKey.has(kunciNaskah(r, null)));
     return h('article', { class: 'letter', id: 'lt-' + l.id },
-      h('div', { class: 'btn-row' }, h('span', { class: 'meta-line' }, l.tanggal ? fmtDate(l.tanggal, false) : 'Tanpa tanggal'), badge(L.letterKind[l.jenis], 'info'),
+      h('div', { class: 'btn-row' }, h('span', { class: 'meta-line' }, letterDate(l)), badge(L.letterKind[l.jenis], 'info'),
         l.asal === 'keluar' ? badge('Konsep / keluar') : null, ['sangat segera', 'penting'].includes(l.urgensi) ? badge(L.letterUrgency[l.urgensi], 'warn') : null),
       h('div', { class: 'who' }, l.hal), h('div', { class: 'meta-line' }, letterLabel(l)),
       rep ? h('div', { class: 'small', style: 'color:var(--warn)' }, `${rep.pasti ? 'Sudah diganti' : 'Mungkin sudah diganti'} ${letterLabel(byId.get(rep.oleh))}`) : null,
@@ -1287,8 +1291,9 @@ function tabLetters(T) {
       known.length ? h('div', { class: 'small' }, 'Merujuk ', known.map(letterLabel).join(', ')) : null,
       missing.length ? h('div', { class: 'small muted' }, `Merujuk surat yang belum ada di topik ini: ${missing.join(', ')}`) : null,
       l.note ? h('div', { class: 'pre small' }, l.note) : null,
-      editable ? h('div', { class: 'btn-row no-print', style: 'margin-top:6px' }, btn('Baca isi', () => readLetter(T, l).catch(showError), 'btn-sm'), btn('Ubah', () => editLetter(topic.id, l).then((r) => r && rerender()).catch(showError), 'btn-sm')) : null);
+      editable ? h('div', { class: 'btn-row no-print', style: 'margin-top:6px' }, btn('Masukkan isi surat', () => readLetter(T, l).catch(showError), 'btn-sm'), btn('Ubah', () => editLetter(topic.id, l).then((r) => r && rerender()).catch(showError), 'btn-sm')) : null);
   };
+  const nDisposisi = letters.filter((l) => l.tanggal_disposisi).length;
   const box = h('div'); let kind = '';
   const present = Object.keys(L.letterKind).filter((k) => letters.some((l) => l.jenis === k));
   const chips = h('div', { class: 'btn-row no-print', role: 'group', 'aria-label': 'Saring menurut jenis', style: 'margin-bottom:12px' });
@@ -1300,7 +1305,8 @@ function tabLetters(T) {
     setKids(box, shown.length > 1 ? drawer3D(shown) : null, h('div', { class: 'card' }, shown.map(row)));
   };
   draw();
-  return h('div', null, present.length > 1 ? chips : null, box,
+  return h('div', null, present.length > 1 ? chips : null,
+    editable && nDisposisi ? h('p', { class: 'muted small no-print' }, `Tanggal surat pada ${nDisposisi} naskah belum diketahui, yang tampil tanggal disposisinya. Untuk melengkapi, buka naskahnya di Nadine, salin panel Metadata, lalu tempel di halaman ini.`) : null, box,
     editable ? h('div', { class: 'btn-row no-print' }, btn('Isi manual', () => editLetter(topic.id).then((r) => r && rerender()).catch(showError))) : null);
 }
 
@@ -1329,6 +1335,7 @@ function editLetter(topicId, l) {
       l && 'lini_masa' in l ? { name: 'lini_masa', label: 'Tampilkan di lini masa', type: 'checkbox' } : null,
     ].filter(Boolean),
     onSubmit: async (v) => {
+      if (l?.tanggal_disposisi && (v.tanggal || null) !== l.tanggal) v = { ...v, tanggal_disposisi: false };
       const { error } = await (l ? sb.from('topic_letters').update(v).eq('id', l.id) : sb.from('topic_letters').insert({ ...v, topic_id: topicId }));
       if (error?.code === '23505') throw new Error('Nomor surat ini sudah ada di topik ini.');
       if (error) throw error;
@@ -1344,10 +1351,16 @@ function editTopicAction(topicId, a) {
   }, 'tindak lanjut ini', 'topic_actions', a);
 }
 
-/** Tempel kartu dari Nadine. Dengan topicId semua masuk ke topik itu; tanpa topicId dibagi menurut tag. */
+/** Tab asal salinan. Tanggal di tab Disposisi adalah tanggal disposisi, bukan tanggal surat. */
+const PASTE_FROM = { disposisi: 'Disposisi Masuk', surat: 'Surat Masuk', keluar: 'Konsep Surat' };
+/** Tempel kartu atau panel Metadata dari Nadine. Dengan topicId semua masuk ke topik itu; tanpa topicId dibagi menurut tag. */
 async function pasteLetters({ topicId = null, text = '', html = '' } = {}) {
   const [topics, ready] = await Promise.all([run(sb.from('topics').select('*').order('updated_at', { ascending: false })), runOptional(sb.from('topic_letters').select('id').limit(1))]);
   if (!ready) return toast('Fitur naskah aktif setelah schema.sql versi terbaru dijalankan di Supabase.', 'error');
+  // Kolom ini belum ada bila schema.sql versi terbaru belum dijalankan; naskah tetap bisa disimpan tanpa tandanya.
+  const { error: tanpaKolom } = await sb.from('topic_letters').select('tanggal_disposisi').limit(1);
+  if (tanpaKolom && !['42703', 'PGRST204'].includes(tanpaKolom.code)) throw tanpaKolom;
+  const bisaTandai = !tanpaKolom;
   const topic = topics.find((t) => t.id === topicId) || null;
   const topicOfTag = (tag) => topics.find((t) => [t.title, ...(t.nadine_tags || [])].some((x) => rapiTag(x) === rapiTag(tag)));
   const made = new Map(); // topik baru yang sudah terlanjur dibuat bila simpan diulang
@@ -1357,11 +1370,27 @@ async function pasteLetters({ topicId = null, text = '', html = '' } = {}) {
   const inspect = (s) => { const g = periksaGembok(s); g.tertutup.forEach((x) => locked.add(x)); g.terperiksa.forEach((x) => cleared.add(x)); };
   inspect(html);
   // Pilihan pengguna dipertahankan saat teksnya dibaca ulang.
-  const ticks = new Map(); const choices = new Map(); let saving = false;
+  const ticks = new Map(); const choices = new Map(); let saving = false; let topikOtomatis = false;
   const area = h('textarea', { rows: 5, value: text, 'aria-label': 'Teks kartu dari Nadine', placeholder: 'Tempel di sini…' });
-  const from = h('select', { 'aria-label': 'Disalin dari' }, opts(L.letterFrom).map(([v, l]) => h('option', { value: v }, l)));
+  const from = h('select', { 'aria-label': 'Disalin dari' }, opts(PASTE_FROM).map(([v, l]) => h('option', { value: v }, l)));
   const out = h('div', { style: 'margin-top:12px' });
   const saveBtn = h('button', { type: 'button', class: 'btn-primary', disabled: true }, 'Simpan');
+
+  const ragu = (k) => !k.pasti && !cleared.has(k.id_nadine);
+  /** Panel Metadata dibaca sebagai satu naskah. Tanpa nomor dan ID, naskahnya tidak bisa dikenali lagi, jadi tidak disimpan. */
+  const readAll = () => {
+    const asal = from.value === 'keluar' ? 'keluar' : 'masuk'; const m = bacaMetadata(area.value, todayISO(), asal, locked);
+    if (!m) { const r = bacaKartu(area.value, todayISO(), asal, locked); r.kartu.forEach((k) => { k.tanggal_disposisi = from.value === 'disposisi' && Boolean(k.tanggal); }); return r; }
+    if (m.tertutup) area.value = '';
+    const k = m.naskah && { ...m.naskah, pasti: m.pasti, rinci: true, tanggal_disposisi: false }; const dikenal = k && (k.nomor || k.id_nadine);
+    return { kartu: dikenal ? [k] : [], tertutup: m.tertutup ? 1 : 0, tagTersisa: 0, meta: true, tanpaNomor: Boolean(k && !dikenal) };
+  };
+  /** Metadata tidak memuat tag. Bila suratnya sudah tercatat di satu topik, topik itu yang dipilihkan. */
+  const cekTopik = async (k) => {
+    const teks = area.value; const ada = await runOptional(sb.from('topic_letters').select('topic_id').in('kunci', kunciMungkin(k)));
+    const id = [...new Set((ada || []).map((x) => x.topic_id))];
+    if (id.length === 1 && area.value === teks && !choices.has(null) && !saving) { choices.set(null, { value: id[0], title: '' }); topikOtomatis = true; parse(); }
+  };
 
   /** [{ topicId | tag baru, kartu }] sesuai pilihan saat ini */
   const plan = () => (topic ? [{ id: topic.id, tag: remember?.checked ? remember.dataset.tag : null, kartu: read.kartu }]
@@ -1375,20 +1404,20 @@ async function pasteLetters({ topicId = null, text = '', html = '' } = {}) {
     const naming = groups.some((g) => !g.nama && g.select.value === 'new');
     read?.kartu.forEach((k) => { k.why.textContent = !lost.includes(k) ? '' : k.tag.length ? 'Tidak akan disimpan: tagnya dilewati' : naming ? 'Tidak akan disimpan: isi dulu nama topik barunya' : 'Tidak akan disimpan: tanpa tag, belum ada topiknya'; });
     if (left) { left.hidden = !lost.length; left.textContent = `${lost.length} naskah belum punya topik, jadi tidak akan disimpan. Pilih topiknya di atas bila perlu.`; }
-    const unsure = [...kept].map((k) => k.id_nadine).filter((x) => !cleared.has(x));
+    const unsure = [...kept].filter(ragu).map((k) => k.id_nadine);
     // Pernyataan hanya berlaku untuk naskah yang ada saat dicentang.
     if (sure) { sure.box.hidden = !unsure.length; if (sure.input === byUser) sure.ids = new Set(unsure); if (unsure.some((x) => !sure.ids.has(x))) sure.input.checked = false; }
     saveBtn.disabled = !n || (unsure.length > 0 && !sure?.input.checked); saveBtn.textContent = n ? `Simpan ${n} naskah` : 'Simpan';
   };
   const parse = () => {
     if (!area.value.trim()) { read = null; out.replaceChildren(); refresh(); return; }
-    read = bacaKartu(area.value, todayISO(), from.value, locked); remember = null; groups = []; sure = null; left = null;
+    read = readAll(); remember = null; groups = []; sure = null; left = null;
     const byTag = kelompokTag(read.kartu);
     const known = topic ? byTag.filter((g) => topicOfTag(g.nama) === topic) : [];
     read.kartu.forEach((k) => { k.on = ticks.get(k.id_nadine) ?? (!known.length || known.some((g) => g.kartu.includes(k))); });
     const checks = h('details', { class: 'card soft', open: read.kartu.length <= 8 }, h('summary', { style: 'cursor:pointer;font-weight:600' }, 'Periksa daftarnya'),
       read.kartu.map((k) => h('label', { class: 'pick-letter' }, h('input', { type: 'checkbox', checked: k.on, onchange: (e) => { k.on = e.target.checked; ticks.set(k.id_nadine, k.on); refresh(); } }),
-        h('span', null, k.hal, h('span', { class: 'meta-line' }, [k.nomor || 'tanpa nomor', k.tanggal ? fmtDate(k.tanggal, false) : 'tanpa tanggal', L.letterKind[k.jenis]].join(' · ')),
+        h('span', null, k.hal, h('span', { class: 'meta-line' }, [k.nomor || 'tanpa nomor', letterDate(k, 'tanpa tanggal'), L.letterKind[k.jenis]].join(' · ')),
           k.why = h('span', { class: 'meta-line', style: 'color:var(--warn)' })))));
     let target = null;
     if (topic && !known.length && byTag[0]) {
@@ -1400,37 +1429,42 @@ async function pasteLetters({ topicId = null, text = '', html = '' } = {}) {
       groups = [...byTag, ...(loose.length ? [{ nama: null, kartu: loose }] : [])];
       target = h('div', null, groups.map((g, i) => {
         const match = g.nama && topicOfTag(g.nama);
-        const was = choices.get(g.nama); const remind = () => choices.set(g.nama, { value: g.select.value, title: g.title.value });
+        const was = choices.get(g.nama); const remind = () => { if (!g.nama) topikOtomatis = false; choices.set(g.nama, { value: g.select.value, title: g.title.value }); };
         g.title = h('input', { type: 'text', hidden: g.nama || was?.value !== 'new', maxlength: 200, 'aria-label': 'Nama topik baru', placeholder: 'Nama topik baru', style: 'margin-top:6px', value: was?.title ?? '', oninput: () => { remind(); refresh(); } });
         g.select = h('select', { 'aria-label': `Topik untuk ${g.nama ? 'tag ' + g.nama : 'naskah tanpa tag'}`, value: was?.value ?? (match ? match.id : g.nama && i === 0 ? 'new' : ''), onchange: () => { remind(); g.title.hidden = g.nama || g.select.value !== 'new'; refresh(); if (!g.title.hidden) g.title.focus(); } },
           h('option', { value: '' }, 'Lewati'), !match ? h('option', { value: 'new' }, g.nama ? `Topik baru: ${g.nama}` : 'Topik baru…') : null, topics.map((t) => h('option', { value: t.id }, short(t.title, 70))));
         return h('div', { class: 'tag-row' }, h('span', null, h('b', null, g.nama || 'Tanpa tag'), h('span', { class: 'meta-line' }, ` ${g.kartu.length} naskah`)), h('div', null, g.select, g.title));
       }), left = h('div', { class: 'notice', hidden: true }));
     }
-    const doubt = read.kartu.filter((k) => !cleared.has(k.id_nadine)).length;
+    const doubt = read.kartu.filter(ragu).length;
     if (doubt) {
       const input = h('input', { type: 'checkbox', onchange: () => refresh(input) });
-      sure = { input, ids: new Set(), box: h('div', { class: 'notice' }, h('p', { style: 'margin:0 0 6px' }, `Gembok pada ${doubt} naskah tidak bisa diperiksa dari salinan ini. Lihat lagi kartunya di Nadine.`),
-        h('label', { class: 'pick-letter', style: 'padding:0;color:inherit' }, input, h('span', null, 'Sudah saya periksa: yang dicentang tidak ada yang bergembok'))) };
+      sure = { input, ids: new Set(), box: h('div', { class: 'notice' }, h('p', { style: 'margin:0 0 6px' }, read.meta ? 'Sifat naskah ini tidak terbaca dari salinan ini. Lihat lagi baris Sifat di panel Metadata.' : `Gembok pada ${doubt} naskah tidak bisa diperiksa dari salinan ini. Lihat lagi kartunya di Nadine.`),
+        h('label', { class: 'pick-letter', style: 'padding:0;color:inherit' }, input, h('span', null, read.meta ? 'Sudah saya periksa: naskah ini tidak rahasia atau terbatas' : 'Sudah saya periksa: yang dicentang tidak ada yang bergembok'))) };
     }
     setKids(out,
-      read.kartu.length ? h('div', { class: 'notice ok' }, `${read.kartu.length} naskah terbaca.`) : !read.tertutup ? h('div', { class: 'notice' }, 'Belum ada kartu naskah yang terbaca. Salin kartunya sampai baris ID dan TagND.') : null,
+      read.kartu.length ? h('div', { class: 'notice ok' }, read.meta ? 'Panel Metadata terbaca. Bila suratnya sudah tercatat, hal dan tanggalnya dilengkapi.' : `${read.kartu.length} naskah terbaca.`)
+        : read.tanpaNomor ? h('div', { class: 'notice' }, 'Naskah ini belum bernomor. Salin bersama kartunya di daftar Nadine supaya ID-nya ikut terbaca.') : !read.tertutup ? h('div', { class: 'notice' }, 'Belum ada kartu naskah yang terbaca. Salin kartunya sampai baris ID dan TagND.') : null,
       read.tertutup ? h('div', { class: 'notice' }, `${read.tertutup} naskah rahasia atau terbatas dibuang dan tidak disimpan.`) : null,
       read.tagTersisa ? h('div', { class: 'notice info' }, `${read.tagTersisa} naskah punya tag lain yang tidak ikut tersalin ("lainnya").`) : null,
       read.kartu.length ? [target, checks, sure?.box, h('p', { class: 'muted small' }, 'Naskah yang bergembok di Nadine tidak boleh disimpan. Hapus centangnya bila masih ada. Yang disimpan terlihat oleh semua pengguna yang disetujui, dan tercatat permanen di jejak audit.')] : null);
     refresh();
+    if (read.meta && read.kartu.length && !topic && !choices.has(null)) cekTopik(read.kartu[0]).catch(showError);
   };
-  let timer; area.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(parse, 150); });
+  let timer; area.addEventListener('input', () => {
+    if (topikOtomatis) { choices.delete(null); topikOtomatis = false; } // topik pilihan aplikasi hanya untuk naskah sebelumnya
+    clearTimeout(timer); timer = setTimeout(parse, 150);
+  });
   from.addEventListener('change', parse);
   area.addEventListener('paste', (e) => inspect(e.clipboardData?.getData('text/html')));
   const shell = modalShell({ title: topic ? `Tempel ke ${short(topic.title, 50)}` : 'Tempel dari Nadine', wide: true,
-    body: h('div', null, h('p', { class: 'muted small' }, 'Di Nadine, saring daftar dengan tagnya, blok kartunya, lalu salin. Teksnya dibaca di perangkat ini.'),
+    body: h('div', null, h('p', { class: 'muted small' }, 'Di Nadine, saring daftar dengan tagnya, blok kartunya, lalu salin. Panel Metadata satu naskah juga bisa ditempel. Teksnya dibaca di perangkat ini.'),
       h('div', { class: 'field' }, area), h('div', { class: 'field' }, h('label', null, 'Disalin dari'), from), out),
     footer: [btn('Batal', () => shell.close()), saveBtn] });
   saveBtn.addEventListener('click', async () => {
     saving = true; saveBtn.disabled = true; saveBtn.textContent = 'Menyimpan…';
     try {
-      let added = 0; let sent = 0; const ids = [];
+      let added = 0; let sent = 0; let lengkap = 0; const ids = [];
       for (const p of plan()) {
         const key = p.tag ?? ''; let id = p.id || made.get(key);
         if (!p.id && id && !p.tag) await run(sb.from('topics').update({ title: p.title }).eq('id', id)); // namanya bisa diubah sebelum diulang
@@ -1439,12 +1473,22 @@ async function pasteLetters({ topicId = null, text = '', html = '' } = {}) {
           const t = topics.find((x) => x.id === p.id); const tags = t.nadine_tags || [];
           if (rapiTag(t.title) !== rapiTag(p.tag) && !tags.some((x) => rapiTag(x) === rapiTag(p.tag))) { t.nadine_tags = [...tags, p.tag]; await run(sb.from('topics').update({ nadine_tags: t.nadine_tags }).eq('id', id)); }
         }
-        const rows = p.kartu.map((k) => ({ topic_id: id, nomor: k.nomor, hal: k.hal, jenis: k.jenis, asal: k.asal, urgensi: k.urgensi?.toLowerCase() || null, tanggal: k.tanggal, nadine_id: k.id_nadine, tag: k.tag }));
+        ids.push(id);
+        if (read.meta) {
+          const k = p.kartu[0]; const ada = await run(sb.from('topic_letters').select('*').eq('topic_id', id).in('kunci', kunciMungkin(k)));
+          const lama = ada.find((x) => x.nomor) || ada[0];
+          if (lama) {
+            const ubah = lengkapiNaskah(lama, k, true); if (!lama.nomor && k.nomor) ubah.nomor = k.nomor;
+            if (Object.keys(ubah).length) { await run(sb.from('topic_letters').update(ubah).eq('id', lama.id)); lengkap++; }
+            sent++; continue;
+          }
+        }
+        const rows = p.kartu.map((k) => ({ topic_id: id, ...(bisaTandai ? { tanggal_disposisi: k.tanggal_disposisi } : {}), nomor: k.nomor, hal: k.hal, jenis: k.jenis, asal: k.asal, urgensi: k.urgensi?.toLowerCase() || null, tanggal: k.tanggal, nadine_id: k.id_nadine, tag: k.tag }));
         added += (await run(sb.from('topic_letters').upsert(rows, { onConflict: 'topic_id,kunci', ignoreDuplicates: true }).select('id'))).length;
-        sent += rows.length; ids.push(id);
+        sent += rows.length;
       }
       shell.close();
-      toast(`${added} naskah ditambahkan${sent > added ? `, ${sent - added} sudah ada sebelumnya` : ''}.`, 'ok');
+      toast(read.meta && !added ? (lengkap ? 'Naskah dilengkapi dari panel Metadata.' : 'Naskah ini sudah lengkap.') : `${added} naskah ditambahkan${sent > added ? `, ${sent - added} sudah ada sebelumnya` : ''}.`, 'ok');
       ids.forEach((id) => { ui.tabs['topic:' + id] = 'letters'; });
       const goal = ids.length === 1 ? `#/topic/${ids[0]}` : '#/';
       if (location.hash === goal || (goal === '#/' && !location.hash)) rerender(); else location.hash = goal;
@@ -1452,19 +1496,21 @@ async function pasteLetters({ topicId = null, text = '', html = '' } = {}) {
   });
   if (text) parse();
 }
-// Ctrl+V di Beranda atau halaman topik langsung membuka jendela tempel bila isinya kartu Nadine
+// Ctrl+V di Beranda atau halaman topik langsung membuka jendela tempel bila isinya kartu atau panel Metadata Nadine
 document.addEventListener('paste', (e) => {
   if (!state.session || !isEditor() || e.target.closest?.('input,textarea,select') || document.querySelector('.modal')) return;
   const topicId = location.hash.match(/^#\/topic\/([\w-]+)$/)?.[1];
   if (!topicId && !/^(#\/?)?$/.test(location.hash)) return;
   const text = e.clipboardData?.getData('text/plain') || '';
   const html = e.clipboardData?.getData('text/html') || '';
-  const r = bacaKartu(text, todayISO(), 'masuk', periksaGembok(html).tertutup);
-  if (!r.kartu.length && !r.tertutup) return;
+  if (!bacaMetadata(text, todayISO())) {
+    const r = bacaKartu(text, todayISO(), 'masuk', periksaGembok(html).tertutup);
+    if (!r.kartu.length && !r.tertutup) return;
+  }
   e.preventDefault(); pasteLetters({ topicId, text, html }).catch(showError);
 });
 
-/** Baca isi surat: rujukan, usulan tindak lanjut, dan jadwal rapat. Berkas dan teksnya tidak disimpan. */
+/** Masukkan isi surat: rujukan, usulan tindak lanjut, dan jadwal rapat. Berkas dan teksnya tidak disimpan. */
 async function readLetter(T, l) {
   const { topic, letters, meetings } = T;
   let found = null; let rows = []; let meet = null;
@@ -1494,18 +1540,18 @@ async function readLetter(T, l) {
       setKids(out, h('div', { class: 'notice bad' }, 'Surat ini bertanda rahasia atau terbatas. Isinya tidak ditampilkan dan tidak disimpan. Sebaiknya naskahnya juga dihapus dari topik ini lewat tombol Ubah.')); return;
     }
     const isi = bacaIsiNaskah(text); const inv = parseInvitation(text);
-    const upd = { rujukan: isi.rujukan };
-    if (!l.tanggal && tanggalToISO(inv.tanggal_surat)) upd.tanggal = tanggalToISO(inv.tanggal_surat);
-    // Hal di kartu Nadine sering terpotong; lengkapi hanya bila awalnya sama
-    if (inv.hal && inv.hal.length > l.hal.length && inv.hal.length <= 600 && inv.hal.toLowerCase().startsWith(l.hal.toLowerCase())) { upd.hal = inv.hal; if (l.jenis === 'lain') upd.jenis = jenisNaskah(inv.hal); }
-    found = upd;
     const differs = isi.nomor && l.nomor && kunciNaskah(isi.nomor, null) !== kunciNaskah(l.nomor.split(/\s/)[0], null) && kunciNaskah(isi.nomor, null) !== l.kunci;
+    // Hal di kartu Nadine sering terpotong dan tanggalnya bisa tanggal disposisi; surat bernomor lain tidak dipakai untuk melengkapi
+    // Tanggal yang sama dengan tanggal rapatnya kemungkinan salah baca, jadi tidak dipakai sebagai tanggal surat
+    const tglSurat = tanggalToISO(inv.tanggal_surat);
+    found = { rujukan: isi.rujukan, ...(differs ? {} : lengkapiNaskah(l, { hal: inv.hal, tanggal: tglSurat === inv.tanggal ? null : tglSurat })) };
     const had = new Set(T.acts.map((a) => a.task));
     rows = isi.tindak.map((t) => ({ on: h('input', { type: 'checkbox', checked: !had.has(t.isi), 'aria-label': 'Simpan tindak lanjut ini', style: 'width:auto' }), task: h('textarea', { rows: 2, value: t.isi, 'aria-label': 'Tugas' }),
       pic: h('input', { type: 'text', value: t.pelaku || '', placeholder: 'PIC', 'aria-label': 'PIC' }), due: h('input', { type: 'date', value: t.tenggat || '', 'aria-label': 'Tenggat' }) }));
     const yakin = pasti ? null : h('input', { type: 'checkbox', style: 'width:auto', onchange: () => { saveBtn.disabled = !yakin.checked; } });
     setKids(out, note || yakin ? h('div', { class: 'notice' }, note, yakin ? h('label', { style: 'display:flex;gap:8px;margin-top:6px;font-weight:500' }, yakin, 'Saya sudah memastikan surat ini tidak bertanda rahasia atau terbatas') : null) : null,
       differs ? h('div', { class: 'notice' }, `Nomor di surat ini ${isi.nomor}, berbeda dengan naskah yang dipilih. Pastikan suratnya benar.`) : null,
+      found.tanggal || found.hal ? h('p', { class: 'small' }, h('b', null, 'Akan dilengkapi: '), [found.tanggal && `tanggal surat ${fmtDate(found.tanggal, false)}`, found.hal && `hal menjadi "${found.hal}"`].filter(Boolean).join(' dan '), '. Bila keliru, perbaiki lewat tombol Ubah setelah disimpan.') : null,
       meetingBox(inv, isi.rujukan),
       h('h4', null, `Usulan tindak lanjut (${rows.length})`),
       rows.length ? [h('p', { class: 'muted small' }, 'Dibaca otomatis tanpa AI. Periksa, perbaiki, atau hapus centangnya.'), rows.map((r) => h('div', { class: 'suggest' }, r.on, h('div', null, r.task, h('div', { class: 'suggest-more' }, r.pic, r.due))))] : h('p', { class: 'muted small' }, 'Tidak ada yang terbaca.'),
@@ -1521,9 +1567,9 @@ async function readLetter(T, l) {
     area.value = ''; show(text, note, tertutup, pasti);
   });
   let timer; area.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => show(area.value), 200); });
-  const shell = modalShell({ title: 'Baca isi surat', wide: true,
+  const shell = modalShell({ title: 'Masukkan isi surat', wide: true,
     body: h('div', null, h('p', null, h('span', { class: 'who' }, l.hal), h('span', { class: 'meta-line' }, ` ${letterLabel(l)}`)),
-      h('p', { class: 'muted small' }, 'Pilih PDF dari Nadine atau Word. Surat dibaca di perangkat ini, dan berkasnya tidak disimpan.'), h('div', { class: 'field' }, file), area, out),
+      h('p', { class: 'muted small' }, 'Pilih PDF dari Nadine atau Word, atau tempel teksnya. Surat dibaca di perangkat ini. Berkas dan teksnya tidak disimpan, hanya nomor surat yang dirujuk serta jadwal dan tindak lanjut yang Anda centang.'), h('div', { class: 'field' }, file), area, out),
     footer: [btn('Batal', () => shell.close()), saveBtn] });
   saveBtn.addEventListener('click', async () => {
     const tasks = rows.filter((r) => r.on.checked && r.task.value.trim()).map((r) => ({ topic_id: topic.id, letter_id: l.id, task: r.task.value.trim(), pic: r.pic.value.trim() || null, due_date: r.due.value || null, status: 'belum' }));
@@ -2158,7 +2204,7 @@ async function viewSearch(params) {
     run(sb.from('action_items').select('id,task,progress_note,pic,status,meeting:meetings(id,title,meeting_date)').or(`task.ilike.${like},progress_note.ilike.${like},pic.ilike.${like}`).limit(30)),
     run(sb.from('transcripts').select('id,title,content,meeting:meetings(id,title,meeting_date)').ilike('content', like).limit(20)),
     run(sb.from('attachments').select('id,file_name,kind,extracted_text,meeting:meetings(id,title,meeting_date)').or(`file_name.ilike.${like},extracted_text.ilike.${like}`).limit(20)),
-    runOptional(sb.from('topic_letters').select('id,nomor,hal,tanggal,jenis,note,topic:topics(id,title)').or(`nomor.ilike.${like},hal.ilike.${like},note.ilike.${like}`).order('tanggal', { ascending: false, nullsFirst: false }).limit(30)).then((r) => r || []),
+    runOptional(sb.from('topic_letters').select('*,topic:topics(id,title)').or(`nomor.ilike.${like},hal.ilike.${like},note.ilike.${like}`).order('tanggal', { ascending: false, nullsFirst: false }).limit(30)).then((r) => r || []),
     runOptional(sb.from('topic_actions').select('id,task,progress_note,pic,topic:topics(id,title)').or(`task.ilike.${like},progress_note.ilike.${like},pic.ilike.${like}`).limit(30)).then((r) => r || []),
     runOptional(sb.from('topic_issues').select('id,pertanyaan,penjelasan,penjawab,jawaban,status,topic:topics(id,title)').or(`pertanyaan.ilike.${like},penjelasan.ilike.${like},penjawab.ilike.${like},jawaban.ilike.${like}`).limit(30)).then((r) => r || []),
     runOptional(sb.from('topic_events').select('id,tanggal,sampai,ketelitian,isi,sumber,topic:topics(id,title)').or(`isi.ilike.${like},sumber.ilike.${like}`).limit(30)).then((r) => r || []),
@@ -2183,7 +2229,7 @@ async function viewSearch(params) {
     group('Agenda & pembahasan', agendas, (a) => item(`#/meeting/${a.meeting?.id}`, a.title, mSub(a.meeting), pick(a.discussion, a.title))),
     group('Tindak lanjut', actions, (a) => item(`#/meeting/${a.meeting?.id}`, short(a.task, 80), mSub(a.meeting), pick(a.task, a.progress_note, a.pic))),
     group('Tindak lanjut topik', topicActs, (a) => item(`#/topic/${a.topic?.id}?tab=actions`, short(a.task, 80), a.topic?.title, pick(a.task, a.progress_note, a.pic))),
-    group('Naskah', letters, (l) => item(`#/topic/${l.topic?.id}?tab=letters`, l.nomor || L.letterKind[l.jenis], [l.tanggal && fmtDate(l.tanggal, false), l.topic?.title].filter(Boolean).join(' · '), pick(l.hal, l.note))),
+    group('Naskah', letters, (l) => item(`#/topic/${l.topic?.id}?tab=letters`, l.nomor || L.letterKind[l.jenis], [l.tanggal && letterDate(l), l.topic?.title].filter(Boolean).join(' · '), pick(l.hal, l.note))),
     group('Transkrip', transcripts, (t) => item(`#/meeting/${t.meeting?.id}`, t.title, mSub(t.meeting), t.content)),
     group('Isi dokumen & materi', docs, (d) => item(`#/meeting/${d.meeting?.id}`, `${d.file_name} (${L.fileKind[d.kind]})`, mSub(d.meeting), d.extracted_text || d.file_name)),
     group('Dokumen topik', topicFiles, (d) => item(`#/topic/${d.topic?.id}?tab=letters`, `${d.file_name} (versi ${d.versi})`, d.topic?.title, d.extracted_text || d.file_name)),
