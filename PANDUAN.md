@@ -1,0 +1,98 @@
+# Panduan: memasukkan satu topik ke NALAR
+
+Panduan ini untuk Anda yang punya satu folder berisi surat, risalah, dan bahan rapat, lalu ingin menjadikannya satu topik di NALAR. Hasil akhirnya: orang yang baru bergabung bisa membuka topik itu dan langsung tahu sudah sampai mana, apa yang belum terjawab, dan siapa mengerjakan apa.
+
+Anda perlu akun dengan peran **Editor** atau **Admin**. Contoh di panduan ini fiktif.
+
+## 1. Pilah berkasnya dulu
+
+Kerjakan ini sebelum membuka NALAR.
+
+1. **Sisihkan naskah rahasia dan terbatas.** Periksa baris *Sifat* di kepala surat, lalu buka juga **lampirannya sampai halaman terakhir**. Surat bersifat Segera bisa melampirkan risalah bertanda RAHASIA. NALAR menolak naskah yang tandanya terbaca, tetapi jangan mengandalkan pemeriksaan itu saja.
+2. **Sisihkan yang tidak perlu:** salinan ganda, konsep lama, dan surat yang salah folder.
+3. **Jangan mencatat** nomor telepon, sandi rapat daring, atau data perusahaan yang tidak diperlukan untuk memahami perkaranya.
+4. **Urutkan menurut tanggal.** Untuk tiap rapat, cari pasangannya: undangan (jadwal) dan risalah, berita acara, atau surat hasil rapat (isi).
+
+5. **Tulis dulu isiannya di satu berkas**, misalnya di Word: daftar rapat, peserta, keputusan, surat, isu, dan tindak lanjut. Setelah itu tinggal menyalin ke formulir, dan tanggal atau nomor yang tidak cocok antarberkas ketahuan sejak awal. Simpan berkas itu bersama dokumen perkaranya.
+
+Teks yang sudah disimpan lalu dihapus tetap ada di jejak audit, jadi pemilahan ini tidak bisa ditunda.
+
+## 2. Buat topiknya
+
+1. Di **Beranda**, pilih **Buat baru**, lalu **Topik baru**.
+2. Isi **Judul topik**. Pakai nama perkaranya, bukan nama rapatnya. Judul terkunci setelah ada rapat yang disahkan.
+3. Isi **Deskripsi singkat** dengan satu kalimat.
+4. Isi **Latar belakang** untuk orang yang belum tahu apa-apa: mengapa topik ini ada, siapa saja pihaknya, dasar aturannya, dan arti istilahnya.
+
+> Contoh judul: *Penataan Katalog dan Rak Keliling Taman Baca*
+
+## 3. Masukkan rapatnya, dari yang paling lama
+
+Untuk rapat yang punya undangan PDF atau Word:
+
+1. Di halaman topik, klik **Rapat dari dokumen**.
+2. Pilih undangan beserta bahan rapatnya sekaligus.
+3. Periksa jenis tiap dokumen dan info rapat yang terisi otomatis, lalu simpan.
+
+Untuk rapat tanpa undangan, pilih **Lainnya**, lalu **Rapat manual**.
+
+Setelah itu, lengkapi tiap rapat:
+
+1. **Ringkasan eksekutif:** tiga atau empat kalimat tentang hasilnya, disertai sumbernya.
+2. Tab **Peserta:** klik **Tempel daftar**, satu orang per baris dengan format `Nama ; Jabatan ; Unit`. Untuk rapat daring, pilih kehadiran **Hadir daring**.
+3. Tab **Pembahasan & keputusan:** tambahkan agenda, lalu **+ Keputusan**. Peserta harus diisi lebih dulu, karena keputusan mencatat siapa yang memutuskan. Untuk hasil rapat yang belum berupa keputusan, pilih jenis **Kesimpulan** dan isi **Kesimpulan dibuat/dibacakan oleh**. Tulis nomor berita acara atau suratnya di **Dasar pertimbangan**.
+
+Bila hasil rapat, pimpinan, atau jamnya tidak tertulis di berkas mana pun, kosongkan. Jangan menebak.
+
+## 4. Masukkan surat-suratnya
+
+Buka tab **Naskah & dokumen**. Bila tab ini atau tab **Isu** bertuliskan belum aktif, admin perlu menjalankan `supabase/schema.sql` terbaru lebih dulu; caranya ada di [README.md](README.md).
+
+- **Surat dari Nadine:** salin kartunya di Nadine, lalu klik **Tempel dari Nadine**.
+- **Surat lain:** klik **Isi manual**, lalu isi nomor, hal, tanggal, jenis, dan urgensi.
+
+Tulis nomor surat persis seperti di suratnya. Dari nomor itu NALAR menghubungkan undangan dengan rapatnya.
+
+Untuk berkas yang tidak milik satu rapat, misalnya aturan atau bahan paparan, klik **Unggah dokumen**. Setelah tersimpan, klik **Ubah** untuk mengisi tanggalnya. Centang **Tampilkan di lini masa** bila dokumen itu penting bagi jalan ceritanya.
+
+## 5. Lengkapi lini masa
+
+Buka tab **Lini masa**. Rapat dan surat yang penting sudah muncul di sana. Klik **+ Peristiwa** untuk kejadian yang bukan rapat atau surat, misalnya aturan mulai berlaku atau kesepakatan lisan. Isi juga sumbernya.
+
+## 6. Catat isu dan tindak lanjut
+
+- Tab **Isu**, **+ Isu:** satu pertanyaan per isu, ditulis sebagai kalimat tanya, beserta siapa yang berwenang menjawabnya.
+- Isu yang sudah selesai tetap dicatat. Klik **Tandai terjawab**, lalu isi jawaban, tanggal, dan sumbernya.
+- Tab **Tindak lanjut**, **+ Tindak lanjut:** satu tugas, satu penanggung jawab, dan tenggat bila ada.
+
+> Contoh isu: *Berapa rak yang wajar dibawa dalam satu kunjungan?* Yang berwenang menjawab: Dinas Perpustakaan Contoh.
+
+## 7. Tulis posisi terkini, paling akhir
+
+Di tab **Gambaran umum**, klik **Tulis posisi**. Jawab dua hal: sudah sampai mana, dan apa yang ditunggu. Isi tanggalnya sesuai berkas terakhir yang Anda baca, bukan tanggal hari ini.
+
+Bila keadaannya berubah, klik **Tulis posisi baru**. Posisi lama tetap tersimpan.
+
+## 8. Periksa sebelum memberi tahu orang lain
+
+- [ ] Buka **Gambaran umum** dan baca seperti orang yang baru bergabung. Apakah ceritanya bisa diikuti?
+- [ ] Urutan di **Lini masa** benar dan tidak ada tanggal yang tertukar.
+- [ ] Setiap keputusan punya sumber.
+- [ ] Tidak ada isi naskah rahasia atau terbatas. Semua pengguna yang sudah disetujui bisa membaca semua topik.
+- [ ] **Sahkan notulen** hanya untuk rapat yang isinya sudah pasti. Rapat yang pernah disahkan tidak bisa dihapus lagi.
+
+## Naskah video (sekitar 4 menit)
+
+Rekam dengan data fiktif: jalankan `node alat/pratinjau.mjs`, lalu buka `http://localhost:8899`. Pratinjau menolak semua simpanan, jadi rekam pengisian formulirnya, lalu pindah ke topik contoh yang sudah terisi untuk memperlihatkan hasilnya.
+
+| Waktu | Yang tampak | Narasi |
+|---|---|---|
+| 0:00 | Topik contoh, tab Gambaran umum | "Ini satu topik di NALAR. Dalam satu layar terlihat sudah sampai mana dan apa yang belum terjawab. Begini cara membuatnya dari satu folder berkas." |
+| 0:20 | Daftar berkas fiktif | "Mulai dari memilah. Naskah rahasia dan terbatas tidak boleh masuk. Periksa juga lampirannya sampai halaman terakhir." |
+| 0:50 | Buat baru, Topik baru | "Beri judul sesuai perkaranya, lalu tulis latar belakang untuk orang yang belum tahu apa-apa." |
+| 1:15 | Rapat dari dokumen | "Pilih undangannya. Tanggal, jam, dan tempat terisi otomatis, dan tetap perlu Anda periksa." |
+| 1:50 | Tab Peserta, lalu Pembahasan & keputusan | "Isi peserta dulu, baru keputusannya, supaya tercatat siapa yang memutuskan." |
+| 2:20 | Tab Naskah & dokumen | "Tempel kartu surat dari Nadine, atau isi manual. Undangan terhubung ke rapatnya lewat nomor surat." |
+| 2:50 | Tab Lini masa, lalu Isu | "Tambahkan peristiwa di luar rapat, lalu catat pertanyaan yang belum terjawab dan siapa yang berwenang menjawabnya." |
+| 3:25 | Tulis posisi | "Terakhir, tulis posisi terkini: sudah sampai mana, dan apa yang ditunggu." |
+| 3:45 | Kembali ke Gambaran umum | "Selesai. Siapa pun yang melanjutkan pekerjaan ini bisa mulai dari halaman ini." |

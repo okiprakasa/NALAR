@@ -152,6 +152,8 @@ Di halaman masuk atau **Profil**, ketuk **Pasang aplikasi**. Bila browser tidak 
 
 ## Alur pemakaian
 
+Punya satu folder berkas perkara dan ingin menjadikannya topik? Ikuti [PANDUAN.md](PANDUAN.md).
+
 ### Mengumpulkan surat Nadine per topik
 1. Di Nadine, saring daftar disposisi atau konsep dengan tagnya (ikon corong > Filter > Tag ND), blok kartunya, lalu salin. Daftarnya 10 kartu per halaman dan hanya memuat satu tahun terakhir, kecuali rentang tanggalnya diubah.
 2. Di Beranda atau halaman topik, tekan **Ctrl+V** (Mac: Cmd+V). Di HP, ketuk **✉ Tempel dari Nadine** dulu.
