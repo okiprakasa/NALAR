@@ -13,3 +13,7 @@ export const SUPABASE_ANON_KEY = 'sb_publishable_AkzXjDkdJl4JSlq19ZyZnw_c4kNzE_5
 export const APP_NAME = 'NALAR';
 // Opsional: nama unit di kop cetakan notulen bila "Nama unit" di menu Admin kosong. Tidak tampil di halaman lain.
 export const ORG_NAME = '';
+// Untuk halaman "Ketentuan dan privasi". WILAYAH_DATA: lokasi server Supabase yang dipilih saat pemasangan.
+// KONTAK_PRIVASI: email atau nomor untuk urusan data pribadi; TAMPIL UNTUK UMUM. Bila kosong, pembaca diarahkan ke admin.
+export const WILAYAH_DATA = 'Singapura';
+export const KONTAK_PRIVASI = '';

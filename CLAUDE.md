@@ -19,8 +19,10 @@ Nama ditulis **NALAR** (huruf besar semua) di aplikasi, dokumen, dan repo GitHub
 | `js/app.js` | Semua tampilan dan alur. Router hash (`routes`), satu fungsi `view…` per halaman, `viewMeeting` memuat semua tab rapat |
 | `js/docparse.js` | Baca PDF/Word/Excel/PowerPoint di browser (OCR untuk halaman gambar dan huruf acak), kenali jenis dokumen, urai undangan, daftar hadir, dan transkrip. Semua file dibaca lewat `extractText`, yang menahan teks naskah rahasia atau terbatas; jangan dilonggarkan |
 | `js/naskah.js` | Baca kartu dan isi surat Nadine (murni, tanpa DOM). Membuang naskah rahasia atau terbatas; jangan dilonggarkan |
+| `js/linimasa.js` | Urutan lini masa topik, label waktu peristiwa, dan dugaan jenis dokumen (murni, tanpa DOM) |
+| `js/ketentuan.js` | Isi halaman Ketentuan dan privasi (murni). Bila aplikasi mulai mengirim data ke layanan baru, menyimpan jenis data baru, atau mengubah hak akses, ubah isinya dan `VERSI_KETENTUAN` |
 | `js/ndreport.js` | Susun ND Laporan Rapat dari data, pratinjau, ekspor `.docx` |
-| `js/config.js` | URL dan key Supabase, `APP_NAME`, `ORG_NAME`. `ping-supabase.yml` membaca URL dan key dari sini dengan `sed`; pertahankan bentuk barisnya |
+| `js/config.js` | URL dan key Supabase, `APP_NAME`, `ORG_NAME`, serta lokasi server dan kontak privasi untuk halaman ketentuan. `ping-supabase.yml` membaca URL dan key dari sini dengan `sed`; pertahankan bentuk barisnya |
 | `supabase/schema.sql` | Seluruh skema dalam satu file yang aman dijalankan ulang |
 | `supabase/functions/notulen-ai/index.ts` | Edge Function AI (Claude/Gemini), Deno |
 | `alat/pratinjau.mjs` | Server lokal dengan tiruan Supabase dan data fiktif, untuk melihat tampilan |
@@ -76,7 +78,7 @@ Sebelum push, panggil agen `peninjau` bila yang berubah:
 
 - `supabase/`. Bila `schema.sql` berubah, `uji-skema` harus lulus dulu.
 - `js/naskah.js`, serta `extractText` dan `pdfText` di `js/docparse.js`
-- alur simpan, finalisasi, dan paraf di `js/app.js`: panggilan `insert`, `update`, `upsert`, `delete`, `rpc`, atau `storage`, serta fungsi yang menyiapkan datanya (`finalize`, `reopen`, `doAck`, `addAmend`, `uploadSigned`, `saveReport`, `pickAndAnalyze`, `saveAnalyzedItems`, `pasteLetters`, `readLetter`)
+- alur simpan, finalisasi, dan paraf di `js/app.js`: panggilan `insert`, `update`, `upsert`, `delete`, `rpc`, atau `storage`, serta fungsi yang menyiapkan datanya (`finalize`, `reopen`, `doAck`, `addAmend`, `uploadSigned`, `saveReport`, `pickAndAnalyze`, `saveAnalyzedItems`, `saveTopicDocs`, `pasteLetters`, `readLetter`)
 
 Urutan periksa:
 

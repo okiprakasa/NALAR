@@ -38,14 +38,17 @@ Repo GitHub hanya berisi **kode**. Data rapat tersimpan di Supabase dan hanya bi
 
 | Kebutuhan | Fitur |
 |---|---|
-| Alur yang jelas untuk pengganti | Halaman **Topik**: gambaran umum, latar belakang, posisi terakhir, timeline rapat ke-1…n, rekap seluruh keputusan, tindak lanjut terbuka, daftar pihak yang terlibat |
+| Alur yang jelas untuk pengganti | Halaman **Topik** dibuka dengan **posisi terkini** yang bertanggal, isu yang belum terjawab, dan tenggat terdekat. Di bawahnya: latar belakang, lini masa, rekap seluruh keputusan, tindak lanjut, dan daftar pihak yang terlibat |
+| Lini masa topik | Rapat, naskah, peristiwa lain (aturan mulai berlaku, berita, kesepakatan lisan), dan dokumen terpilih dalam satu urutan waktu, bisa disaring menurut jenisnya |
+| Isu yang belum terjawab | Pertanyaan, siapa yang berwenang menjawab, statusnya, catatan perkembangannya, dan rapat atau surat yang menjawabnya. Isu hanya bisa ditutup bila jawaban dan tanggalnya diisi |
+| Dokumen topik | File yang bukan milik satu rapat (bahan paparan, konsep surat, data, salinan aturan). File yang berubah disimpan sebagai versi baru; versi lama tetap bisa dibuka |
 | Notulensi lengkap | Info rapat, tujuan, ringkasan eksekutif, notulensi, peserta & kehadiran |
 | Siapa mengusulkan / setuju / menolak | Per agenda: **usulan** (pengusul, alasan, hasil) → **sikap tiap peserta** (setuju, setuju bersyarat, tidak setuju, abstain + alasan) |
 | Siapa memutuskan & menyimpulkan | **Keputusan/kesimpulan** wajib mencatat *diputuskan oleh* dan/atau *kesimpulan oleh*, ditambah dasar pertimbangannya |
 | Transkrip | Unggah .docx/.txt/.vtt/.srt, lalu petakan "Speaker 1" ke nama peserta. Transkrip bisa dicari kata per kata |
 | Materi | Unggah file (PDF, PPTX, XLSX, foto, dll.) ke penyimpanan privat |
 | Pencarian | Mencari di rapat, agenda, usulan, keputusan, tindak lanjut, isi transkrip, dan **isi dokumen/materi** |
-| Lini masa grafis | Halaman topik menampilkan urutan rapat (rapat ke-n, tanggal, jarak hari, jumlah keputusan/kesimpulan, sudah atau belum disahkan). Klik untuk melompat ke ringkasan rapat tersebut |
+| Rangkaian rapat | Tab Lini masa menampilkan urutan rapat (rapat ke-n, tanggal, jarak hari, jumlah keputusan/kesimpulan, sudah atau belum disahkan). Klik untuk melompat ke ringkasan rapat tersebut |
 | Unggah langsung | Undangan/ND (PDF Nadine atau Word), materi (Word, Excel, PowerPoint, PDF), transkrip (TXT/Word/VTT), daftar hadir, dan foto bisa diunggah sekaligus. Jenis dokumen dikenali otomatis dan isinya dibaca di browser, termasuk PDF hasil pindai (OCR). Naskah bertanda rahasia atau terbatas ditolak; bila tandanya tidak bisa diperiksa otomatis, Anda diminta memastikannya. File yang isinya sama persis ditandai |
 | Info rapat otomatis | Dari undangan/ND terbaca: nomor, tanggal surat, hal, penerima, hari/tanggal, jam, tempat/tautan, agenda, pimpinan rapat, dan penandatangan. **Rapat dari dokumen** langsung membuat rapat baru dari undangan |
 | **Naskah Nadine per topik** | Salin kartu surat dari daftar Nadine, lalu tekan Ctrl+V di Beranda atau halaman topik. Surat dikumpulkan menurut **tag**, surat yang sama tidak dicatat dua kali, dan undangan yang jadwalnya berubah ditandai. Tersusun di laci arsip 3D yang bisa digeser menurut waktu. Naskah yang terbaca bertanda rahasia atau terbatas dibuang |
@@ -126,7 +129,12 @@ Fitur AI berjalan di **Supabase Edge Function** (gratis). API key disimpan di se
 
 Catatan: batas waktu Edge Function paket gratis adalah 150 detik. Transkrip rapat sepanjang ±2–3 jam biasanya masih cukup. Kalau sering gagal karena waktu habis, set secret `CLAUDE_MODEL` ke `claude-sonnet-5-5` (lebih cepat dan lebih murah).
 
-### 6. Akun pertama = admin
+### 6. Periksa halaman ketentuan
+Halaman **Ketentuan dan privasi** (`#/ketentuan`) terbuka untuk umum, dan pendaftar baru harus menyetujuinya. Isinya ada di [`js/ketentuan.js`](js/ketentuan.js). Sebelum dipakai:
+- cocokkan isinya dengan keadaan dan aturan di instansi Anda. Teks bawaannya bukan nasihat hukum, jadi mintalah unit hukum atau petugas pelindungan data memeriksanya,
+- isi `WILAYAH_DATA` (lokasi server Supabase) dan, bila ada, `KONTAK_PRIVASI` di `js/config.js`. Kontak itu terlihat oleh siapa saja.
+
+### 7. Akun pertama = admin
 Buka aplikasi lalu **Daftar akun baru**. **Pengguna pertama otomatis menjadi Admin.** Pengguna berikutnya mendaftar sendiri dengan status *menunggu*, lalu admin menyetujuinya di menu **Admin** sebagai:
 - **Pembaca**: hanya melihat (cocok untuk pimpinan atau auditor)
 - **Editor / Notulis**: mencatat dan mengesahkan notulen
@@ -147,7 +155,7 @@ Di halaman masuk atau **Profil**, ketuk **Pasang aplikasi**. Bila browser tidak 
 1. Di Nadine, saring daftar disposisi atau konsep dengan tagnya, blok kartunya, lalu salin.
 2. Di Beranda atau halaman topik, tekan **Ctrl+V** (Mac: Cmd+V). Di HP, ketuk **✉ Tempel dari Nadine** dulu.
 3. Pilih topik untuk tiap tag, periksa daftarnya, lalu **Simpan**. Surat tanpa tag dilewati sampai topiknya dipilih atau dibuat. Surat bergembok (rahasia atau terbatas) dibuang bila gemboknya terbaca; bila tidak bisa diperiksa, misalnya saat menempel di HP, Anda diminta memastikannya dulu di Nadine.
-4. Di tab **Naskah**, klik **Baca isi** pada undangan atau hasil rapat untuk mengambil jadwal dan tindak lanjutnya.
+4. Di tab **Naskah & dokumen**, klik **Baca isi** pada undangan atau hasil rapat untuk mengambil jadwal dan tindak lanjutnya.
 
 ### Cara cepat (dari dokumen)
 1. Buka topik, lalu klik **⬆ Rapat dari dokumen**. Seret sekaligus undangan PDF dari Nadine, file transkrip (.docx/.txt), materi (.pptx/.xlsx/.docx/.pdf), dan daftar hadir.
@@ -184,8 +192,10 @@ Contoh dari folder `ContohTopicPelatihanCPO` (hanya ada di komputer pengelola, t
 - **Pindaian bertanda tangan bersifat permanen.** Periksa filenya sebelum mengunggah; yang keliru hanya bisa disusul dengan pindaian baru.
 - **Rapat yang pernah final tidak bisa dihapus**, juga setelah dibuka kembali. Gunakan rapat contoh dengan hati-hati.
 - **Judul topik terkunci** begitu ada rapat final di dalamnya.
-- **PDF hasil pindai** tersimpan, tetapi isinya tidak terbaca (tidak ada OCR). Format lama .doc dan .ppt perlu disimpan ulang sebagai .docx dan .pptx.
-- **Transkrip** dikenali per pembicara bila berbentuk `00:00:01 Speaker 1 …` atau `Nama: ucapan`. Bentuk `Speaker 1 00:00:01` dengan ucapan di baris berikutnya belum dikenali.
+- **PDF hasil pindai** dibaca dengan OCR di browser, paling banyak 20 halaman per file. Angka dan nomor bisa salah baca, jadi cocokkan dengan aslinya. Format lama .doc dan .ppt perlu disimpan ulang sebagai .docx dan .pptx.
+- **Transkrip** dikenali per pembicara bila berbentuk `00:00:01 Speaker 1 …` atau `Nama: ucapan`. Bentuk `Speaker 1 00:00:01` dengan ucapan di baris berikutnya juga dikenali.
+- **Semua Pembaca melihat semua topik**, termasuk posisi terkini dan isu yang ditulis di sana. Belum ada pembatasan per topik.
+- **Teks yang dihapus tetap tersimpan di jejak audit.** Jangan mengetik isi naskah rahasia atau terbatas.
 - **Cadangan JSON** hanya bisa diunduh. Belum ada tombol untuk memulihkannya, dan file materi tidak termasuk di dalamnya.
 
 ---

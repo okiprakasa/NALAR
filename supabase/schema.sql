@@ -851,6 +851,160 @@ begin
 end $$;
 
 -- =====================================================================
+-- 8C. BERKAS PERKARA PER TOPIK
+--    Peristiwa, isu, posisi terkini, dan dokumen tingkat topik. Di luar meeting_snapshot.
+-- =====================================================================
+alter table public.topic_letters add column if not exists lini_masa boolean not null default true;
+-- Sasaran kunci asing (rapat, topik); hanya indeks, isi baris rapat tidak berubah
+create unique index if not exists meetings_id_topic on public.meetings(id, topic_id);
+
+create table if not exists public.topic_events (
+  id          uuid primary key default gen_random_uuid(),
+  topic_id    uuid not null references public.topics(id) on delete cascade,
+  tanggal     date not null,
+  sampai      date check (sampai >= tanggal),
+  ketelitian  text not null default 'hari' check (ketelitian in ('hari','bulan','tahun')),
+  isi         text not null check (btrim(isi) <> ''),
+  sumber      text,
+  created_by  uuid default auth.uid() references public.profiles(id),
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+create index if not exists idx_topic_events on public.topic_events(topic_id, tanggal);
+
+create table if not exists public.topic_issues (
+  id            uuid primary key default gen_random_uuid(),
+  topic_id      uuid not null references public.topics(id) on delete cascade,
+  pertanyaan    text not null check (btrim(pertanyaan) <> ''),
+  penjelasan    text,
+  penjawab      text,           -- pihak yang berwenang menjawab
+  status        text not null default 'terbuka' check (status in ('terbuka','menunggu','terjawab','gugur')),
+  dibuka_pada   date not null default current_date,
+  ditutup_pada  date,
+  jawaban       text,           -- jawaban, atau alasan bila gugur
+  meeting_id    uuid,           -- rapat atau surat yang menjawab
+  letter_id     uuid,
+  created_by    uuid default auth.uid() references public.profiles(id),
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now(),
+  unique (id, topic_id),
+  constraint isu_ditutup_lengkap check (status in ('terbuka','menunggu') or (ditutup_pada is not null and btrim(coalesce(jawaban, '')) <> '')),
+  foreign key (meeting_id, topic_id) references public.meetings(id, topic_id) on delete set null (meeting_id),
+  foreign key (letter_id, topic_id) references public.topic_letters(id, topic_id) on delete set null (letter_id)
+);
+create index if not exists idx_topic_issues on public.topic_issues(topic_id, status);
+
+create table if not exists public.topic_issue_notes (
+  id          uuid primary key default gen_random_uuid(),
+  topic_id    uuid not null references public.topics(id) on delete cascade,
+  issue_id    uuid not null,
+  tanggal     date not null,
+  isi         text not null check (btrim(isi) <> ''),
+  meeting_id  uuid,
+  letter_id   uuid,
+  created_by  uuid default auth.uid() references public.profiles(id),
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now(),
+  foreign key (issue_id, topic_id) references public.topic_issues(id, topic_id) on delete cascade,
+  foreign key (meeting_id, topic_id) references public.meetings(id, topic_id) on delete set null (meeting_id),
+  foreign key (letter_id, topic_id) references public.topic_letters(id, topic_id) on delete set null (letter_id)
+);
+create index if not exists idx_topic_issue_notes on public.topic_issue_notes(issue_id, tanggal);
+
+create table if not exists public.topic_positions (
+  id           uuid primary key default gen_random_uuid(),
+  topic_id     uuid not null references public.topics(id) on delete cascade,
+  per_tanggal  date not null,
+  isi          text not null check (btrim(isi) <> ''),
+  created_by   uuid default auth.uid() references public.profiles(id),
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now()
+);
+create index if not exists idx_topic_positions on public.topic_positions(topic_id, per_tanggal desc);
+
+create table if not exists public.topic_documents (
+  id          uuid primary key default gen_random_uuid(),
+  topic_id    uuid not null references public.topics(id) on delete cascade,
+  judul       text not null check (btrim(judul) <> ''),
+  jenis       text not null default 'lainnya' check (jenis in ('aturan','bahan','laporan','konsep','data','lainnya')),
+  tanggal     date,
+  note        text,
+  lini_masa   boolean not null default false,
+  created_by  uuid default auth.uid() references public.profiles(id),
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now(),
+  unique (id, topic_id)
+);
+
+create table if not exists public.topic_document_files (
+  id              uuid primary key default gen_random_uuid(),
+  topic_id        uuid not null references public.topics(id) on delete cascade,
+  document_id     uuid not null,
+  versi           int not null,
+  file_name       text not null,
+  storage_path    text not null unique,
+  mime_type       text,
+  size_bytes      bigint,
+  sha256          text not null check (sha256 ~ '^[0-9a-f]{64}$'),
+  extracted_text  text,
+  extract_note    text,
+  created_by      uuid default auth.uid() references public.profiles(id),
+  created_at      timestamptz not null default now(),
+  unique (document_id, versi),
+  foreign key (document_id, topic_id) references public.topic_documents(id, topic_id) on delete cascade
+);
+create index if not exists idx_topic_document_files_sha on public.topic_document_files(sha256);
+
+-- Nomor versi diberikan database, dan file harus berada di folder topiknya
+create or replace function public.prepare_document_file() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if split_part(new.storage_path, '/', 1) <> 'topik' or split_part(new.storage_path, '/', 2) <> new.topic_id::text then
+    raise exception 'Lokasi file tidak berada pada topik ini';
+  end if;
+  perform 1 from public.topic_documents where id = new.document_id for update;
+  select coalesce(max(versi), 0) + 1 into new.versi from public.topic_document_files where document_id = new.document_id;
+  return new;
+end $$;
+drop trigger if exists trg_versi on public.topic_document_files;
+create trigger trg_versi before insert on public.topic_document_files for each row execute function public.prepare_document_file();
+
+do $$
+declare t text;
+begin
+  foreach t in array array['topic_events','topic_issues','topic_issue_notes','topic_positions','topic_documents','topic_document_files'] loop
+    execute format('drop trigger if exists trg_touch on public.%I', t);
+    if t <> 'topic_document_files' then
+      execute format('create trigger trg_touch before update on public.%I for each row execute function public.touch_updated_at()', t);
+    end if;
+    execute format('drop trigger if exists trg_audit on public.%I', t);
+    execute format('create trigger trg_audit after insert or update or delete on public.%I for each row execute function public.audit_trigger()', t);
+    execute format('drop trigger if exists trg_creator on public.%I', t);
+    execute format('create trigger trg_creator before insert on public.%I for each row execute function public.set_creator()', t);
+    execute format('alter table public.%I enable row level security', t);
+    execute format('drop policy if exists p_read on public.%I', t);
+    execute format('drop policy if exists p_ins on public.%I', t);
+    execute format('drop policy if exists p_upd on public.%I', t);
+    execute format('drop policy if exists p_del on public.%I', t);
+    execute format('create policy p_read on public.%I for select to authenticated using (public.is_viewer())', t);
+    execute format('create policy p_ins on public.%I for insert to authenticated with check (public.is_editor())', t);
+    if t <> 'topic_document_files' then
+      execute format('create policy p_upd on public.%I for update to authenticated using (public.is_editor()) with check (public.is_editor())', t);
+    end if;
+    execute format('create policy p_del on public.%I for delete to authenticated using (public.is_editor())', t);
+  end loop;
+end $$;
+
+-- File yang masih tercatat sebagai dokumen topik tidak dapat dihapus langsung dari penyimpanan
+drop policy if exists "mf_delete" on storage.objects;
+create policy "mf_delete" on storage.objects for delete to authenticated
+  using (bucket_id = 'meeting-files' and public.is_editor()
+         and not exists (select 1 from public.meetings m
+                         where m.id::text = (storage.foldername(objects.name))[1] and m.status = 'final')
+         and not exists (select 1 from public.signed_minutes s where s.storage_path = objects.name)
+         and not exists (select 1 from public.topic_document_files d where d.storage_path = objects.name));
+
+-- =====================================================================
 -- 9. IZIN AKSES API (GRANT)
 --    Sejak 30-10-2026 Supabase tidak lagi memberi izin otomatis untuk tabel baru.
 --    GRANT hanya membuka pintu ke tabel; baris yang boleh dilihat/diubah tetap diatur RLS di atas.
@@ -862,18 +1016,21 @@ begin
   foreach t in array array['profiles','topics','meetings','meeting_participants','agenda_items','proposals','proposal_positions',
                            'decisions','action_items','transcripts','attachments','amendments','meeting_acknowledgments',
                            'meeting_snapshots','audit_log','meeting_reports','app_settings','ai_runs','signed_minutes',
-                           'topic_letters','topic_actions'] loop
+                           'topic_letters','topic_actions','topic_events','topic_issues','topic_issue_notes','topic_positions','topic_documents',
+                           'topic_document_files'] loop
     execute format('revoke all on table public.%I from anon, authenticated', t);
     execute format('grant select on table public.%I to authenticated', t);
     execute format('grant all on table public.%I to service_role', t);
   end loop;
   foreach t in array array['topics','meetings','meeting_participants','agenda_items','proposals','proposal_positions',
-                           'decisions','action_items','transcripts','attachments','meeting_reports','topic_letters','topic_actions'] loop
+                           'decisions','action_items','transcripts','attachments','meeting_reports','topic_letters','topic_actions',
+                           'topic_events','topic_issues','topic_issue_notes','topic_positions','topic_documents'] loop
     execute format('grant insert, update, delete on table public.%I to authenticated', t);
   end loop;
   foreach t in array array['amendments','meeting_acknowledgments','ai_runs','signed_minutes'] loop
     execute format('grant insert on table public.%I to authenticated', t);
   end loop;
+  grant insert, delete on table public.topic_document_files to authenticated;   -- versi dokumen tidak dapat diubah
   foreach t in array array['profiles','app_settings'] loop
     execute format('grant update on table public.%I to authenticated', t);
   end loop;

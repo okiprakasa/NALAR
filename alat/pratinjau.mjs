@@ -102,13 +102,35 @@ const data = {
     { id: 'ta1', topic_id: 'utama', letter_id: 'n2', task: 'Mengirim daftar buku untuk katalog.', pic: 'Bima Contoh', due_date: hari(-1), status: 'belum' },
     { id: 'ta2', topic_id: 'utama', task: 'Menyiapkan label rak.', due_date: hari(14), status: 'proses', progress_note: 'Menunggu ukuran rak dan katalog akhir.' },
   ],
+  topic_events: [
+    { id: 'e1', topic_id: 'utama', tanggal: `${th - 2}-01-01`, sampai: `${th - 1}-12-31`, ketelitian: 'tahun', isi: 'Katalog tulis tangan sering hilang dan pembaca mengeluh sulit mencari buku.', sumber: 'Buku tamu taman baca', created_by: 'editor' },
+    { id: 'e2', topic_id: 'utama', tanggal: hari(-20), ketelitian: 'hari', isi: 'Pengurus lokasi ketiga setuju secara lisan bahwa kunjungan dipindah ke Minggu kedua.', created_by: 'editor' },
+  ],
+  topic_issues: [
+    { id: 'i1', topic_id: 'utama', pertanyaan: 'Berapa rak yang wajar dibawa dalam satu kunjungan?', penjelasan: 'Lokasi pertama meminta empat rak, sedangkan kendaraan hanya memuat tiga.', penjawab: 'Dinas Perpustakaan Contoh', status: 'menunggu', dibuka_pada: hari(-36), created_by: 'editor' },
+    { id: 'i2', topic_id: 'utama', pertanyaan: 'Siapa yang menanggung biaya kendaraan cadangan?', penjawab: 'Ketua Yayasan Contoh', status: 'terbuka', dibuka_pada: hari(-6), created_by: 'editor' },
+    { id: 'i3', topic_id: 'utama', pertanyaan: 'Apakah pembaca di luar wilayah boleh meminjam?', penjawab: 'Pengurus taman baca', status: 'terjawab', dibuka_pada: hari(-40), ditutup_pada: hari(-8), jawaban: 'Boleh, paling banyak dua buku.', letter_id: 'n7', created_by: 'editor' },
+  ],
+  topic_issue_notes: [
+    { id: 'c1', topic_id: 'utama', issue_id: 'i1', tanggal: hari(-30), isi: 'Sudah ditanyakan lewat surat, belum dibalas.', letter_id: 'n4', created_by: 'editor' },
+    { id: 'c2', topic_id: 'utama', issue_id: 'i1', tanggal: hari(-6), isi: 'Sementara memakai tiga rak sampai ada jawaban.', meeting_id: 'draf', created_by: 'editor' },
+  ],
+  topic_positions: [
+    { id: 'o1', topic_id: 'utama', per_tanggal: hari(-2), isi: 'Katalog daring sudah berjalan. Jadwal rak keliling belum bisa ditetapkan karena menunggu jumlah rak dari Dinas Perpustakaan Contoh dan kepastian kendaraan.', created_by: 'editor' },
+    { id: 'o2', topic_id: 'utama', per_tanggal: hari(-35), isi: 'Bentuk katalog sudah disepakati. Jadwal rak keliling masih dibahas.', created_by: 'editor' },
+  ],
+  topic_documents: [
+    { id: 'd1', topic_id: 'utama', judul: 'Konsep surat permintaan jumlah rak', jenis: 'konsep', tanggal: hari(-31), note: 'Sudah diperiksa koordinator.', lini_masa: false, created_by: 'editor' },
+    { id: 'd2', topic_id: 'utama', judul: 'Bahan paparan jadwal rak keliling', jenis: 'bahan', tanggal: hari(-7), lini_masa: true, created_by: 'admin' },
+  ],
+  topic_document_files: [['d1', 1, 'Konsep surat.docx'], ['d1', 2, 'Konsep surat rev.docx'], ['d2', 1, 'Paparan jadwal rak keliling untuk pengurus tiga lokasi.pptx']].map(([document_id, versi, file_name], i) => ({ id: `b${i + 1}`, topic_id: 'utama', document_id, versi, file_name, storage_path: `topik/utama/${i}`, size_bytes: 48_000 * (i + 1), sha256: sha(['dokumen', i]), extracted_text: 'Jumlah rak dan katalog ringkas (fiktif).', created_by: 'editor' })),
 };
 
 // ---------- Tabel dan kolom mengikuti schema.sql, supaya kolom yang salah nama langsung ketahuan ----------
 const skema = baca('supabase/schema.sql').toString();
 const kolom = {};
 for (const [, t, isi] of skema.matchAll(/create table if not exists public\.(\w+) \(([\s\S]*?)\n\);/g))
-  kolom[t] = new Map([...isi.matchAll(/^ {2}(\w+) +((?:uuid|text|jsonb|int|bigint|bigserial|date|time|timestamptz)\b(?:\[\])?)/gm)].map((m) => [m[1], m[2]]));
+  kolom[t] = new Map([...isi.matchAll(/^ {2}(\w+) +((?:uuid|text|jsonb|int|bigint|bigserial|date|time|timestamptz|boolean)\b(?:\[\])?)/gm)].map((m) => [m[1], m[2]]));
 for (const [, t, k, tipe] of skema.matchAll(/alter table public\.(\w+) add column if not exists (\w+) +(\w+(?:\[\])?)/g)) kolom[t].set(k, tipe);
 
 const lengkapi = (t, rows) => rows.map((r, i) => {
@@ -118,7 +140,7 @@ const lengkapi = (t, rows) => rows.map((r, i) => {
   return Object.fromEntries([...kolom[t]].map(([k, tipe]) => [k, r[k] ?? (tipe.endsWith('[]') ? [] : ['created_at', 'updated_at'].includes(k) ? waktu : null)]));
 });
 for (const t in data) data[t] = lengkapi(t, data[t]);
-const dicatat = ['topics', 'meetings', 'meeting_participants', 'agenda_items', 'proposals', 'proposal_positions', 'decisions', 'action_items', 'transcripts', 'attachments'].flatMap((t) => data[t].map((r) => [t, 'INSERT', null, r]));
+const dicatat = ['topics', 'meetings', 'meeting_participants', 'agenda_items', 'proposals', 'proposal_positions', 'decisions', 'action_items', 'transcripts', 'attachments', 'topic_issues'].flatMap((t) => data[t].map((r) => [t, 'INSERT', null, r]));
 const [rapat, tugas] = [data.meetings[0], data.action_items[0]];
 dicatat.push(['meetings', 'UPDATE', { ...rapat, status: 'draft', content_hash: null }, rapat], ['action_items', 'UPDATE', { ...tugas, status: 'belum', progress_note: null }, tugas], ['agenda_items', 'DELETE', { title: 'Agenda yang dihapus', meeting_id: 'draf' }, null]);
 data.audit_log = lengkapi('audit_log', dicatat.map(([table_name, action, old_data, new_data], i) => {
@@ -229,8 +251,8 @@ http.createServer(async (q, r) => {
   }
 }).on('error', (e) => { console.error(e.code === 'EADDRINUSE' ? `Port ${port} sedang dipakai. Coba --port=${port + 1}` : e.message); process.exit(1); })
   .listen(port, '127.0.0.1', () => console.log(`Pratinjau NALAR (data fiktif): http://localhost:${port}
-  #/                       #/search?q=katalog       #/admin       #/profile
-  #/topic/utama?tab=       journey letters decisions actions people        (juga: selesai, kosong)
+  #/                       #/search?q=katalog       #/admin       #/profile       #/ketentuan
+  #/topic/utama?tab=       overview journey issues decisions actions letters people   (juga: selesai, kosong)
   #/meeting/final?tab=     summary parts discussion actions transcripts files report amend audit   (juga: draf, baru)
   #/meeting/final/print    #/meeting/draf/print
   /?keluar                 halaman masuk
