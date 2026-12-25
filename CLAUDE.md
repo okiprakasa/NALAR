@@ -22,7 +22,7 @@ Nama ditulis **NALAR** (huruf besar semua) di aplikasi, dokumen, dan repo GitHub
 | `js/linimasa.js` | Urutan lini masa topik, label waktu peristiwa, dan dugaan jenis dokumen (murni, tanpa DOM) |
 | `js/ketentuan.js` | Isi halaman Ketentuan dan privasi (murni). Bila aplikasi mulai mengirim data ke layanan baru, menyimpan jenis data baru, atau mengubah hak akses, ubah isinya dan `VERSI_KETENTUAN` |
 | `js/ndreport.js` | Susun ND Laporan Rapat dari data, pratinjau, ekspor `.docx` |
-| `js/config.js` | URL dan key Supabase, `APP_NAME`, `ORG_NAME`, serta lokasi server dan kontak privasi untuk halaman ketentuan. `ping-supabase.yml` membaca URL dan key dari sini dengan `sed`; pertahankan bentuk barisnya |
+| `js/config.js` | URL dan key Supabase, `APP_NAME`, `ORG_NAME`, domain email yang boleh mendaftar, serta lokasi server dan kontak privasi untuk halaman ketentuan. `ping-supabase.yml` membaca URL dan key dari sini dengan `sed`; pertahankan bentuk barisnya |
 | `supabase/schema.sql` | Seluruh skema dalam satu file yang aman dijalankan ulang |
 | `supabase/functions/notulen-ai/index.ts` | Edge Function AI (Claude/Gemini), Deno |
 | `alat/pratinjau.mjs` | Server lokal dengan tiruan Supabase dan data fiktif, untuk melihat tampilan |

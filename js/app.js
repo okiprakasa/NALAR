@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY, APP_NAME, ORG_NAME, WILAYAH_DATA, KONTAK_PRIVASI } from './config.js';
+import { SUPABASE_URL, SUPABASE_ANON_KEY, APP_NAME, ORG_NAME, DOMAIN_EMAIL, WILAYAH_DATA, KONTAK_PRIVASI } from './config.js';
 import { VERSI_KETENTUAN, susunKetentuan } from './ketentuan.js';
 import { extractText, classifyDocument, parseInvitation, parseAttendance, parseTranscript, tanggalToISO } from './docparse.js';
 import { bacaKartu, periksaGembok, kelompokTag, rapiTag, kunciNaskah, kunciUndangan, yangDiganti, naskahTertutup, bacaIsiNaskah, tandaTenggat, jenisNaskah } from './naskah.js';
@@ -464,6 +464,7 @@ const kerangkaMasuk = (...isi) => h('div', { class: 'masuk' },
   h('main', { class: 'masuk-isi' }, isi,
     h('p', { class: 'credit' }, h('span', null, 'Dikembangkan oleh ', h('b', null, 'Oki Matra Prakasa')), h('a', { href: '#/ketentuan' }, 'Ketentuan dan privasi'))));
 
+const emailDiizinkan = (email) => !DOMAIN_EMAIL || String(email || '').trim().toLowerCase().endsWith(`@${DOMAIN_EMAIL}`);
 const isianSetuju = () => ({ name: 'setuju', type: 'checkbox', required: true,
   label: ['Saya sudah membaca dan menyetujui ', termsLink('Ketentuan dan privasi'), ', termasuk ', termsLink('penafiannya', 'penafian')] });
 
@@ -495,12 +496,12 @@ function viewLogin() {
   const tautan = (teks, ke) => h('button', { type: 'button', class: 'tautan', onclick: () => pindah(ke) }, teks);
   const draw = (kabar = '') => {
     const inputs = {};
-    const isianEmail = { name: 'email', label: 'Email', type: 'email', required: true, autocomplete: 'email', placeholder: 'nama@contoh.go.id', full: true };
+    const isianEmail = { name: 'email', label: 'Email', type: 'email', required: true, autocomplete: 'email', full: true };
     const { judul, sub, tombol, proses, fields } = {
       login: { judul: 'Masuk', tombol: 'Masuk', proses: 'Memeriksa…',
         fields: [isianEmail, { name: 'password', label: 'Password', type: 'password', required: true, autocomplete: 'current-password', full: true }] },
       signup: { judul: 'Daftar akun baru', sub: 'Akun bisa dipakai setelah disetujui admin.', tombol: 'Daftar', proses: 'Mendaftarkan…',
-        fields: [{ name: 'full_name', label: 'Nama lengkap', required: true, autocomplete: 'name', full: true }, isianEmail,
+        fields: [{ name: 'full_name', label: 'Nama lengkap', required: true, autocomplete: 'name', full: true }, { ...isianEmail, hint: DOMAIN_EMAIL && `Hanya email @${DOMAIN_EMAIL}` },
           { name: 'password', label: 'Password', type: 'password', required: true, autocomplete: 'new-password', full: true, hint: 'Minimal 8 karakter' },
           isianSetuju()] },
       reset: { judul: 'Lupa password', sub: 'Tulis email akun Anda. Tautan untuk membuat password baru akan dikirim ke sana.', tombol: 'Kirim tautan', proses: 'Mengirim…', fields: [isianEmail] },
@@ -518,6 +519,7 @@ function viewLogin() {
           if (mode === 'login') {
             await run(sb.auth.signInWithPassword({ email: v.email, password: inputs.password.value }));
           } else if (mode === 'signup') {
+            if (!emailDiizinkan(v.email)) throw new Error(`Pendaftaran hanya untuk email @${DOMAIN_EMAIL}.`);
             if (inputs.password.value.length < 8) throw new Error('Password minimal 8 karakter');
             const r = await run(sb.auth.signUp({ email: v.email, password: inputs.password.value,
               options: { data: { full_name: v.full_name, ...catatanSetuju() }, emailRedirectTo: location.origin + location.pathname } }));
@@ -2220,7 +2222,7 @@ async function viewAdmin() {
     h('div', { class: 'card' }, h('h3', null, 'Pengguna & peran'),
       h('p', { class: 'muted small' }, 'Pembaca: hanya melihat. Editor: mencatat & mengesahkan notulen. Admin: semua + kelola pengguna + membuka kembali notulen yang sudah disahkan.'),
       h('div', { class: 'table-wrap' }, h('table', null, h('thead', null, h('tr', null, ['Nama', 'Email', 'Jabatan', 'Terdaftar', 'Peran'].map((x) => h('th', null, x)))),
-        h('tbody', null, users.map((u) => h('tr', null, h('td', { class: 'who' }, u.full_name || '-'), h('td', null, u.email), h('td', null, [u.jabatan, u.unit].filter(Boolean).join(' — ') || '-'),
+        h('tbody', null, users.map((u) => h('tr', null, h('td', { class: 'who' }, u.full_name || '-'), h('td', null, u.email, u.role === 'pending' && !emailDiizinkan(u.email) ? [' ', badge(`Bukan @${DOMAIN_EMAIL}`, 'warn')] : null), h('td', null, [u.jabatan, u.unit].filter(Boolean).join(' — ') || '-'),
           h('td', { class: 'small' }, fmtDT(u.created_at)),
           h('td', null, u.id === state.session.user.id ? badge(L.role[u.role], 'info')
             : h('select', { value: u.role, onchange: (e) => setRole(u, e.target.value) }, opts(L.role).map(([v, l]) => h('option', { value: v }, l)))))))))),

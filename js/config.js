@@ -13,6 +13,9 @@ export const SUPABASE_ANON_KEY = 'sb_publishable_AkzXjDkdJl4JSlq19ZyZnw_c4kNzE_5
 export const APP_NAME = 'NALAR';
 // Opsional: nama unit di kop cetakan notulen bila "Nama unit" di menu Admin kosong. Tidak tampil di halaman lain.
 export const ORG_NAME = '';
+// Domain email yang boleh mendaftar, tanpa "@". Kosongkan bila semua email boleh. Hanya berlaku saat mendaftar: akun yang sudah ada tetap bisa masuk.
+// Ini saringan di halaman daftar; yang menjaga data tetap persetujuan admin (akun baru tidak bisa melihat apa pun sebelum disetujui).
+export const DOMAIN_EMAIL = 'kemenkeu.go.id';
 // Untuk halaman "Ketentuan dan privasi". WILAYAH_DATA: lokasi server Supabase yang dipilih saat pemasangan.
 // KONTAK_PRIVASI: email atau nomor untuk urusan data pribadi; TAMPIL UNTUK UMUM. Bila kosong, pembaca diarahkan ke admin.
 export const WILAYAH_DATA = 'Singapura';

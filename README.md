@@ -132,6 +132,7 @@ Catatan: batas waktu Edge Function paket gratis adalah 150 detik. Transkrip rapa
 ### 6. Periksa halaman ketentuan
 Halaman **Ketentuan dan privasi** (`#/ketentuan`) terbuka untuk umum, dan setiap pengguna harus menyetujuinya: pendaftar baru saat mendaftar, akun lama saat pertama kali masuk. Versi dan waktu persetujuannya tercatat di Supabase (**Authentication > Users**, bagian metadata pengguna). Bila tanggal `VERSI_KETENTUAN` diubah, semua pengguna diminta menyetujuinya lagi. Isinya ada di [`js/ketentuan.js`](js/ketentuan.js). Sebelum dipakai:
 - cocokkan isinya dengan keadaan dan aturan di instansi Anda. Teks bawaannya bukan nasihat hukum, jadi mintalah unit hukum atau petugas pelindungan data memeriksanya,
+- isi `DOMAIN_EMAIL` di `js/config.js` bila hanya email instansi tertentu yang boleh mendaftar, atau kosongkan. Ini saringan di halaman daftar, bukan pengaman: akun dari luar domain tetap tertahan sampai disetujui admin, dan ditandai di menu **Admin**,
 - isi `WILAYAH_DATA` (lokasi server Supabase) dan, bila ada, `KONTAK_PRIVASI` di `js/config.js`. Kontak itu terlihat oleh siapa saja.
 
 ### 7. Akun pertama = admin
