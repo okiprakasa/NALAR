@@ -313,10 +313,17 @@ const role = () => state.profile?.role || 'pending';
 const isViewer = () => ['viewer', 'editor', 'admin'].includes(role());
 const isEditor = () => ['editor', 'admin'].includes(role());
 const isAdmin = () => role() === 'admin';
+/** Versi ketentuan yang disetujui dicatat di akun login (user_metadata). Ini catatan persetujuan, bukan pembatas akses; akses tetap dijaga RLS. */
+const sudahSetuju = () => (state.session?.user?.user_metadata?.ketentuan || '') >= VERSI_KETENTUAN;
+const catatanSetuju = () => ({ ketentuan: VERSI_KETENTUAN, ketentuan_pada: new Date().toISOString() });
 
 async function loadProfile() {
   state.profile = null;
   if (!state.session) return;
+  if (!sudahSetuju()) { // sesi di perangkat ini bisa tertinggal bila persetujuannya diberikan di perangkat lain
+    const { data } = await sb.auth.getUser();
+    if (data?.user && state.session) state.session.user = data.user;
+  }
   state.profile = await run(sb.from('profiles').select('*').eq('id', state.session.user.id).maybeSingle());
   if (isViewer()) { await loadPeople(); await loadSettings(); }
 }
@@ -410,13 +417,76 @@ function viewTerms(params) {
 }
 window.addEventListener('beforeprint', () => document.querySelectorAll('.kt-bagian').forEach((d) => { d.open = true; }));
 
+/** Meja rapat yang bisa diputar: diseret mengikuti jari, dilepas terus berputar lalu melambat, diketuk berputar sendiri. Saat diam tidak ada proses yang berjalan. */
+function mejaPutar() {
+  const el = h('img', { class: 'masuk-gambar', src: 'assets/meja-rapat.svg', alt: '', draggable: 'false' });
+  const tenang = matchMedia('(prefers-reduced-motion: reduce)');
+  let sudut = 0, laju = 0, akhir = null, jarak = 0, gerak = 0; // laju dalam derajat per milidetik
+  const putar = (d) => { sudut = (sudut + d) % 360; el.style.rotate = `${sudut}deg`; };
+  const arah = (e) => { const r = el.getBoundingClientRect(); return Math.atan2(e.clientY - r.top - r.height / 2, e.clientX - r.left - r.width / 2) * 180 / Math.PI; };
+  const luncur = () => {
+    let lalu = performance.now(); cancelAnimationFrame(gerak);
+    const langkah = (kini) => {
+      const dt = Math.min(kini - lalu, 50); lalu = kini;
+      putar(laju * dt); laju *= Math.exp(-dt / 900);
+      if (Math.abs(laju) > .004 && el.isConnected) gerak = requestAnimationFrame(langkah);
+    };
+    gerak = requestAnimationFrame(langkah);
+  };
+  el.addEventListener('pointerdown', (e) => {
+    if (e.button) return;
+    cancelAnimationFrame(gerak); el.setPointerCapture(e.pointerId); el.classList.add('dipegang');
+    akhir = { a: arah(e), t: e.timeStamp }; laju = 0; jarak = 0;
+  });
+  el.addEventListener('pointermove', (e) => {
+    if (!akhir) return;
+    const a = arah(e), d = ((a - akhir.a + 540) % 360) - 180, dt = e.timeStamp - akhir.t; // selisih terpendek, supaya tidak melompat di 180 derajat
+    putar(d); jarak += Math.abs(d);
+    if (dt > 0) laju = laju * .6 + (d / dt) * .4;
+    akhir = { a, t: e.timeStamp };
+  });
+  const lepas = (e) => {
+    if (!akhir) return;
+    const diam = e.timeStamp - akhir.t > 80; akhir = null; el.classList.remove('dipegang');
+    if (tenang.matches) return;
+    if (e.type === 'pointerup' && jarak < 2) laju = .55; else if (diam) laju = 0;
+    laju = Math.max(-1.5, Math.min(1.5, laju)); luncur();
+  };
+  el.addEventListener('pointerup', lepas); el.addEventListener('pointercancel', lepas);
+  return el;
+}
+
 /** Kerangka halaman sebelum masuk: sisi navy bergambar meja rapat, dan isian di sebelahnya (di HP: di bawahnya). */
 const kerangkaMasuk = (...isi) => h('div', { class: 'masuk' },
-  h('header', { class: 'masuk-muka' }, h('img', { class: 'masuk-gambar', src: 'assets/meja-rapat.svg', alt: '' }),
+  h('header', { class: 'masuk-muka' }, mejaPutar(),
     h('div', { class: 'brand' }, h('img', { src: 'assets/logo.png', alt: '' }), APP_NAME),
     h('p', null, 'Notulen, Agenda, Laporan, dan Arsip Rapat')),
   h('main', { class: 'masuk-isi' }, isi,
     h('p', { class: 'credit' }, h('span', null, 'Dikembangkan oleh ', h('b', null, 'Oki Matra Prakasa')), h('a', { href: '#/ketentuan' }, 'Ketentuan dan privasi'))));
+
+const isianSetuju = () => ({ name: 'setuju', type: 'checkbox', required: true,
+  label: ['Saya sudah membaca dan menyetujui ', termsLink('Ketentuan dan privasi'), ', termasuk ', termsLink('penafiannya', 'penafian')] });
+
+/** Diminta sekali kepada akun yang belum menyetujui ketentuan versi ini: akun lama, atau semua akun setelah VERSI_KETENTUAN diubah. */
+function viewConsent() {
+  const [ringkas] = susunKetentuan(), inputs = {};
+  const pernah = !!state.session.user.user_metadata?.ketentuan;
+  const submit = h('button', { type: 'submit', class: 'btn-primary' }, 'Setuju dan lanjutkan');
+  const pesan = h('div', { role: 'alert' });
+  return kerangkaMasuk(h('div', { class: 'masuk-wadah' }, h('form', {
+    onsubmit: async (e) => {
+      e.preventDefault();
+      setKids(pesan); submit.disabled = true;
+      // Setelah tersimpan, onAuthStateChange (USER_UPDATED) memuat halaman yang tadi dituju
+      try { await run(sb.auth.updateUser({ data: catatanSetuju() })); } catch (err) { console.error(err); setKids(pesan, h('div', { class: 'notice bad' }, errMsg(err))); submit.disabled = false; }
+    },
+  },
+  h('h1', null, pernah ? 'Ketentuan diperbarui' : 'Sebelum melanjutkan'),
+  h('p', { class: 'muted' }, `${pernah ? 'Ada perubahan pada ketentuan NALAR.' : 'NALAR mencatat data pribadi dan isi rapat.'} Baca dulu, lalu beri centang bila setuju. Cukup sekali, kecuali ketentuannya berubah.`),
+  h('ul', { class: 'poin' }, ringkas.isi[0].map((t, i) => h('li', null, icon(ringkas.ikon[i] || 'check'), h('span', null, t)))),
+  fieldEl(isianSetuju(), false, inputs), pesan, submit,
+  h('div', { class: 'masuk-pilihan' }, h('button', { type: 'button', class: 'tautan', onclick: () => sb.auth.signOut() }, 'Tidak setuju, keluar')))));
+}
 
 function viewLogin() {
   let mode = 'login', email = '';
@@ -432,7 +502,7 @@ function viewLogin() {
       signup: { judul: 'Daftar akun baru', sub: 'Akun bisa dipakai setelah disetujui admin.', tombol: 'Daftar', proses: 'Mendaftarkan…',
         fields: [{ name: 'full_name', label: 'Nama lengkap', required: true, autocomplete: 'name', full: true }, isianEmail,
           { name: 'password', label: 'Password', type: 'password', required: true, autocomplete: 'new-password', full: true, hint: 'Minimal 8 karakter' },
-          { name: 'setuju', label: ['Saya sudah membaca dan menyetujui ', termsLink('Ketentuan dan privasi')], type: 'checkbox', required: true }] },
+          isianSetuju()] },
       reset: { judul: 'Lupa password', sub: 'Tulis email akun Anda. Tautan untuk membuat password baru akan dikirim ke sana.', tombol: 'Kirim tautan', proses: 'Mengirim…', fields: [isianEmail] },
     }[mode];
     const submit = h('button', { type: 'submit', class: 'btn-primary' }, tombol);
@@ -450,7 +520,7 @@ function viewLogin() {
           } else if (mode === 'signup') {
             if (inputs.password.value.length < 8) throw new Error('Password minimal 8 karakter');
             const r = await run(sb.auth.signUp({ email: v.email, password: inputs.password.value,
-              options: { data: { full_name: v.full_name, ketentuan: VERSI_KETENTUAN }, emailRedirectTo: location.origin + location.pathname } }));
+              options: { data: { full_name: v.full_name, ...catatanSetuju() }, emailRedirectTo: location.origin + location.pathname } }));
             if (!r.session) pindah('login', 'Pendaftaran berhasil. Cek email untuk konfirmasi, lalu tunggu persetujuan admin.');
           } else {
             await run(sb.auth.resetPasswordForEmail(v.email, { redirectTo: location.origin + location.pathname }));
@@ -533,7 +603,7 @@ async function route({ keepScroll = false } = {}) {
   const y = window.scrollY;
   closeModals();
   if (!CONFIGURED) { $app.replaceChildren(viewSetup()); return; }
-  if (/^#\/ketentuan(\?|$)/.test(location.hash) && !(state.session && isViewer())) {
+  if (/^#\/ketentuan(\?|$)/.test(location.hash) && !(state.session && isViewer() && sudahSetuju())) {
     $app.replaceChildren(h('header', { class: 'topbar umum' }, h('div', { class: 'topbar-inner' },
       h('a', { class: 'brand', href: '#/' }, h('img', { class: 'brand-logo', src: 'assets/logo-mark.png', alt: '' }), h('span', null, APP_NAME, h('small', null, 'Arsip rapat'))),
       h('div', { class: 'spacer' }), h('a', { class: 'btn btn-sm', href: '#/' }, state.session ? 'Kembali' : 'Halaman masuk'))),
@@ -541,6 +611,7 @@ async function route({ keepScroll = false } = {}) {
     labelTables($app); window.scrollTo(0, 0); return;
   }
   if (!state.session) { $app.replaceChildren(viewLogin()); return; }
+  if (!sudahSetuju()) { $app.replaceChildren(viewConsent()); window.scrollTo(0, 0); return; }
   if (!isViewer()) { $app.replaceChildren(viewPending()); return; }
 
   let raw = location.hash.replace(/^#/, '');

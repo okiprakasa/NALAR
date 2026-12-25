@@ -130,7 +130,7 @@ Fitur AI berjalan di **Supabase Edge Function** (gratis). API key disimpan di se
 Catatan: batas waktu Edge Function paket gratis adalah 150 detik. Transkrip rapat sepanjang ±2–3 jam biasanya masih cukup. Kalau sering gagal karena waktu habis, set secret `CLAUDE_MODEL` ke `claude-sonnet-5-5` (lebih cepat dan lebih murah).
 
 ### 6. Periksa halaman ketentuan
-Halaman **Ketentuan dan privasi** (`#/ketentuan`) terbuka untuk umum, dan pendaftar baru harus menyetujuinya. Isinya ada di [`js/ketentuan.js`](js/ketentuan.js). Sebelum dipakai:
+Halaman **Ketentuan dan privasi** (`#/ketentuan`) terbuka untuk umum, dan setiap pengguna harus menyetujuinya: pendaftar baru saat mendaftar, akun lama saat pertama kali masuk. Versi dan waktu persetujuannya tercatat di Supabase (**Authentication > Users**, bagian metadata pengguna). Bila tanggal `VERSI_KETENTUAN` diubah, semua pengguna diminta menyetujuinya lagi. Isinya ada di [`js/ketentuan.js`](js/ketentuan.js). Sebelum dipakai:
 - cocokkan isinya dengan keadaan dan aturan di instansi Anda. Teks bawaannya bukan nasihat hukum, jadi mintalah unit hukum atau petugas pelindungan data memeriksanya,
 - isi `WILAYAH_DATA` (lokasi server Supabase) dan, bila ada, `KONTAK_PRIVASI` di `js/config.js`. Kontak itu terlihat oleh siapa saja.
 

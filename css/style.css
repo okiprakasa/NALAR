@@ -270,6 +270,9 @@ mark { background: #ffe58a; color: #17233a; padding: 0 1px; border-radius: 2px; 
 .masuk-muka { position: relative; overflow: hidden; padding: clamp(28px, 4vw, 56px); background: var(--navy); color: #fff; }
 .masuk-muka .brand { position: relative; gap: 14px; font-size: 1.9rem; letter-spacing: -.01em; } .masuk-muka .brand img { width: 52px; height: 52px; }
 .masuk-muka p { position: relative; max-width: 15em; margin: 18px 0 0; font-size: 1.25rem; line-height: 1.4; color: #d3def0; text-wrap: balance; }
+/* Teksnya tidak menghalangi seretan ke gambar; geser tegak di HP tetap menggulir halaman */
+.masuk-muka :is(.brand, p) { pointer-events: none; user-select: none; }
+.masuk-gambar { border-radius: 50%; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; will-change: transform; } .masuk-gambar.dipegang { cursor: grabbing; }
 .masuk-gambar { position: absolute; width: max(108%, 94vh); max-width: none; left: 16%; top: 25%; }
 .masuk-isi { display: flex; flex-direction: column; width: 100%; max-width: 470px; margin: 0 auto; padding: 32px 28px 20px; }
 .masuk-wadah { margin: auto 0; } .masuk-wadah h1 { margin-bottom: .35em; } .masuk-wadah h1 + :is(.field, .notice) { margin-top: 20px; } .masuk-wadah p + :is(.field, .notice) { margin-top: 20px; }
@@ -279,6 +282,7 @@ mark { background: #ffe58a; color: #17233a; padding: 0 1px; border-radius: 2px; 
 .masuk-pilihan { display: flex; justify-content: space-between; gap: 12px; margin: 6px -8px 0; }
 .tautan { min-height: 44px; padding: 4px 8px; border: none; background: none; color: var(--link); } .tautan:hover { background: none; text-decoration: underline; }
 .masuk .credit { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 16px; margin: 20px 0 0; font-size: .85rem; color: var(--muted); } .credit b { color: var(--text); font-weight: 600; } .credit a { display: inline-flex; align-items: center; min-height: 44px; }
+.poin { display: grid; gap: 12px; margin: 18px 0; padding: 0; list-style: none; } .poin li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 12px; } .poin .icon { width: 22px; height: 22px; color: var(--primary); }
 .install { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
 .masuk .install button { width: 100%; }
 @media (prefers-reduced-motion: no-preference) {

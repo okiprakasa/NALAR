@@ -1,5 +1,5 @@
 // Isi halaman "Ketentuan dan privasi" (murni, tanpa DOM).
-// Ubah tanggal VERSI_KETENTUAN setiap kali maknanya berubah. Layanan luar baru wajib masuk PIHAK_KETIGA;
+// Ubah tanggal VERSI_KETENTUAN setiap kali maknanya berubah; semua pengguna lalu diminta menyetujuinya lagi saat membuka aplikasi. Layanan luar baru wajib masuk PIHAK_KETIGA;
 // tests/ketentuan.test.mjs gagal bila ada alamat luar di kode yang belum disebut di sini.
 export const VERSI_KETENTUAN = '2026-12-25';
 
@@ -14,12 +14,13 @@ export const PIHAK_KETIGA = [
 
 /** Isi halaman. `sari` = keterangan singkat di bawah judul, `ikon` = nama di ICON pada app.js. Teks = paragraf, larik = daftar butir, { tabel } = [judul kolom, ...baris]. */
 export const susunKetentuan = ({ wilayah = '', kontak = '' } = {}) => [
-  { id: 'ringkas', judul: 'Ringkasnya', ikon: ['book', 'users', 'ban', 'lock', 'spark'], isi: [[
+  { id: 'ringkas', judul: 'Ringkasnya', ikon: ['book', 'users', 'ban', 'lock', 'spark', 'alert'], isi: [[
     'NALAR dipakai untuk mencatat rapat dan perkembangan suatu topik. Isinya hanya untuk pengguna yang disetujui admin.',
     'Setiap pengguna yang disetujui bisa membaca semua topik dan rapat di sini. Belum ada pembatasan per topik.',
     'Jangan memasukkan naskah atau informasi yang bersifat rahasia atau terbatas.',
     'Notulen yang sudah disahkan dan jejak audit tidak bisa dihapus lewat aplikasi.',
     'Hasil AI dan hasil baca dokumen bisa keliru. Periksa dulu sebelum dipakai.',
+    'NALAR hanya alat bantu pencatatan, bukan pengganti sistem persuratan dan kearsipan resmi.',
   ]] },
   { id: 'ketentuan', judul: 'Ketentuan penggunaan', ikon: 'book', sari: 'Aturan memakai akun dan mengisi data', isi: [
     'Dalam halaman ini, "pengelola" ialah pihak yang menjalankan NALAR di alamat ini, dan "admin" ialah orang yang ditunjuknya untuk mengurus akun.',
@@ -45,7 +46,7 @@ export const susunKetentuan = ({ wilayah = '', kontak = '' } = {}) => [
   ]] },
   { id: 'privasi', judul: 'Data yang dicatat', ikon: 'data', sari: 'Jenis data, gunanya, dan dasar pemrosesannya', isi: [
     { tabel: [['Data', 'Isinya', 'Dipakai untuk'],
-      ['Akun', 'Nama, email, jabatan, unit, peran, tanggal mendaftar, dan versi ketentuan yang Anda setujui. Password disimpan layanan login dalam bentuk teracak dan tidak bisa dibaca admin.', 'Masuk ke aplikasi dan mengatur akses'],
+      ['Akun', 'Nama, email, jabatan, unit, peran, tanggal mendaftar, serta versi ketentuan yang Anda setujui dan waktunya. Password disimpan layanan login dalam bentuk teracak dan tidak bisa dibaca admin.', 'Masuk ke aplikasi dan mengatur akses'],
       ['Peserta rapat', 'Nama, jabatan, unit, kehadiran, usulan, sikap beserta alasannya, dan ucapan di transkrip. Orangnya belum tentu pengguna NALAR.', 'Menyusun notulen dan laporan'],
       ['Topik dan surat', 'Nomor, tanggal, hal, catatan, isu, peristiwa, tindak lanjut, dan penanggung jawabnya', 'Melacak perkembangan topik'],
       ['Paraf dan koreksi', 'Nama, waktu, dan catatan orang yang memberi paraf atau koreksi pada notulen', 'Membuktikan siapa yang sudah membaca atau membetulkan'],
@@ -53,7 +54,7 @@ export const susunKetentuan = ({ wilayah = '', kontak = '' } = {}) => [
       ['Jejak audit', 'Siapa mengubah apa dan kapan, termasuk isi sebelum diubah atau dihapus', 'Membuktikan keaslian catatan'],
       ['Pemakaian AI', 'Siapa memintanya, kapan, mesin yang dipakai, dan berhasil atau tidak', 'Menandai draf yang dibantu AI']] },
     'Status masuk Anda disimpan di browser supaya tidak perlu masuk berulang kali. Browser juga menyimpan data bahasa untuk membaca pindaian. NALAR tidak memasang iklan atau pelacak, dan tidak menjual data.',
-    'Dasar pemrosesan mengikuti Undang-Undang Nomor 27 Tahun 2022 tentang Pelindungan Data Pribadi (UU 27/2022) Pasal 20 ayat (2). Data akun diproses atas persetujuan yang diberikan saat mendaftar. Akun yang dibuat sebelum 25 Desember 2026 belum diminta menyetujui halaman ini; hubungi admin bila Anda berkeberatan. Untuk data rapat, pengelola yang menetapkan dasarnya, misalnya pelaksanaan tugas instansi.',
+    'Dasar pemrosesan mengikuti Undang-Undang Nomor 27 Tahun 2022 tentang Pelindungan Data Pribadi (UU 27/2022) Pasal 20 ayat (2). Data akun diproses atas persetujuan yang diberikan saat mendaftar, atau saat pertama kali masuk setelah ketentuan ini berlaku atau diperbarui. Bila tidak setuju, Anda bisa keluar dan menghubungi admin. Untuk data rapat, pengelola yang menetapkan dasarnya, misalnya pelaksanaan tugas instansi.',
   ] },
   { id: 'akses', judul: 'Siapa yang bisa melihat', ikon: 'users', sari: 'Hak pembaca, editor, dan admin', isi: [[
     'Pembaca bisa melihat semua topik, rapat, transkrip, dan file, serta data akun pengguna lain dan jejak audit.',
