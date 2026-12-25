@@ -2,7 +2,7 @@
 // Semua nomor, hal, dan tag di sini fiktif. Repo ini publik.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { bacaIsiNaskah, bacaKartu, bacaMetadata, lengkapiNaskah, jenisNaskah, kelompokTag, kunciNaskah, kunciUndangan, naskahTertutup, periksaGembok, rapiTag, tandaTenggat, yangDiganti } from '../js/naskah.js';
+import { bacaIsiNaskah, bacaKartu, bacaMetadata, lengkapiNaskah, jenisNaskah, kelompokTag, kunciNaskah, kunciUndangan, naskahMeragukan, naskahTertutup, periksaGembok, rapiTag, tandaTenggat, yangDiganti } from '../js/naskah.js';
 
 /** Pembanding ringkas dengan gaya expect */
 const expect = (a, pesan) => ({
@@ -196,6 +196,33 @@ Mohon Saudara dapat menyampaikan masukan tertulis sebelum tanggal 5 Januari 2027
       expect(bacaIsiNaskah(t)).toEqual({ tertutup: true, nomor: null, rujukan: [], tindak: [] });
     }
     expect(naskahTertutup(SURAT.replace('dibuka oleh', 'membahas data terbatas dan rahasia dagang'))).toBe(false);
+  });
+  /** Surat biasa yang panjang, lalu lampirannya. Letaknya jauh sesudah 4000 karakter pertama. */
+  const berlampiran = (lampiran) => `${SURAT}\n${'Uraian contoh tentang pupuk yang isinya biasa saja.\n'.repeat(120)}\n${lampiran}\nIsi lampiran contoh.`;
+  it('lampiran bertanda di tengah atau akhir dokumen ikut ditahan', () => {
+    for (const l of ['RAHASIA', 'TERBATAS', 'SANGAT RAHASIA', 'Rahasia', '- RAHASIA -', '[TERBATAS]', 'Segera dan Terbatas', 'Sangat Segera dan Rahasia', 'RISALAH RAPAT\n\nTERBATAS', 'KEMENTERIAN CONTOH\r\nTERBATAS\r\nRISALAH',
+      'Sifat : Rahasia', 'Sifat : Segera/Terbatas', 'SIFAT: TERBATAS', 'Sifat : sangat rahasia 4 Desember 2026', 'Sifat Sangat Rahasia', 'Sifat\n:\nTerbatas', 'Tingkat Keamanan : Terbatas', 'Sifat Surat : Rahasia Jakarta, 4 Desember 2026', 'Sifat Naskah Dinas : Terbatas Lampiran : 1', '(Rahasia)', 'RAHASIA.']) {
+      expect(naskahTertutup(berlampiran(l)), l).toBe(true);
+      expect(bacaIsiNaskah(berlampiran(l)).tertutup, l).toBe(true);
+    }
+  });
+  it('kalimat biasa di lampiran tidak ditahan dan tidak ditanyakan', () => {
+    for (const l of ['Pasokan pupuk contoh tahun ini sangat\nterbatas', 'Data itu bersifat\nrahasia\ndan dijaga pemiliknya.', 'Sifat pasokan yang terbatas menyebabkan harga naik.', 'Sifat kewenangan ini terbatas\npada pupuk contoh.',
+      'sifat terbatas', 'Terbatas pada pupuk contoh saja.', 'RAHASIA DAGANG', 'Rahasia dagang dijaga oleh pemiliknya.', 'PT Contoh Perseroan Terbatas', 'Rapat Terbatas']) {
+      expect([naskahTertutup(berlampiran(l)), naskahMeragukan(berlampiran(l))], l).toEqual([false, false]);
+    }
+  });
+  it('baris yang sangat panjang tidak membuat pemeriksaan macet', () => {
+    const mulai = performance.now();
+    for (const l of [`Sifat${' '.repeat(20000)}x`, `x${'-'.repeat(20000)}x`]) expect(naskahTertutup(berlampiran(l))).toBe(false);
+    expect(naskahTertutup(berlampiran(`Sifat${' '.repeat(20000)}: Rahasia`))).toBe(true);
+    assert.ok(performance.now() - mulai < 2000);
+  });
+  it('baris "Terbatas" yang belum tentu cap hanya ditanyakan', () => {
+    for (const l of ['Ketersediaan\nTerbatas', 'PERSEROAN\nTERBATAS', 'Risalah Rapat\nTERBATAS', 'Sangat Terbatas', '(Terbatas)', 'Sifat: kelarutan terbatas dalam air']) {
+      expect([naskahTertutup(berlampiran(l)), naskahMeragukan(berlampiran(l))], l).toEqual([false, true]);
+    }
+    expect(naskahMeragukan(berlampiran('Ketersediaan\nTerbatas\n\nRAHASIA'))).toBe(false);
   });
 });
 

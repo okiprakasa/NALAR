@@ -1,7 +1,7 @@
 // Uji pembaca dokumen: node --test tests/docparse.test.mjs
 // Semua nomor, nama, dan isi di sini fiktif. Repo ini publik.
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { after, describe, it } from 'node:test';
 import { classifyDocument, extractText, looksLikeTranscript, parseInvitation, parseTranscript, teksAcak } from '../js/docparse.js';
 import { bacaIsiNaskah } from '../js/naskah.js';
 
@@ -65,6 +65,74 @@ describe('naskah rahasia', () => {
     const t = 'a'.repeat(250_010);
     assert.equal((await extractText(file('a.txt', t))).text.length, 250_000);
     assert.equal((await extractText(file('a.txt', t), { maks: Infinity })).text.length, 250_010);
+  });
+});
+
+/** Pustaka CDN diganti tiruan. Tiap halaman PDF: teks, atau { teks, gambar } bila halamannya pindaian yang dibaca OCR. */
+describe('tanda rahasia di lampiran', () => {
+  const asli = { window: globalThis.window, document: globalThis.document };
+  after(() => { for (const [k, v] of Object.entries(asli)) { if (v === undefined) delete globalThis[k]; else globalThis[k] = v; } });
+  const ISI = 'Uraian contoh tentang pupuk yang isinya biasa saja.\n'.repeat(45);
+  const SURAT = `Nomor : S-1/CTH/2026\nSifat : Segera\nHal : Pupuk Contoh\n${ISI}`;
+  const DITAHAN = { text: '', note: 'Bertanda rahasia atau terbatas.', tertutup: true, pasti: true };
+  let dibacaOcr = 0;
+  const pasang = (window) => {
+    globalThis.window = window;
+    globalThis.document = { createElement: () => ({ getContext: () => ({}) }) };
+  };
+  const pdf = (...halaman) => {
+    let kini = null; dibacaOcr = 0;
+    const getPage = async (i) => {
+      const h = halaman[i - 1], { teks, gambar } = typeof h === 'string' ? { teks: h } : h;
+      return {
+        getTextContent: async () => ({ items: teks.split('\n').map((str, n) => ({ str, width: 100, transform: [1, 0, 0, 1, 50, 9000 - n * 12] })) }),
+        getOperatorList: async () => ({ fnArray: gambar === undefined ? [] : [1] }),
+        getViewport: () => ({ width: 600, height: 800 }), render: () => { kini = gambar; return { promise: Promise.resolve() }; },
+      };
+    };
+    pasang({
+      pdfjsLib: { GlobalWorkerOptions: {}, OPS: { paintImageXObject: 1 }, getDocument: () => ({ promise: Promise.resolve({ numPages: halaman.length, getPage, destroy() {} }) }) },
+      Tesseract: { createWorker: async () => ({ setParameters: async () => {}, recognize: async () => { dibacaOcr++; return { data: { text: kini } }; }, terminate: async () => {} }) },
+    });
+    return extractText(file('surat.pdf', ''));
+  };
+
+  it('PDF: tanda di halaman mana pun menahan seluruh berkas', async () => {
+    for (const l of [`RAHASIA\nRISALAH RAPAT CONTOH\n${ISI}`, `${ISI}TERBATAS`, `Nomor : R-1/CTH/2026\nSifat : Rahasia\n${ISI}`]) {
+      assert.deepEqual(await pdf(SURAT, ISI, l), DITAHAN);
+      assert.deepEqual(await pdf(SURAT, ISI, ISI, l, ISI), DITAHAN);
+    }
+  });
+  it('PDF: halaman biasa tetap dibaca, dan "Terbatas" yang meragukan ditanyakan', async () => {
+    const biasa = await pdf(SURAT, ISI, `Pasokan pupuk sangat\nterbatas\n${ISI}`);
+    assert.deepEqual([biasa.tertutup, biasa.pasti, biasa.note], [false, true, '']);
+    const ragu = await pdf(SURAT, ISI, `Ketersediaan\nTerbatas\n${ISI}`);
+    assert.deepEqual([ragu.tertutup, ragu.pasti, ragu.note, ragu.text.length > 0], [false, false, 'Ada tulisan "Terbatas" di dalamnya.', true]);
+  });
+  it('PDF pindaian: tanda pada teks halaman tidak hilang karena digantikan hasil OCR', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] }); // pembaca gambar baru dilepas setelah 15 detik
+    assert.deepEqual(await pdf(SURAT, ISI, { teks: 'RAHASIA', gambar: ISI }), DITAHAN);
+    assert.equal(dibacaOcr, 0);
+    assert.deepEqual(await pdf(SURAT, ISI, { teks: '', gambar: `${ISI}${ISI}RAHASIA` }), DITAHAN);
+    assert.equal(dibacaOcr, 1);
+    const acak = '!"#$ %&\'* +<=> ?@[]\n'.repeat(8);
+    assert.deepEqual(await pdf(SURAT, ISI, { teks: `RAHASIA\n${acak}`, gambar: ISI }), DITAHAN);
+  });
+  it('Word: baris tanda di tengah dokumen menahan seluruh berkas', async () => {
+    const docx = (value) => { pasang({ mammoth: { extractRawText: async () => ({ value }) }, JSZip: { loadAsync: async () => ({ files: {}, file: () => null }) } }); return extractText(file('surat.docx', '')); };
+    for (const l of ['RAHASIA', 'TERBATAS']) assert.deepEqual(await docx(`${SURAT}${ISI}\n\n${l}\n\nRISALAH RAPAT CONTOH\n\n${ISI}`), DITAHAN);
+    const biasa = await docx(`${SURAT}${ISI}\n\nPasokan pupuk contoh terbatas\n\n${ISI}`);
+    assert.deepEqual([biasa.tertutup, biasa.pasti], [false, true]);
+  });
+  it('Excel: "Terbatas" di isi tabel cukup ditanyakan, di mana pun letaknya', async () => {
+    const xlsx = (csv) => { pasang({ XLSX: { read: () => ({ SheetNames: ['Contoh'], Sheets: {} }), utils: { sheet_to_csv: () => csv } } }); return extractText(file('tabel.xlsx', '')); };
+    const baris = 'Pupuk contoh,Tersedia,100\n'.repeat(250);
+    for (const t of ['Terbatas', 'TERBATAS']) for (const csv of [`Pupuk,${t},5\n${baris}`, `${baris}Pupuk,${t},5`]) {
+      const r = await xlsx(csv);
+      assert.deepEqual([r.tertutup, r.pasti, r.note], [false, false, 'Ada tulisan "Terbatas" di dalamnya.']);
+    }
+    assert.deepEqual(await xlsx(`${baris}Surat contoh,Rahasia,5`), DITAHAN);
+    assert.equal((await xlsx(baris)).pasti, true);
   });
 });
 

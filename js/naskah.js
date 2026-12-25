@@ -234,8 +234,46 @@ const NOMOR_SURAT = new RegExp([
 ].join('|'), 'gi');
 const rapiRujukan = (s) => s.toUpperCase().replace(/\s+/g, '').replace(/[.-]+$/, '');
 const SIFAT_TERTUTUP = /^[ \t]*(?:sifat|klasifikasi keamanan|tingkat keamanan)[ \t]*:?[ \t]*(?:[^\n]{0,30}\b)?(?:rahasia|terbatas|konfidensial)\b|^[ \t]*(?:(?:sangat[ \t]+)?segera[ \t]+dan[ \t]+)?(?:sangat[ \t]+)?(?:rahasia|terbatas)[ \t]*$/im;
-/** Naskah yang di kepalanya tertulis rahasia atau terbatas. */
-export const naskahTertutup = (teks) => SIFAT_TERTUTUP.test(teks.slice(0, 4000));
+const LABEL_SIFAT = '(?:sifat|klasifikasi keamanan|tingkat keamanan)(?: (?:surat|naskah|dokumen|dinas)){0,2}';
+const BARIS_SIFAT = new RegExp(String.raw`^${LABEL_SIFAT}\s*(:?)\s*(?:.{0,30}\b)?(rahasia|terbatas|konfidensial)\b(.*)$`, 'i');
+const HANYA_LABEL = new RegExp(String.raw`^${LABEL_SIFAT}\s*:?$`, 'i');
+const CAP = /^(segera\s+dan\s+|sangat\s+segera\s+dan\s+)?(?:sangat\s+)?(rahasia|terbatas)$/i;
+/** Hiasan di sekitar cap, misalnya "- RAHASIA -" atau "[TERBATAS]". Cap yang tidak berhuruf besar semua hanya boleh berkurung. */
+const HIASAN = /^[\s\-–—=*#|"'()[\]]+|[\s\-–—=*#|"'()[\].]+$/g;
+const berhurufBesar = (s) => /^\p{Lu}/u.test(s);
+/**
+ * Tanda rahasia atau terbatas di seluruh teks, karena surat biasa bisa melampirkan risalah yang bertanda.
+ * Hasil: 'tertutup', 'ragu' (bisa jadi hanya isi tabel atau judul yang terpotong), atau null.
+ * Baris berawalan huruf kecil adalah sambungan kalimat ("... yang bersifat / terbatas"), bukan cap.
+ */
+function tandaDiIsi(teks) {
+  const baris = teks.split(/\r\n|[\n\r\f\u2028\u2029]/).map((b) => b.replace(/\s+/g, ' ').trim());
+  let ragu = false; let isiTerakhir = '';
+  for (const [i, b] of baris.entries()) {
+    const sebelum = isiTerakhir;
+    if (b && b !== ':') isiTerakhir = b;
+    const s = BARIS_SIFAT.exec(b);
+    if (s && berhurufBesar(b)) {
+      const tegas = berhurufBesar(s[2]), diUjung = !s[3].trim();
+      if (s[1] ? tegas || diUjung || !/terbatas/i.test(s[2]) : tegas && diUjung) return 'tertutup';
+      if (s[1]) ragu = true; // "Sifat: kelarutan terbatas dalam air" bukan sifat surat
+    }
+    if (b.length > 80) continue;
+    const polos = b.replace(HIASAN, ''), m = CAP.exec(polos);
+    if (!m || !berhurufBesar(polos)) continue;
+    const kapital = polos === polos.toUpperCase();
+    if (polos !== b && !kapital && !/^[([].*[)\]]$/.test(b)) continue;
+    if (m[2].toLowerCase() === 'rahasia' || m[1] || HANYA_LABEL.test(sebelum)) return 'tertutup';
+    // "PERSEROAN / TERBATAS" dan "Risalah Rapat / Terbatas" bisa berupa satu judul yang terpotong lebar halaman
+    if (kapital && !/\b(?:perseroan|rapat)$/i.test(baris[i - 1] ?? '')) return 'tertutup';
+    ragu = true;
+  }
+  return ragu ? 'ragu' : null;
+}
+/** Naskah yang di kepala atau di lampirannya tertulis rahasia atau terbatas. */
+export const naskahTertutup = (teks) => SIFAT_TERTUTUP.test(teks.slice(0, 4000)) || tandaDiIsi(teks) === 'tertutup';
+/** Ada baris "Terbatas" yang belum tentu cap. Pengguna yang memastikannya. */
+export const naskahMeragukan = (teks) => !naskahTertutup(teks) && tandaDiIsi(teks) === 'ragu';
 
 const UNIT = /^(?:direktorat|dit\.|subdirektorat|subdit|seksi|bagian|biro|sekretariat|kementerian|kemen\w+|badan|balai|kantor|kanwil|pusat|tim|inspektorat|lembaga|dinas|pt\b|asosiasi|perwakilan|bpdp|blbc|pelaksana|kepala|para\b|seluruh|masing-masing|[A-Z]{2,}\b)/i;
 const TUGAS = /^(.{2,140}?)\s+(?:akan|agar(?:\s+dapat)?|diminta(?:\s+(?:untuk|agar))?|perlu|wajib|harus|dimohon(?:\s+(?:untuk|agar))?|berkewajiban)\s+((?:segera\s+)?(?:me|ber|di)\p{L}{3,}.{5,})$/iu;

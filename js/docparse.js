@@ -4,7 +4,7 @@
 // Semua diproses di browser pengguna; tidak ada file yang dikirim ke pihak ketiga.
 // Uji: node --test tests/docparse.test.mjs
 // =====================================================================
-import { naskahTertutup } from './naskah.js';
+import { naskahMeragukan, naskahTertutup } from './naskah.js';
 
 const CDN = {
   pdfjs: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
@@ -44,7 +44,7 @@ export async function extractText(file, { maks = MAX_CHARS, lapor = () => {} } =
   let text = ''; let note = ''; let kepala = ''; let pasti = true; let tertutup = false;
   try {
     if (e === 'pdf') ({ text, note, pasti, tertutup } = await pdfText(file, lapor));
-    else if (e === 'docx') ({ text, kepala } = await docxText(file));
+    else if (e === 'docx') ({ text, kepala, tertutup } = await docxText(file));
     else if (e === 'pptx') text = await pptxText(file);
     else if (lembar) text = await xlsxText(file);
     else if (['txt', 'md', 'vtt', 'srt', 'json'].includes(e)) text = await file.text();
@@ -57,7 +57,7 @@ export async function extractText(file, { maks = MAX_CHARS, lapor = () => {} } =
   // Di salindia dan lembar kerja, "Terbatas" yang berdiri sendiri bisa hanya isi tabel, jadi cukup ditanyakan. "Rahasia" tetap ditolak.
   const isi = lembar ? text.replace(/[",]+/g, '\n') : text; const bisaTabel = lembar || e === 'pptx';
   if (tertutup || naskahTertutup(kepala) || naskahTertutup(bisaTabel ? isi.replace(/^[ \t]*terbatas[ \t]*$/gim, '') : isi)) return { text: '', note: 'Bertanda rahasia atau terbatas.', tertutup: true, pasti: true };
-  if (bisaTabel && naskahTertutup(isi)) { pasti = false; note = 'Ada tulisan "Terbatas" di dalamnya.'; }
+  if (naskahMeragukan(isi) || (bisaTabel && naskahTertutup(isi))) { pasti = false; note = [note, 'Ada tulisan "Terbatas" di dalamnya.'].filter(Boolean).join(' '); }
   if (text.length > maks) { text = text.slice(0, maks); note = [note, `Isi sangat panjang; hanya ${maks.toLocaleString('id-ID')} karakter pertama yang disimpan.`].filter(Boolean).join(' '); }
   return { text, note, tertutup: false, pasti: pasti && Boolean(text) };
 }
@@ -80,16 +80,20 @@ async function pdfText(file, lapor) {
   pdfjs.GlobalWorkerOptions.workerSrc = CDN.pdfjsWorker;
   const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
   try {
-    const pages = []; const perluOcr = [];
+    const pages = []; const semua = []; const perluOcr = [];
     for (let i = 1; i <= doc.numPages; i++) {
       const page = await doc.getPage(i);
       const teks = susunBaris((await page.getTextContent()).items);
       const acak = teksAcak(teks);
       if (acak || (teks.replace(KAKI_TTE, '').trim().length < 250 && await adaGambar(page, pdfjs.OPS))) perluOcr.push({ i, acak });
+      semua.push(teks);
       pages.push(acak ? '' : teks); // huruf acak tidak pernah disimpan
     }
-    let dariGambar = 0; let gagal = 0; let galat = ''; let ragu = false; let tertutup = false;
+    let dariGambar = 0; let gagal = 0; let galat = ''; let ragu = false;
+    // Diperiksa sebelum OCR, karena teks halaman yang memuat tandanya bisa dibuang (huruf acak) atau digantikan hasil OCR
+    let tertutup = naskahTertutup(semua.join('\n\n'));
     for (const [n, { i, acak }] of perluOcr.entries()) {
+      if (tertutup) break;
       if (n >= OCR_MAKS || galat) { gagal++; continue; }
       lapor(`membaca gambar halaman ${n + 1} dari ${Math.min(perluOcr.length, OCR_MAKS)}`);
       try {
@@ -172,9 +176,11 @@ async function docxText(file) {
     const xml = await zip.file(n).async('string');
     return [...paragrafXml(xml), ...[...xml.matchAll(/<v:textpath\b[^>]*\bstring="([^"]*)"/gi)].map((m) => m[1])].join('\n');
   }));
-  return { text: (await mammoth.extractRawText({ arrayBuffer: data })).value, kepala: kepala.join('\n') };
+  // Mammoth menyambung baris yang dipisah Shift+Enter ("RAHASIA" lalu "RISALAH" menjadi satu kata), jadi tandanya dicari juga di XML-nya
+  const badan = await zip.file('word/document.xml')?.async('string');
+  return { text: (await mammoth.extractRawText({ arrayBuffer: data })).value, kepala: kepala.join('\n'), tertutup: Boolean(badan) && naskahTertutup(paragrafXml(badan).join('\n\n')) };
 }
-const paragrafXml = (xml) => [...new DOMParser().parseFromString(xml, 'application/xml').getElementsByTagNameNS('*', 'p')]
+const paragrafXml = (xml) => [...new DOMParser().parseFromString(xml.replace(/<w:(?:br|cr)\b[^>]*\/>/g, '<w:t>\n</w:t>'), 'application/xml').getElementsByTagNameNS('*', 'p')]
   .map((p) => [...p.getElementsByTagNameNS('*', 't')].map((t) => t.textContent).join('').trim()).filter(Boolean);
 
 async function pptxText(file) {
