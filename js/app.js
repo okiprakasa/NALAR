@@ -386,7 +386,8 @@ function viewLogin() {
       mode !== 'login' ? h('a', { href: '#', onclick: (e) => { e.preventDefault(); mode = 'login'; draw(); } }, '← Kembali masuk')
         : h('a', { href: '#', onclick: (e) => { e.preventDefault(); mode = 'signup'; draw(); } }, 'Daftar akun baru'),
       mode === 'login' ? h('a', { href: '#', onclick: (e) => { e.preventDefault(); mode = 'reset'; draw(); } }, 'Lupa password?') : null),
-    mode === 'login' ? installButton() : null);
+    mode === 'login' ? installButton() : null,
+    h('p', { class: 'credit' }, 'Dikembangkan oleh ', h('b', null, 'Oki Matra Prakasa')));
     wrap.append(form);
   };
   draw();
