@@ -459,8 +459,10 @@ function mejaPutar() {
 /** Kerangka halaman sebelum masuk: sisi navy bergambar meja rapat, dan isian di sebelahnya (di HP: di bawahnya). */
 const kerangkaMasuk = (...isi) => h('div', { class: 'masuk' },
   h('header', { class: 'masuk-muka' }, mejaPutar(),
-    h('div', { class: 'brand' }, h('img', { src: 'assets/logo.png', alt: '' }), APP_NAME),
-    h('p', null, 'Notulen, Agenda, Laporan, dan Arsip Rapat')),
+    h('div', { class: 'brand' }, h('img', { src: 'assets/logo.png', alt: '' }), h('div', null, APP_NAME, h('small', null, 'Notulen, Agenda, Laporan, dan Arsip Rapat'))),
+    h('p', { class: 'slogan' }, 'Runut per topik, sampai jadi keputusan.'),
+    h('p', { class: 'slogan-isi' }, 'Ganti PIC di tengah jalan? Riwayat, arah, dan sisa pekerjaannya langsung terbaca.'),
+    h('ol', { class: 'alur', 'aria-label': 'Contoh alur satu topik' }, ['Surat', 'Rapat', 'Arahan', 'Keputusan'].map((x, i) => h('li', null, h('i', null, i === 3 ? icon('check') : null), x)))),
   h('main', { class: 'masuk-isi' }, isi,
     h('p', { class: 'credit' }, h('span', null, 'Dikembangkan oleh ', h('b', null, 'Oki Matra Prakasa')), h('a', { href: '#/ketentuan' }, 'Ketentuan dan privasi'))));
 

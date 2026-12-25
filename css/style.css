@@ -269,11 +269,18 @@ mark { background: #ffe58a; color: #17233a; padding: 0 1px; border-radius: 2px; 
 .masuk { min-height: 100vh; min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 10fr); background: var(--surface); }
 .masuk-muka { position: relative; overflow: hidden; padding: clamp(28px, 4vw, 56px); background: var(--navy); color: #fff; }
 .masuk-muka .brand { position: relative; gap: 14px; font-size: 1.9rem; letter-spacing: -.01em; } .masuk-muka .brand img { width: 52px; height: 52px; }
-.masuk-muka p { position: relative; max-width: 15em; margin: 18px 0 0; font-size: 1.25rem; line-height: 1.4; color: #d3def0; text-wrap: balance; }
+.masuk-muka .brand small { display: block; margin-top: 2px; font-size: .85rem; font-weight: 400; letter-spacing: 0; color: #d3def0; }
+.masuk-muka p { position: relative; margin: 0; text-wrap: balance; } .slogan { max-width: 13em; padding-top: 28px; font-size: clamp(1.6rem, 2.5vw, 2.1rem); font-weight: 700; line-height: 1.2; letter-spacing: -.015em; }
+.masuk-muka .slogan-isi { max-width: 27em; margin-top: 12px; line-height: 1.5; color: #d3def0; }
+/* Lini masa kecil: satu topik berjalan sampai keputusan */
+.alur { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); max-width: 380px; margin: 24px 0 0; padding: 0; list-style: none; font-size: .85rem; color: #d3def0; }
+.alur li { position: relative; } .alur li + li::before { content: ''; position: absolute; top: 10px; right: 100%; width: calc(100% - 22px); height: 2px; background: #5f83bf; }
+.alur i { display: grid; place-items: center; width: 22px; height: 22px; margin-bottom: 6px; } .alur i:empty::before { content: ''; width: 12px; height: 12px; border: 2px solid #a9c1ea; border-radius: 50%; }
+.alur li:last-child { font-weight: 600; color: #fff; } .alur li:last-child i { border-radius: 50%; background: var(--gold); color: #0d2d5e; } .alur .icon { width: 14px; height: 14px; stroke-width: 3; }
 /* Teksnya tidak menghalangi seretan ke gambar; geser tegak di HP tetap menggulir halaman */
-.masuk-muka :is(.brand, p) { pointer-events: none; user-select: none; }
+.masuk-muka :is(.brand, p, .alur) { pointer-events: none; user-select: none; }
 .masuk-gambar { border-radius: 50%; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; will-change: transform; } .masuk-gambar.dipegang { cursor: grabbing; }
-.masuk-gambar { position: absolute; width: max(108%, 94vh); max-width: none; left: 16%; top: 25%; }
+.masuk-gambar { position: absolute; width: max(108%, 94vh); max-width: none; left: 16%; top: max(42%, 350px); }
 .masuk-isi { display: flex; flex-direction: column; width: 100%; max-width: 470px; margin: 0 auto; padding: 32px 28px 20px; }
 .masuk-wadah { margin: auto 0; } .masuk-wadah h1 { margin-bottom: .35em; } .masuk-wadah h1 + :is(.field, .notice) { margin-top: 20px; } .masuk-wadah p + :is(.field, .notice) { margin-top: 20px; }
 .masuk .wajib { display: none; }
@@ -292,13 +299,14 @@ mark { background: #ffe58a; color: #17233a; padding: 0 1px; border-radius: 2px; 
 @media (max-width: 800px) {
   .masuk { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; background: var(--navy); }
   .masuk-muka { padding: 26px 20px clamp(40px, 9vh, 84px); } .masuk-muka .brand { gap: 12px; font-size: 1.6rem; } .masuk-muka .brand img { width: 44px; height: 44px; }
-  .masuk-muka p { max-width: 10.5em; margin-top: 10px; font-size: .95rem; }
+  .masuk-muka :is(.brand small, .slogan-isi, .alur) { display: none; } .slogan { max-width: clamp(8.4em, 100vw - 225px, 11em); /* tidak menimpa gambar meja */ padding-top: 12px; font-size: 1.1rem; line-height: 1.3; }
+  .masuk-muka .slogan { text-wrap: wrap; }
   .masuk-gambar { width: 340px; left: auto; right: -132px; top: -58px; }
   .masuk-isi { position: relative; max-width: none; margin-top: -20px; padding: 26px 20px 8px; border-radius: 22px 22px 0 0; background: var(--surface); }
   .masuk-wadah { width: 100%; max-width: 440px; margin: 0 auto auto; } .masuk .credit { flex-direction: column; margin-top: 10px; }
 }
 @media (max-width: 800px) and (max-height: 700px) {
-  .masuk-muka { padding: 18px 20px 36px; } .masuk-muka p { margin-top: 6px; line-height: 1.3; }
+  .masuk-muka { padding: 18px 20px 36px; } .slogan { padding-top: 8px; font-size: 1rem; }
   .masuk-isi { padding: 18px 20px 0; } .masuk .field { margin-bottom: 12px; } .masuk .install { margin-top: 6px; padding-top: 12px; } .masuk .credit { margin-top: 6px; }
 }
 
