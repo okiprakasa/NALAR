@@ -1,7 +1,7 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
 import { SUPABASE_URL, SUPABASE_ANON_KEY, APP_NAME, ORG_NAME, DOMAIN_EMAIL, WILAYAH_DATA, KONTAK_PRIVASI } from './config.js';
 import { VERSI_KETENTUAN, susunKetentuan } from './ketentuan.js';
-import { extractText, classifyDocument, parseInvitation, parseAttendance, parseTranscript, tanggalToISO } from './docparse.js';
+import { extractText, classifyDocument, bacaSurat, parseInvitation, parseAttendance, parseTranscript, tanggalToISO } from './docparse.js';
 import { bacaKartu, bacaMetadata, lengkapiNaskah, periksaGembok, kelompokTag, rapiTag, kunciNaskah, kunciUndangan, yangDiganti, naskahTertutup, bacaIsiNaskah, tandaTenggat } from './naskah.js';
 import { labelWaktu, rapikanPeristiwa, susunLiniMasa, tebakDokumen, tebakJudul } from './linimasa.js';
 import { reportFromData, reportPreview, reportDocx, lampiranTable } from './ndreport.js';
@@ -1281,12 +1281,13 @@ function drawer3D(all) {
 function tabLetters(T) {
   const { topic, letters, meetings } = T;
   const editable = isEditor();
+  const tambah = [btn([icon('upload'), 'Surat dari PDF'], () => lettersFromFiles(T)), btn('Isi manual', () => editLetter(topic.id).then((r) => r && rerender()).catch(showError))];
   if (!letters.length) return h('div', { class: 'card' }, h('h3', null, 'Kumpulkan surat dari Nadine'),
     editable ? [h('ol', { style: 'margin:0 0 12px;padding-left:20px' },
       h('li', null, 'Di Nadine, saring daftarnya: ikon corong, Filter, lalu gulir sampai Tag ND. Daftar hanya memuat satu tahun terakhir, jadi ubah rentang tanggalnya bila perlu.'),
       h('li', null, 'Blok kartu suratnya, lalu salin. Satu halaman berisi 10 kartu dan boleh disalin sekaligus.'),
-      h('li', null, 'Kembali ke halaman ini, lalu tekan Ctrl+V atau Cmd+V. Di HP, ketuk tombol di bawah.')),
-    h('div', { class: 'btn-row' }, btn([icon('letter'), 'Tempel dari Nadine'], () => pasteLetters({ topicId: topic.id }).catch(showError), 'btn-primary'), btn('Isi manual', () => editLetter(topic.id).then((r) => r && rerender()).catch(showError)))]
+      h('li', null, 'Kembali ke halaman ini, lalu tekan Ctrl+V atau Cmd+V. Di HP, ketuk Tempel dari Nadine di bawah.')),
+    h('div', { class: 'btn-row' }, btn([icon('letter'), 'Tempel dari Nadine'], () => pasteLetters({ topicId: topic.id }).catch(showError), 'btn-primary'), tambah)]
       : empty('Belum ada naskah.'));
 
   const byId = new Map(letters.map((l) => [l.id, l])); const byKey = new Map(letters.map((l) => [l.kunci, l]));
@@ -1317,9 +1318,8 @@ function tabLetters(T) {
     setKids(box, shown.length > 1 ? drawer3D(shown) : null, h('div', { class: 'card' }, shown.map(row)));
   };
   draw();
-  return h('div', null, present.length > 1 ? chips : null,
-    editable && nDisposisi ? h('p', { class: 'muted small no-print' }, `Tanggal surat pada ${nDisposisi} naskah belum diketahui, yang tampil tanggal disposisinya. Untuk melengkapi, buka naskahnya di Nadine, salin panel Metadata, lalu tempel di halaman ini.`) : null, box,
-    editable ? h('div', { class: 'btn-row no-print' }, btn('Isi manual', () => editLetter(topic.id).then((r) => r && rerender()).catch(showError))) : null);
+  return h('div', null, editable ? h('div', { class: 'btn-row no-print', style: 'margin-bottom:20px' }, tambah) : null, present.length > 1 ? chips : null,
+    editable && nDisposisi ? h('p', { class: 'muted small no-print' }, `Tanggal surat pada ${nDisposisi} naskah belum diketahui, yang tampil tanggal disposisinya. Untuk melengkapi, buka naskahnya di Nadine, salin panel Metadata, lalu tempel di halaman ini.`) : null, box);
 }
 
 /** files: membaca daftar file baris itu sebelum dihapus; filenya sendiri baru dihapus sesudahnya. */
@@ -1335,14 +1335,16 @@ const editOrDelete = (form, label, table, row, files) => new Promise((resolve, r
   formModal({ ...form, extra: () => (row ? h('div', { class: 'no-print' }, rowDelete(label, table, row.id, closeModals, resolve, files)) : null) }).then((r) => resolve(!!r), reject);
 });
 
+const isianNaskah = (wajibNomor) => [
+  { name: 'nomor', label: 'Nomor surat', required: wajibNomor, full: true }, { name: 'hal', label: 'Hal', type: 'textarea', rows: 2, required: true },
+  { name: 'tanggal', label: 'Tanggal', type: 'date' }, { name: 'jenis', label: 'Jenis', type: 'select', options: opts(L.letterKind) },
+  { name: 'asal', label: 'Disalin dari', type: 'select', options: opts(L.letterFrom) }, { name: 'urgensi', label: 'Urgensi', type: 'select', options: opts(L.letterUrgency) }];
 function editLetter(topicId, l) {
   return editOrDelete({
     title: l ? 'Ubah naskah' : 'Tambah naskah', lagi: !l, values: l || { jenis: 'lain', asal: 'masuk', urgensi: 'biasa', tanggal: todayISO() },
     intro: l ? null : 'Jangan mencatat naskah yang bersifat rahasia atau terbatas.',
     fields: [
-      { name: 'nomor', label: 'Nomor surat', required: !l?.nadine_id, full: true }, { name: 'hal', label: 'Hal', type: 'textarea', rows: 2, required: true },
-      { name: 'tanggal', label: 'Tanggal', type: 'date' }, { name: 'jenis', label: 'Jenis', type: 'select', options: opts(L.letterKind) },
-      { name: 'asal', label: 'Disalin dari', type: 'select', options: opts(L.letterFrom) }, { name: 'urgensi', label: 'Urgensi', type: 'select', options: opts(L.letterUrgency) },
+      ...isianNaskah(!l?.nadine_id),
       { name: 'note', label: 'Catatan', type: 'textarea', rows: 2 },
       l && 'lini_masa' in l ? { name: 'lini_masa', label: 'Tampilkan di lini masa', type: 'checkbox' } : null,
     ].filter(Boolean),
@@ -1353,6 +1355,85 @@ function editLetter(topicId, l) {
       if (error) throw error;
     },
   }, 'naskah ini dari topik', 'topic_letters', l);
+}
+/** Catat beberapa surat sekaligus dari filenya. Yang disimpan hanya isian yang diperiksa pengguna dan nomor surat rujukannya; file dan teksnya tidak. */
+function lettersFromFiles(T) {
+  const input = h('input', { type: 'file', multiple: true, accept: '.pdf,.docx,.txt' });
+  const body = h('div', null, h('p', { class: 'muted small' }, 'Nomor, hal, tanggal, dan jenis surat diisi dari isinya, lalu Anda periksa. Surat dibaca di perangkat ini; file dan teksnya tidak disimpan.'),
+    kotakFile(input, 'PDF, Word, atau TXT; boleh banyak sekaligus, satu file untuk satu surat, maks. 50 MB per file'));
+  const saveBtn = h('button', { type: 'button', class: 'btn-primary', disabled: true }, 'Simpan');
+  const ingat = h('span', { class: 'small hidden', style: 'margin-right:auto;align-self:center', role: 'status' }, 'Centang pernyataan di bagian bawah dulu.');
+  const shell = modalShell({ title: 'Surat dari PDF', body, wide: true, footer: [ingat, btn('Batal', () => shell.close()), saveBtn] });
+  let items = []; let simpan = false; let dipastikan = '';
+  const yakin = h('input', { type: 'checkbox', style: 'width:auto', onchange: () => segar() });
+  const pernyataan = h('div', { class: 'notice', style: 'margin:14px 0 0' });
+  /** Huruf dan angka yang sering tertukar saat membaca gambar disamakan, supaya salah baca satu huruf tidak membuat surat yang sama tercatat dua kali. */
+  const samar = (k) => k.replace(/[IL|]/g, '1').replace(/O/g, '0');
+  const kunci = (it) => (it.isian.nomor.value.trim() ? kunciNaskah(it.isian.nomor.value, null) : null);
+  /** Surat bernomor sama dilewati, baik yang sudah tercatat di topik ini maupun yang berulang di pilihan. */
+  const segar = () => {
+    const ada = new Map(T.letters.map((l) => [l.kunci, 'Surat bernomor ini sudah tercatat di topik ini, jadi dilewati.']));
+    for (const it of items) {
+      if (!it.isian) continue;
+      const k = kunci(it); it.ganda = it.on.checked && k ? ada.get(k) ?? '' : '';
+      if (it.on.checked && k && !it.ganda) ada.set(k, `Nomornya sama dengan ${it.file.name}, jadi dilewati.`);
+      const mirip = k && !it.ganda ? T.letters.find((l) => samar(l.kunci) === samar(k)) : null;
+      it.pesan.textContent = mirip ? `Mungkin sama dengan ${mirip.nomor} yang sudah tercatat. Periksa nomornya.` : it.ganda;
+    }
+    const dipakai = items.filter((it) => it.isian && it.on.checked && !it.ganda); const ragu = dipakai.filter((it) => !it.pasti);
+    // Pernyataan hanya berlaku untuk surat yang disebut saat dicentang; daftarnya berubah karena apa pun, centangnya dilepas
+    const daftar = ragu.map((it) => items.indexOf(it)).join(); if (daftar !== dipastikan) { yakin.checked = false; dipastikan = daftar; }
+    pernyataan.classList.toggle('hidden', !ragu.length); ingat.classList.toggle('hidden', !ragu.length || yakin.checked);
+    setKids(pernyataan, h('label', { style: 'display:flex;gap:8px;font-weight:500' }, yakin,
+      h('span', null, `Saya sudah memastikan ${ragu.length} surat ini tidak bertanda rahasia atau terbatas: ${ragu.map((it) => it.file.name).join('; ')}. Tandanya tidak bisa dipastikan otomatis; lihat keterangan di tiap surat.`)));
+    saveBtn.disabled = simpan || !dipakai.length || (ragu.length > 0 && !yakin.checked);
+    saveBtn.textContent = simpan ? 'Menyimpan…' : dipakai.length ? `Simpan ${dipakai.length} surat` : 'Simpan';
+    return dipakai;
+  };
+  const kartu = (it) => {
+    const nama = h('div', { class: 'meta-line', style: 'margin-bottom:8px' }, it.file.name);
+    if (it.error) return h('article', { class: 'letter' }, nama, h('p', { class: 'small', style: 'color:var(--bad);margin:0' }, it.error));
+    it.isian = {}; it.pesan = h('div', { class: 'small', style: 'color:var(--warn)', role: 'status' });
+    it.on = h('input', { type: 'checkbox', checked: !!(it.surat.nomor || it.surat.hal), style: 'width:auto', onchange: () => segar() });
+    const kosong = [!it.surat.nomor && 'nomor', !it.surat.hal && 'hal', !it.surat.tanggal && 'tanggal'].filter(Boolean);
+    const el = h('article', { class: 'letter' }, nama,
+      h('div', { class: 'form-grid' }, isianNaskah(true).map((f) => fieldEl(f, it.surat[f.name], it.isian))),
+      kosong.length ? h('div', { class: 'small', style: 'color:var(--warn)' }, `Tidak terbaca: ${kosong.join(', ')}. Lihat suratnya, lalu isi sendiri.`) : null,
+      it.note ? h('div', { class: 'small', style: 'color:var(--warn)' }, it.note) : null, it.pesan,
+      h('label', { class: 'small', style: 'display:flex;gap:8px;align-items:center;min-height:44px;font-weight:500' }, it.on, 'Catat surat ini'));
+    it.isian.nomor.addEventListener('input', () => segar());
+    return el;
+  };
+  input.addEventListener('change', async () => {
+    const files = [...input.files]; if (!files.length) return;
+    const status = h('div', { class: 'small', role: 'status' }, 'Membaca surat…');
+    setKids(body, h('div', { style: 'display:flex;gap:12px;align-items:center' }, h('div', { class: 'spinner' }), status));
+    items = [];
+    for (const [i, file] of files.entries()) {
+      if (!shell.backdrop.isConnected) return; // dialognya sudah ditutup
+      const lapor = (t) => { status.textContent = `Membaca ${i + 1}/${files.length}: ${file.name}${t ? ` (${t})` : ''}`; }; lapor();
+      if (file.size > 50 * 1024 * 1024) { items.push({ file, error: 'Melebihi 50 MB, jadi tidak dibaca.' }); continue; }
+      try {
+        const { text, note, tertutup, pasti } = await extractText(file, { lapor });
+        items.push(tertutup ? { file, error: PESAN_TERTUTUP } : { file, note, pasti, surat: { asal: 'masuk', ...bacaSurat(text) } });
+      } catch (e) { items.push({ file, error: errMsg(e) }); }
+    }
+    setKids(body, items.every((it) => it.error) ? null : h('div', { class: 'notice info' }, 'Cocokkan setiap isian dengan suratnya. Yang disimpan terlihat oleh semua pengguna yang disetujui, dan tercatat permanen di jejak audit.'), items.map(kartu), pernyataan);
+    segar();
+  });
+  saveBtn.addEventListener('click', async () => {
+    const rows = [];
+    try {
+      for (const it of segar()) {
+        for (const k of ['nomor', 'hal']) it.isian[k].value = it.isian[k].value.trim();
+        if (!Object.values(it.isian).every((el) => el.reportValidity())) return;
+        rows.push({ topic_id: T.topic.id, rujukan: it.surat.rujukan, ...tolakTertutup(Object.fromEntries(Object.entries(it.isian).map(([k, el]) => [k, el.value || null]))) });
+      }
+      simpan = true; segar();
+      const baru = await run(sb.from('topic_letters').upsert(rows, { onConflict: 'topic_id,kunci', ignoreDuplicates: true }).select('id'));
+      shell.close(); toast(baru.length < rows.length ? `${baru.length} surat dicatat, ${rows.length - baru.length} sudah ada` : `${baru.length} surat dicatat`, 'ok'); rerender();
+    } catch (e) { simpan = false; segar(); showError(e); }
+  });
 }
 function editTopicAction(topicId, a) {
   return editOrDelete({
@@ -2430,17 +2511,20 @@ async function tandaiKembar(items, meeting, topic) {
   }
 }
 
+/** Kotak untuk memilih atau menyeret file. */
+function kotakFile(input, keterangan) {
+  const drop = h('label', { class: 'dropzone' }, input, icon('upload'), h('b', null, 'Klik atau seret file ke sini'), h('div', { class: 'muted small' }, keterangan));
+  ['dragover', 'dragenter'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, () => drop.classList.remove('over')));
+  drop.addEventListener('drop', (e) => { e.preventDefault(); input.files = e.dataTransfer.files; input.dispatchEvent(new Event('change')); });
+  return drop;
+}
+
 /** Pilih file → baca → tinjau jenis. Mengembalikan daftar item atau null. topic: untuk dokumen topik; doc: untuk versi baru satu dokumen. */
 function pickAndAnalyze({ title, intro, meeting = null, topic = null, doc = null }) {
   return new Promise((resolve) => {
     const input = h('input', { type: 'file', multiple: !doc });
-    const drop = h('label', { class: 'dropzone' }, input,
-      icon('upload'),
-      h('b', null, 'Klik atau seret file ke sini'),
-      h('div', { class: 'muted small' }, `PDF (Nadine), Word, Excel, PowerPoint, TXT/VTT, foto — ${doc ? 'satu file' : 'boleh banyak sekaligus'}, maks. 50 MB${doc ? '' : ' per file'}`));
-    ['dragover', 'dragenter'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
-    ['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, () => drop.classList.remove('over')));
-    drop.addEventListener('drop', (e) => { e.preventDefault(); input.files = e.dataTransfer.files; input.dispatchEvent(new Event('change')); });
+    const drop = kotakFile(input, `PDF (Nadine), Word, Excel, PowerPoint, TXT/VTT, foto — ${doc ? 'satu file' : 'boleh banyak sekaligus'}, maks. 50 MB${doc ? '' : ' per file'}`);
     const body = h('div', null, intro ? h('div', { class: 'notice info' }, intro) : null, drop);
     let items = null;
     const saveBtn = h('button', { type: 'button', class: 'btn-primary', disabled: true }, 'Lanjutkan');

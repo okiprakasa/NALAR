@@ -26,7 +26,7 @@ export const tanggalDekat = (teks, hariIni) => {
 };
 /** Urutannya menentukan: undangan rapat pembahasan hasil tetap undangan, dan tanggapan atas permintaan tetap tanggapan. */
 const POLA = [
-  ['jadwal', /(?:perubahan|penyesuaian|ralat|penundaan|pembatalan|penjadwalan ulang)\s+(?:atas\s+)?(?:jadwal|waktu|tempat|tanggal|hari|undangan|rapat|pelaksanaan|kegiatan)|penjadwalan ulang|reschedule/i],
+  ['jadwal', /(?:perubahan|penyesuaian|ralat|penundaan|pembatalan|penjadwalan ulang)\s+(?:atas\s+)?(?:jadwal|waktu|tempat|tanggal|hari|undangan|rapat|sosialisasi|pelaksanaan|kegiatan)|penjadwalan ulang|reschedule/i],
   ['undangan', /undangan|panggilan rapat/i],
   ['tanggapan', /tanggapan|jawaban|balasan/i],
   ['permintaan', /permintaan|permohonan|mohon\b|usulan nama|penugasan/i],

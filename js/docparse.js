@@ -4,7 +4,7 @@
 // Semua diproses di browser pengguna; tidak ada file yang dikirim ke pihak ketiga.
 // Uji: node --test tests/docparse.test.mjs
 // =====================================================================
-import { naskahMeragukan, naskahTertutup } from './naskah.js';
+import { bacaIsiNaskah, jenisNaskah, naskahMeragukan, naskahTertutup } from './naskah.js';
 
 const CDN = {
   pdfjs: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
@@ -318,7 +318,9 @@ export function parseInvitation(raw) {
   }
   r.sifat = clean(flat.match(/Sifat\s*:?\s*([^\n]+)/i)?.[1]);
   r.lampiran = clean(flat.match(/Lampiran\s*:?\s*([^\n]+)/i)?.[1]);
-  const hal = flat.match(/\bHal\s*:?\s*([\s\S]*?)\n\s*(?:Y[ti]h\b\.?|Kepada|Tanggal\s*:|Sehubungan|Dengan hormat|Menindaklanjuti|Dalam rangka)/i);
+  // Label di awal baris didahulukan, supaya "kami sampaikan hal-hal sebagai berikut" tidak terbaca sebagai perihal
+  const akhirHal = String.raw`([\s\S]*?)\n\s*(?:Y[ti]h\b\.?|Yang terhormat|Kepada|Tanggal\s*:|Sehubungan|Dengan hormat|Menindaklanjuti|Dalam rangka)`;
+  const hal = flat.match(new RegExp(String.raw`^[ \t]*(?:Peri)?hal\b(?!-)\s*:?\s*${akhirHal}`, 'im')) ?? flat.match(new RegExp(String.raw`\bHal\b(?!-)\s*:?\s*${akhirHal}`, 'i'));
   r.hal = clean(hal?.[1]);
   // Penerima
   const yth = flat.match(/Y[ti]h\.?\s*:?\s*([\s\S]*?)\n\s*(?:Dari\s*:|Sehubungan|Dengan hormat|Dalam rangka|Menindaklanjuti|Berdasarkan|Bersama ini)/i);
@@ -384,6 +386,39 @@ export function parseInvitation(raw) {
   r.jenis = /NOTA DINAS/i.test(flat.slice(0, 600)) ? 'Nota Dinas' : /^\s*UND-|Nomor\s*:\s*UND-/im.test(flat) ? 'Undangan' : 'Surat';
   r.referensi = r.nomor ? `${r.jenis} Nomor ${r.nomor}${r.tanggal_surat ? ` tanggal ${r.tanggal_surat}` : ''}${r.hal ? ` hal ${r.hal}` : ''}` : null;
   return r;
+}
+
+/** Kepala peraturan: "INSTRUKSI MENTERI CONTOH / NOMOR 3 TAHUN 2026 / TENTANG / JUDUL". Judulnya berhenti di baris pembuka naskahnya. Hanya huruf besar, supaya peraturan yang dikutip di isi surat tidak ikut. */
+const KEPALA_ATURAN = /^[ \t]*((?:UNDANG-UNDANG|PERATURAN|KEPUTUSAN|INSTRUKSI)[A-Z ,\n]{0,120}?)\s+NOMOR\s*:?\s*([^\n]{1,60}?)\s+TENTANG\s+([\s\S]{5,600}?)\n\s*(?:DENGAN RAHMAT|D(?:ALAM RANGKA|alam rangka)|M(?:ENIMBANG|enimbang|ENGINGAT|engingat)|MENTERI|PRESIDEN|GUBERNUR|DIREKTUR|KEPALA|SEKRETARIS)\b/m;
+const JUDUL_KECIL = new Set(['dan', 'atau', 'di', 'ke', 'dari', 'yang', 'untuk', 'dengan', 'pada', 'atas', 'dalam', 'tentang', 'serta', 'oleh', 'sebagai', 'terhadap', 'kepada']);
+/** Judul peraturan berhuruf besar semua ditulis biasa. Singkatan tidak bisa dibedakan, jadi pengguna memeriksanya. */
+const judulBiasa = (s) => (/[a-z]/.test(s) ? s : s.toLowerCase().split(' ').map((k, i) => (i && JUDUL_KECIL.has(k) ? k : k.replace(/\p{L}/u, (c) => c.toUpperCase()))).join(' '));
+
+/** Tanggal surat hanya dari kepalanya: baris nomor, "Kota, tanggal", atau baris "Tanggal". Tanggal acara dan tanggal surat lain di isinya tidak ikut. */
+function tanggalKepala(teks) {
+  const kepala = teks.slice(0, 2500).split(/\n\s*(?:Sehubungan|Menindaklanjuti|Menanggapi|Dengan hormat|Dalam rangka|Berdasarkan|Bersama ini|Memperhatikan|Merujuk|Berkenaan|Dengan ini|Kami|Hari)\b|\n[^\n]*\bmengundang\b/i)[0];
+  const tgl = RE_TGL.source;
+  const kota = [...kepala.matchAll(new RegExp(`(?:^|\\s)(\\p{L}[\\p{L} ]{2,30}),\\s*(${tgl})[ \\t]*$`, 'gimu'))].find((m) => !/(?:senin|selasa|rabu|kamis|jum'?at|sabtu|minggu)$/i.test(m[1]))?.[2];
+  return tanggalToISO(RE_TGL.exec(barisNomor(kepala) ?? '')?.[0] ?? kota ?? new RegExp(`^[ \\t]*Tanggal\\s*:?\\s*(${tgl})`, 'im').exec(kepala)?.[1]);
+}
+
+/**
+ * Isian naskah dari teks surat: nomor, hal, tanggal, jenis, urgensi, dan nomor surat yang dirujuk. Yang tidak terbaca bernilai null.
+ * Teksnya sudah harus lewat extractText, yang menahan naskah rahasia atau terbatas.
+ */
+export function bacaSurat(teks) {
+  const p = parseInvitation(teks); const { rujukan } = bacaIsiNaskah(teks);
+  const nomor = p.nomor && !p.nomor.startsWith('[@') ? p.nomor.toUpperCase() : null;
+  const aturan = p.nomor ? null : KEPALA_ATURAN.exec(teks.slice(0, 4000));
+  if (aturan) {
+    const pada = /(?:ditetapkan|dikeluarkan)\s+di[^\n]*\s+pada\s+tanggal\s*:?\s*([^\n]+)/i.exec(teks);
+    return { nomor: `${judulBiasa(clean(aturan[1]).replace(/\s+REPUBLIK INDONESIA\b/i, ''))} Nomor ${judulBiasa(clean(aturan[2]))}`, hal: judulBiasa(clean(aturan[3])).slice(0, 600), tanggal: tanggalToISO(pada?.[1]), jenis: 'aturan', urgensi: 'biasa', rujukan };
+  }
+  const hal = p.hal?.slice(0, 600) || null; let jenis = hal ? jenisNaskah(hal) : 'lain';
+  // "Hal: Rapat Koordinasi" baru terbaca sebagai undangan dari isinya
+  if (jenis === 'lain' && p.tanggal && /\bmengundang\b|\bmengharapkan kehadiran\b|\bdimohon kehadiran\b/i.test(teks)) jenis = 'undangan';
+  const urgensi = /sangat segera|segera|penting/i.exec(p.sifat || '')?.[0].toLowerCase() ?? 'biasa';
+  return { nomor, hal, tanggal: tanggalKepala(teks), jenis, urgensi, rujukan };
 }
 
 /** Daftar hadir (ekspor aplikasi kehadiran Kemenkeu: No | Nama | Email | No. Hp | Unit | Jenis | Waktu) */

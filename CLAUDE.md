@@ -78,7 +78,7 @@ Sebelum push, panggil agen `peninjau` bila yang berubah:
 
 - `supabase/`. Bila `schema.sql` berubah, `uji-skema` harus lulus dulu.
 - `js/naskah.js`, serta `extractText` dan `pdfText` di `js/docparse.js`
-- alur simpan, finalisasi, dan paraf di `js/app.js`: panggilan `insert`, `update`, `upsert`, `delete`, `rpc`, atau `storage`, serta fungsi yang menyiapkan datanya (`finalize`, `reopen`, `doAck`, `addAmend`, `uploadSigned`, `saveReport`, `pickAndAnalyze`, `saveAnalyzedItems`, `saveTopicDocs`, `pasteLetters`, `readLetter`)
+- alur simpan, finalisasi, dan paraf di `js/app.js`: panggilan `insert`, `update`, `upsert`, `delete`, `rpc`, atau `storage`, serta fungsi yang menyiapkan datanya (`finalize`, `reopen`, `doAck`, `addAmend`, `uploadSigned`, `saveReport`, `pickAndAnalyze`, `saveAnalyzedItems`, `saveTopicDocs`, `lettersFromFiles`, `pasteLetters`, `readLetter`)
 
 Urutan periksa:
 

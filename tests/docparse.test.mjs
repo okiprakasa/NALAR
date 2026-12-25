@@ -2,7 +2,7 @@
 // Semua nomor, nama, dan isi di sini fiktif. Repo ini publik.
 import assert from 'node:assert/strict';
 import { after, describe, it } from 'node:test';
-import { classifyDocument, extractText, looksLikeTranscript, parseInvitation, parseTranscript, teksAcak } from '../js/docparse.js';
+import { bacaSurat, classifyDocument, extractText, looksLikeTranscript, parseInvitation, parseTranscript, teksAcak } from '../js/docparse.js';
 import { bacaIsiNaskah } from '../js/naskah.js';
 
 const file = (name, isi) => new File([isi], name);
@@ -159,5 +159,38 @@ describe('transkrip', () => {
     const pdf = Array.from({ length: 25 }, (_, i) => `00:${String(i + 10)} Budi: kata\n${'lanjutan kalimat contoh\n'.repeat(8)}`).join('');
     assert.equal(looksLikeTranscript(pdf), true);
     assert.equal(looksLikeTranscript(`Jadwal\n09:00 Pembukaan\n10:00 Paparan\n${'Uraian kegiatan contoh\n'.repeat(30)}`), false);
+  });
+});
+
+describe('isian naskah dari teks surat', () => {
+  const surat = (kepala, isi) => `KEMENTERIAN CONTOH\nJalan Contoh No. 2-4 Jakarta 10710\n${kepala}\nYth. Kepala Taman Baca\n${isi}\nDemikian disampaikan.`;
+  it('undangan bernomor klasifikasi, tanpa kata undangan di halnya', () => {
+    const r = bacaSurat(surat('Nomor :CTH.04/15/D.IV/11/2026 Jakarta, 12 November 2026\nSifat : Sangat Segera\nLampiran : 1 berkas\nHal : Rapat Koordinasi',
+      'Menindaklanjuti surat Nomor S-7/CTH/2026 tanggal 1 November 2026, kami mengundang Saudara pada:\nHari, tanggal : Kamis, 19 November 2026\nWaktu : 10.00 WIB s.d selesai'));
+    assert.deepEqual(r, { nomor: 'CTH.04/15/D.IV/11/2026', hal: 'Rapat Koordinasi', tanggal: '2026-11-12', jenis: 'undangan', urgensi: 'sangat segera', rujukan: ['S-7/CTH/2026'] });
+  });
+  it('konsep tanpa nomor dan tanggal tidak mengambil milik surat rujukannya', () => {
+    const r = bacaSurat('NOTA DINAS\nNOMOR [@NomorND]\nYth. : Ketua\nSifat : Biasa\nHal : Laporan Hasil Rapat Rak\nTanggal : [@TanggalND]\nSehubungan dengan undangan Nomor UND-1/CTH/2026 tanggal 8 September 2026, kami sampaikan laporan.');
+    assert.deepEqual([r.nomor, r.tanggal, r.jenis, r.rujukan], [null, null, 'hasil', ['UND-1/CTH/2026']]);
+  });
+  it('tanggal pada baris Tanggal dan bacaan yang kosong', () => {
+    assert.equal(bacaSurat('NOTA DINAS\nNOMOR ND-3/CTH/2026\nHal : Permintaan Data Rak\nTanggal : 4 Mei 2026\nSehubungan dengan hal itu').tanggal, '2026-05-04');
+    assert.deepEqual(bacaSurat(''), { nomor: null, hal: null, tanggal: null, jenis: 'lain', urgensi: 'biasa', rujukan: [] });
+  });
+  it('label Perihal, tanggal di baris sendiri, dan "hal-hal" di isi surat', () => {
+    const r = bacaSurat('ASOSIASI CONTOH\nJakarta, 8 Desember 2026\nNomor : 25/XII-CTH/2026\nPerihal : Penyampaian Hasil Rapat Rak\ndi Taman Baca\nKepada\nKetua\nDengan hormat,\nkami sampaikan hal-hal sebagai berikut:\n1. Rak baru.\nKepada pengurus');
+    assert.deepEqual([r.nomor, r.hal, r.tanggal, r.jenis], ['25/XII-CTH/2026', 'Penyampaian Hasil Rapat Rak di Taman Baca', '2026-12-08', 'hasil']);
+    assert.equal(bacaSurat('Nomor : S-4/CTH/2026 2 Mei 2026\nHal : Penundaan Sosialisasi Rak\nYang terhormat,\nKetua').jenis, 'jadwal');
+  });
+  it('peraturan yang dikutip dan tanggal acara tidak menimpa isian surat', () => {
+    const r = bacaSurat('NOTA DINAS\nNOMOR [@NomorND]\nYth. : Ketua\nHal : Usulan Rak\nTanggal : [@TanggalND]\nSesuai dengan\nPeraturan Menteri Contoh Nomor 5 Tahun 2024 tentang Penataan Rak, setiap\nkepala unit wajib menata rak.');
+    assert.deepEqual([r.nomor, r.hal, r.jenis], [null, 'Usulan Rak', 'lain']);
+    assert.notEqual(bacaSurat('Hal : Usulan Rak\nYth. Ketua\nSesuai dengan\nPeraturan Menteri Contoh Nomor 5 Tahun 2024 tentang Penataan Rak, setiap\nkepala unit wajib menata rak.').jenis, 'aturan');
+    assert.equal(bacaSurat('Jakarta, 1 November 2026\nNomor : S-5/CTH/2026\nHal : Rapat Rak\nYth. Ketua\nKami mengundang Saudara pada:\nTanggal : 19 November 2026').tanggal, '2026-11-01');
+    assert.equal(bacaSurat('Nomor : S-5/CTH/2026\nHal : Rapat Rak\nYth. Ketua\nDiadakan rapat pada\nWaktu : Kamis, 19 November 2026').tanggal, null);
+  });
+  it('peraturan dikenali dari kepalanya', () => {
+    const r = bacaSurat('INSTRUKSI MENTERI CONTOH\nREPUBLIK INDONESIA\nNOMOR 3 TAHUN 2026\nTENTANG\nPENAMBAHAN RAK PADA TAMAN BACA\nMENTERI CONTOH,\nDalam rangka rak\nDikeluarkan di Jakarta\npada tanggal 16 November 2026');
+    assert.deepEqual([r.nomor, r.hal, r.tanggal, r.jenis], ['Instruksi Menteri Contoh Nomor 3 Tahun 2026', 'Penambahan Rak pada Taman Baca', '2026-11-16', 'aturan']);
   });
 });
