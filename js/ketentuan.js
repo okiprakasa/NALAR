@@ -12,16 +12,16 @@ export const PIHAK_KETIGA = [
   { nama: 'Google (Gemini)', host: ['generativelanguage.googleapis.com'], guna: 'Menyusun draf dengan AI, hanya bila editor memintanya', data: 'Bahan rapat yang dipilih untuk disusun (lihat bagian AI)' },
 ];
 
-/** Isi halaman. Teks = paragraf, larik = daftar butir, { tabel } = [judul kolom, ...baris]. */
+/** Isi halaman. `sari` = keterangan singkat di bawah judul, `ikon` = nama di ICON pada app.js. Teks = paragraf, larik = daftar butir, { tabel } = [judul kolom, ...baris]. */
 export const susunKetentuan = ({ wilayah = '', kontak = '' } = {}) => [
-  { id: 'ringkas', judul: 'Ringkasnya', isi: [[
+  { id: 'ringkas', judul: 'Ringkasnya', ikon: ['book', 'users', 'ban', 'lock', 'spark'], isi: [[
     'NALAR dipakai untuk mencatat rapat dan perkembangan suatu topik. Isinya hanya untuk pengguna yang disetujui admin.',
     'Setiap pengguna yang disetujui bisa membaca semua topik dan rapat di sini. Belum ada pembatasan per topik.',
     'Jangan memasukkan naskah atau informasi yang bersifat rahasia atau terbatas.',
     'Notulen yang sudah disahkan dan jejak audit tidak bisa dihapus lewat aplikasi.',
     'Hasil AI dan hasil baca dokumen bisa keliru. Periksa dulu sebelum dipakai.',
   ]] },
-  { id: 'ketentuan', judul: 'Ketentuan penggunaan', isi: [
+  { id: 'ketentuan', judul: 'Ketentuan penggunaan', ikon: 'book', sari: 'Aturan memakai akun dan mengisi data', isi: [
     'Dalam halaman ini, "pengelola" ialah pihak yang menjalankan NALAR di alamat ini, dan "admin" ialah orang yang ditunjuknya untuk mengurus akun.',
     [
       'Pakai akun Anda sendiri dan jangan membagikan password. Beri tahu admin bila akun Anda diduga dipakai orang lain, atau bila Anda pindah tugas.',
@@ -33,7 +33,7 @@ export const susunKetentuan = ({ wilayah = '', kontak = '' } = {}) => [
     ],
     'Admin dapat mengubah peran atau mencabut akses akun yang tidak lagi berkepentingan atau melanggar ketentuan ini.',
   ] },
-  { id: 'penafian', judul: 'Penafian (disclaimer)', isi: [[
+  { id: 'penafian', judul: 'Penafian (disclaimer)', ikon: 'alert', sari: 'Batas kegunaan NALAR dan isinya', isi: [[
     'NALAR adalah alat bantu pencatatan. NALAR tidak menggantikan sistem persuratan dan kearsipan resmi, dan bukan aplikasi resmi suatu instansi kecuali pengelolanya menyatakan demikian.',
     'NALAR tidak terhubung ke Nadine. Data surat berasal dari teks atau file yang dimasukkan pengguna sendiri.',
     'Isi rapat, usulan, isu, dan posisi terkini adalah catatan penulisnya, bukan sikap resmi instansi. Bila berbeda dengan naskah dinas yang ditandatangani, naskah dinas itulah yang dipakai.',
@@ -43,7 +43,7 @@ export const susunKetentuan = ({ wilayah = '', kontak = '' } = {}) => [
     'Layanan bisa terhenti, dan data bisa hilang. Simpan dokumen penting juga di tempat resminya.',
     'Penafian ini tidak mengurangi hak Anda atau tanggung jawab pengelola menurut peraturan perundang-undangan.',
   ]] },
-  { id: 'privasi', judul: 'Data yang dicatat', isi: [
+  { id: 'privasi', judul: 'Data yang dicatat', ikon: 'data', sari: 'Jenis data, gunanya, dan dasar pemrosesannya', isi: [
     { tabel: [['Data', 'Isinya', 'Dipakai untuk'],
       ['Akun', 'Nama, email, jabatan, unit, peran, tanggal mendaftar, dan versi ketentuan yang Anda setujui. Password disimpan layanan login dalam bentuk teracak dan tidak bisa dibaca admin.', 'Masuk ke aplikasi dan mengatur akses'],
       ['Peserta rapat', 'Nama, jabatan, unit, kehadiran, usulan, sikap beserta alasannya, dan ucapan di transkrip. Orangnya belum tentu pengguna NALAR.', 'Menyusun notulen dan laporan'],
@@ -55,7 +55,7 @@ export const susunKetentuan = ({ wilayah = '', kontak = '' } = {}) => [
     'Status masuk Anda disimpan di browser supaya tidak perlu masuk berulang kali. Browser juga menyimpan data bahasa untuk membaca pindaian. NALAR tidak memasang iklan atau pelacak, dan tidak menjual data.',
     'Dasar pemrosesan mengikuti Undang-Undang Nomor 27 Tahun 2022 tentang Pelindungan Data Pribadi (UU 27/2022) Pasal 20 ayat (2). Data akun diproses atas persetujuan yang diberikan saat mendaftar. Akun yang dibuat sebelum 25 Desember 2026 belum diminta menyetujui halaman ini; hubungi admin bila Anda berkeberatan. Untuk data rapat, pengelola yang menetapkan dasarnya, misalnya pelaksanaan tugas instansi.',
   ] },
-  { id: 'akses', judul: 'Siapa yang bisa melihat', isi: [[
+  { id: 'akses', judul: 'Siapa yang bisa melihat', ikon: 'users', sari: 'Hak pembaca, editor, dan admin', isi: [[
     'Pembaca bisa melihat semua topik, rapat, transkrip, dan file, serta data akun pengguna lain dan jejak audit.',
     'Pembaca juga bisa memberi paraf pada notulen yang sudah disahkan. Nama dan waktunya terlihat oleh pengguna lain.',
     'Editor juga bisa menambah dan mengubah isi. Setelah notulen disahkan, editor hanya bisa menambahkan koreksi, pindaian bertanda tangan, dan perkembangan tindak lanjut.',
@@ -63,11 +63,11 @@ export const susunKetentuan = ({ wilayah = '', kontak = '' } = {}) => [
     'Pengelola database dapat mengakses data secara teknis untuk pemeliharaan.',
     'Orang yang belum masuk, atau yang akunnya belum disetujui, tidak bisa melihat isi rapat.',
   ]] },
-  { id: 'pihak-ketiga', judul: 'Layanan luar yang dipakai', isi: [
+  { id: 'pihak-ketiga', judul: 'Layanan luar yang dipakai', ikon: 'globe', sari: 'Siapa saja yang menerima data, dan data apa', isi: [
     { tabel: [['Layanan', 'Gunanya', 'Data yang diterima'], ...PIHAK_KETIGA.map((p) => [p.nama, p.guna, p.data])] },
     `Database dan file disimpan di server Supabase${wilayah ? ` di ${wilayah}` : ''}. Layanan lain juga dapat memproses data di luar Indonesia. UU 27/2022 Pasal 56 mengatur syarat pengiriman data pribadi ke luar negeri.`,
   ] },
-  { id: 'ai', judul: 'Penggunaan AI', isi: [
+  { id: 'ai', judul: 'Penggunaan AI', ikon: 'spark', sari: 'Yang dikirim ke penyedia AI, dan aturannya', isi: [
     'AI hanya berjalan bila editor menekan tombolnya. Membaca undangan, daftar hadir, dan pindaian dilakukan di perangkat Anda tanpa layanan AI luar.',
     'Yang dikirim ke penyedia AI:',
     [
@@ -85,7 +85,7 @@ export const susunKetentuan = ({ wilayah = '', kontak = '' } = {}) => [
     ],
     'Ketentuan penyedia di atas dibaca pada 25 Desember 2026 dan bisa berubah. Hasil AI selalu berupa draf: editor memeriksanya dan bertanggung jawab atas isi yang disimpan.',
   ] },
-  { id: 'simpan', judul: 'Lama penyimpanan dan penghapusan', isi: [[
+  { id: 'simpan', judul: 'Lama penyimpanan dan penghapusan', ikon: 'archive', sari: 'Yang bisa dan tidak bisa dihapus', isi: [[
     'Topik dan rapat yang belum pernah disahkan tersimpan sampai dihapus editor atau admin.',
     'Rapat yang pernah disahkan tidak bisa dihapus lewat aplikasi, supaya notulennya tetap bisa dibuktikan.',
     'Isi yang diubah atau dihapus tetap tersimpan di jejak audit, termasuk teks yang terbaca dari sebuah file. Filenya sendiri terhapus dari penyimpanan.',
@@ -93,11 +93,11 @@ export const susunKetentuan = ({ wilayah = '', kontak = '' } = {}) => [
     'Cadangan yang sudah diunduh admin berada di luar kendali aplikasi. Admin wajib menyimpannya dengan aman dan menghapusnya bila tidak diperlukan.',
     'Belum ada penghapusan otomatis. Masa simpan mengikuti ketentuan arsip yang berlaku bagi pengelola.',
   ]] },
-  { id: 'aman', judul: 'Keamanan', isi: [
+  { id: 'aman', judul: 'Keamanan', ikon: 'lock', sari: 'Cara data dilindungi, dan bila terjadi kebocoran', isi: [
     'Koneksi dienkripsi, akses diperiksa di database untuk setiap permintaan, file disimpan di tempat tertutup, dan notulen yang disahkan dikunci. Meski begitu, tidak ada sistem yang sepenuhnya aman.',
     'Bila terjadi kegagalan pelindungan data pribadi, pengelola wajib memberi tahu orang yang datanya terdampak dan lembaga yang berwenang paling lambat 3 x 24 jam, sesuai dengan UU 27/2022 Pasal 46 ayat (1).',
   ] },
-  { id: 'hak', judul: 'Hak Anda atas data pribadi', isi: [
+  { id: 'hak', judul: 'Hak Anda atas data pribadi', ikon: 'admin', sari: 'Melihat, membetulkan, dan meminta penghapusan', isi: [
     'UU 27/2022 Pasal 5 sampai dengan Pasal 13 memberi Anda hak, baik sebagai pengguna maupun sebagai peserta rapat yang dicatat. Di antaranya:',
     [
       'mengetahui siapa yang memproses data Anda, dasarnya, dan tujuannya;',
@@ -107,7 +107,7 @@ export const susunKetentuan = ({ wilayah = '', kontak = '' } = {}) => [
     ],
     'Sebagian hak itu dikecualikan untuk keperluan tertentu menurut UU 27/2022 Pasal 15. Nama, jabatan, dan unit di profil bisa Anda ubah sendiri. Kesalahan pada notulen yang sudah disahkan dibetulkan lewat koreksi. Permintaan penghapusan yang tidak bisa dilakukan lewat aplikasi ditangani pengelola di luar aplikasi, beserta penjelasan alasannya.',
   ] },
-  { id: 'kontak', judul: 'Pertanyaan dan perubahan', isi: [
+  { id: 'kontak', judul: 'Pertanyaan dan perubahan', ikon: 'chat', sari: 'Ke mana bertanya, dan bila ketentuan berubah', isi: [
     kontak ? `Pertanyaan, permintaan, atau laporan soal data pribadi dapat dikirim ke ${kontak}.` : 'Sampaikan pertanyaan, permintaan, atau laporan soal data pribadi kepada admin NALAR. Peserta rapat yang bukan pengguna dapat menyampaikannya lewat penyelenggara rapat.',
     'Ketentuan ini bisa diperbarui. Tanggal berlakunya tercantum di bagian atas halaman, dan perubahan yang penting diberitahukan admin kepada pengguna.',
   ] },

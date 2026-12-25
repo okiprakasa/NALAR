@@ -92,6 +92,14 @@ const ICON = {
   down: 'M6.5 9.5 12 15l5.5-5.5', left: 'M14.5 5.5 8 12l6.5 6.5', right: 'M9.5 5.5 16 12l-6.5 6.5',
   calendar: 'M4.5 6h15v13.5h-15ZM4.5 10.5h15M8.5 3.5v4M15.5 3.5v4', clock: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16ZM12 7.5V12l3 2',
   pin: 'M12 20.5c4-4.2 6-7.3 6-10.2a6 6 0 0 0-12 0c0 2.9 2 6 6 10.2ZM12 8.2a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z', lock: 'M6 11h12v8.5H6ZM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
+  eye: 'M2.5 12C5 7.5 8.3 5.5 12 5.5s7 2 9.5 6.5c-2.5 4.5-5.8 6.5-9.5 6.5S5 16.5 2.5 12ZM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z',
+  eyeOff: 'M4 4l16 16M9.5 5.8A9 9 0 0 1 12 5.5c3.7 0 7 2 9.5 6.5a16 16 0 0 1-2.7 3.5M6 7.5A16 16 0 0 0 2.5 12c2.5 4.5 5.8 6.5 9.5 6.5a9 9 0 0 0 3.8-.8M9.9 9.9a3 3 0 0 0 4.2 4.2',
+  book: 'M12 6.5C10 5 7 4.5 3.5 4.5V18c3.5 0 6.5.5 8.5 2 2-1.5 5-2 8.5-2V4.5C17 4.5 14 5 12 6.5ZM12 6.5V20',
+  alert: 'M12 4 21 19.5H3ZM12 10v4.5M12 17v.2', ban: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16ZM6.4 6.4l11.2 11.2',
+  data: 'M5 6.5c0-1.7 3.1-3 7-3s7 1.3 7 3-3.1 3-7 3-7-1.3-7-3ZM5 6.5v11c0 1.7 3.1 3 7 3s7-1.3 7-3v-11M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3',
+  users: 'M9 5a3.2 3.2 0 1 0 0 6.4A3.2 3.2 0 0 0 9 5ZM3 19c.5-3.2 2.8-4.7 6-4.7s5.5 1.5 6 4.7M15.5 5.3a3.2 3.2 0 0 1 0 5.9M17.5 14.7c2 .6 3.2 2 3.5 4.3',
+  globe: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16ZM4 12h16M12 4c2.5 2.3 3.5 5 3.5 8s-1 5.7-3.5 8c-2.5-2.3-3.5-5-3.5-8s1-5.7 3.5-8Z',
+  archive: 'M3.5 5h17v4h-17ZM5 9v10.5h14V9M10 13h4', chat: 'M4 5h16v11.5h-8.5L7 20v-3.5H4Z', logout: 'M10 4.5H5v15h5M9.5 12H20M16 8l4 4-4 4',
 };
 function icon(name) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -207,6 +215,15 @@ function modalShell({ title, body, footer, wide, asForm, onsubmit }) {
   return { backdrop, modal, close: () => backdrop.remove() };
 }
 
+/** Isian password dengan tombol mata untuk memeriksa ketikan. */
+function sandi(input) {
+  const b = h('button', { type: 'button', 'aria-label': 'Tampilkan password', 'aria-pressed': 'false', onclick: () => {
+    const tampak = input.type === 'password'; input.type = tampak ? 'text' : 'password';
+    b.setAttribute('aria-pressed', String(tampak)); b.setAttribute('aria-label', tampak ? 'Sembunyikan password' : 'Tampilkan password'); setKids(b, icon(tampak ? 'eyeOff' : 'eye'));
+  } }, icon('eye'));
+  return h('div', { class: 'sandi' }, input, b);
+}
+
 function fieldEl(f, val, inputs) {
   const id = `f_${String(f.name).replace(/\W+/g, '_')}_${Math.random().toString(36).slice(2, 7)}`;
   let input;
@@ -217,12 +234,13 @@ function fieldEl(f, val, inputs) {
   else input = h('input', { id, type: f.type || 'text', value: val ?? '', placeholder: f.placeholder, autocomplete: f.autocomplete, list: f.list });
   if (f.required) input.required = true;
   inputs[f.name] = input;
+  const kotak = f.type === 'password' ? sandi(input) : input;
   if (f.onchange) input.addEventListener('change', (e) => f.onchange(e, inputs));
   const full = f.full || f.type === 'textarea' || f.type === 'checkbox';
   return h('div', { class: 'field' + (full ? ' full' : '') },
     f.type === 'checkbox'
       ? h('label', { for: id, style: 'display:flex;gap:8px;align-items:flex-start;font-weight:500' }, input, h('span', null, f.label))
-      : [h('label', { for: id }, f.label, f.required ? ' *' : ''), input],
+      : [h('label', { for: id }, f.label, f.required ? h('span', { class: 'wajib' }, ' *') : null), kotak],
     f.hint ? h('div', { class: 'hint' }, f.hint) : null);
 }
 
@@ -352,46 +370,80 @@ function installButton() {
 
 /** Dibuka di tab baru supaya isian yang sedang diketik tidak hilang. */
 const termsLink = (teks, ke = '') => h('a', { href: `#/ketentuan${ke ? `?ke=${ke}` : ''}`, target: '_blank', rel: 'noopener' }, teks);
-/** Ketentuan, penafian, dan privasi. Bisa dibaca tanpa masuk. */
+/** Ketentuan, penafian, dan privasi. Bisa dibaca tanpa masuk. Di HP bagiannya terlipat, jadi daftarnya sekaligus daftar isi. */
 function viewTerms(params) {
-  const bagian = susunKetentuan({ wilayah: WILAYAH_DATA, kontak: KONTAK_PRIVASI });
-  const ke = (id) => document.getElementById(`kt-${id}`)?.scrollIntoView({ block: 'start' });
-  if (params.get('ke')) setTimeout(() => ke(params.get('ke')), 50);
+  const [ringkas, ...bagian] = susunKetentuan({ wilayah: WILAYAH_DATA, kontak: KONTAK_PRIVASI });
+  const lebar = matchMedia('(min-width: 1000px)').matches;
+  const ke = (id, halus = true) => {
+    const el = document.getElementById(`kt-${id}`); if (!el) return;
+    if (el.tagName === 'DETAILS') el.open = true;
+    el.scrollIntoView({ block: 'start', behavior: halus && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' });
+  };
+  if (params.get('ke')) setTimeout(() => ke(params.get('ke'), false), 50);
   const isi = (x) => {
     if (typeof x === 'string') return h('p', null, x);
     if (Array.isArray(x)) return h('ul', null, x.map((t) => h('li', null, t)));
     const [judul, ...baris] = x.tabel;
     return h('div', { class: 'table-wrap' }, h('table', null, h('thead', null, h('tr', null, judul.map((t) => h('th', null, t)))), h('tbody', null, baris.map((r) => h('tr', null, r.map((t) => h('td', null, t)))))));
   };
-  return h('div', { class: 'ketentuan' }, h('h1', null, 'Ketentuan dan privasi'),
-    h('p', { class: 'muted' }, `Berlaku sejak ${fmtDate(VERSI_KETENTUAN, false)}.`),
-    h('nav', { class: 'daftar-isi no-print', 'aria-label': 'Daftar isi' }, bagian.map((b) => h('a', { href: `#/ketentuan?ke=${b.id}`, onclick: (e) => { e.preventDefault(); ke(b.id); } }, b.judul))),
-    bagian.map((b) => h('section', { class: 'card', id: `kt-${b.id}` }, h('h2', null, b.judul), b.isi.map(isi))));
+  const lipatan = bagian.map((b) => h('details', { class: 'kt-bagian', id: `kt-${b.id}`, open: lebar },
+    h('summary', null, icon(b.ikon), h('div', null, h('h2', null, b.judul), h('small', null, b.sari)), icon('down')),
+    h('div', { class: 'kt-isi' }, b.isi.map(isi))));
+  const semua = btn('', () => { const buka = !lipatan.every((d) => d.open); lipatan.forEach((d) => { d.open = buka; }); }, 'btn-sm');
+  const namai = () => { semua.textContent = lipatan.every((d) => d.open) ? 'Tutup semua' : 'Buka semua'; };
+  namai(); lipatan.forEach((d) => d.addEventListener('toggle', namai));
+  const tautan = new Map(bagian.map((b) => [`kt-${b.id}`, h('a', { href: `#/ketentuan?ke=${b.id}`, onclick: (e) => { e.preventDefault(); ke(b.id); } }, b.judul)]));
+  // Menandai bagian yang sedang dibaca di daftar isi (layar lebar)
+  const pengamat = new IntersectionObserver((lihat) => {
+    const kini = lihat.find((x) => x.isIntersecting); if (!kini) return;
+    tautan.forEach((a, id) => { if (id === kini.target.id) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); });
+  }, { rootMargin: '-100px 0px -75% 0px' });
+  lipatan.forEach((d) => pengamat.observe(d));
+  return h('div', { class: 'ketentuan' },
+    h('h1', null, 'Ketentuan dan privasi'),
+    h('p', { class: 'muted' }, `Berlaku sejak ${new Date(`${VERSI_KETENTUAN}T00:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}`),
+    h('section', { class: 'kt-ringkas', id: 'kt-ringkas' }, h('h2', null, ringkas.judul),
+      h('ul', null, ringkas.isi[0].map((t, i) => h('li', null, icon(ringkas.ikon[i] || 'check'), h('span', null, t))))),
+    h('div', { class: 'kt-tata' },
+      h('nav', { class: 'daftar-isi no-print', 'aria-label': 'Daftar isi' }, [...tautan.values()]),
+      h('div', null, h('div', { class: 'kt-kepala no-print' }, h('h2', null, 'Selengkapnya'), semua), h('div', { class: 'card list' }, lipatan))));
 }
+window.addEventListener('beforeprint', () => document.querySelectorAll('.kt-bagian').forEach((d) => { d.open = true; }));
+
+/** Kerangka halaman sebelum masuk: sisi navy bergambar meja rapat, dan isian di sebelahnya (di HP: di bawahnya). */
+const kerangkaMasuk = (...isi) => h('div', { class: 'masuk' },
+  h('header', { class: 'masuk-muka' }, h('img', { class: 'masuk-gambar', src: 'assets/meja-rapat.svg', alt: '' }),
+    h('div', { class: 'brand' }, h('img', { src: 'assets/logo.png', alt: '' }), APP_NAME),
+    h('p', null, 'Notulen, Agenda, Laporan, dan Arsip Rapat')),
+  h('main', { class: 'masuk-isi' }, isi,
+    h('p', { class: 'credit' }, h('span', null, 'Dikembangkan oleh ', h('b', null, 'Oki Matra Prakasa')), h('a', { href: '#/ketentuan' }, 'Ketentuan dan privasi'))));
 
 function viewLogin() {
-  let mode = 'login';
-  const wrap = h('div', { class: 'center-screen' });
-  const draw = () => {
-    wrap.innerHTML = '';
+  let mode = 'login', email = '';
+  const wadah = h('div', { class: 'masuk-wadah' });
+  const pindah = (ke, kabar = '') => { mode = ke; draw(kabar); };
+  const tautan = (teks, ke) => h('button', { type: 'button', class: 'tautan', onclick: () => pindah(ke) }, teks);
+  const draw = (kabar = '') => {
     const inputs = {};
-    const fields = mode === 'login'
-      ? [{ name: 'email', label: 'Email', type: 'email', required: true, autocomplete: 'email', full: true },
-        { name: 'password', label: 'Password', type: 'password', required: true, autocomplete: 'current-password', full: true }]
-      : mode === 'signup'
-        ? [{ name: 'full_name', label: 'Nama lengkap', required: true, full: true },
-          { name: 'email', label: 'Email', type: 'email', required: true, autocomplete: 'email', full: true },
-          { name: 'password', label: 'Password (min. 8 karakter)', type: 'password', required: true, autocomplete: 'new-password', full: true },
-          { name: 'setuju', label: ['Saya sudah membaca dan menyetujui ', termsLink('Ketentuan dan privasi')], type: 'checkbox', required: true }]
-        : [{ name: 'email', label: 'Email', type: 'email', required: true, full: true }];
-    const submit = h('button', { type: 'submit', class: 'btn-primary', style: 'width:100%;justify-content:center' },
-      mode === 'login' ? 'Masuk' : mode === 'signup' ? 'Daftar' : 'Kirim tautan reset');
+    const isianEmail = { name: 'email', label: 'Email', type: 'email', required: true, autocomplete: 'email', placeholder: 'nama@contoh.go.id', full: true };
+    const { judul, sub, tombol, proses, fields } = {
+      login: { judul: 'Masuk', tombol: 'Masuk', proses: 'Memeriksa…',
+        fields: [isianEmail, { name: 'password', label: 'Password', type: 'password', required: true, autocomplete: 'current-password', full: true }] },
+      signup: { judul: 'Daftar akun baru', sub: 'Akun bisa dipakai setelah disetujui admin.', tombol: 'Daftar', proses: 'Mendaftarkan…',
+        fields: [{ name: 'full_name', label: 'Nama lengkap', required: true, autocomplete: 'name', full: true }, isianEmail,
+          { name: 'password', label: 'Password', type: 'password', required: true, autocomplete: 'new-password', full: true, hint: 'Minimal 8 karakter' },
+          { name: 'setuju', label: ['Saya sudah membaca dan menyetujui ', termsLink('Ketentuan dan privasi')], type: 'checkbox', required: true }] },
+      reset: { judul: 'Lupa password', sub: 'Tulis email akun Anda. Tautan untuk membuat password baru akan dikirim ke sana.', tombol: 'Kirim tautan', proses: 'Mengirim…', fields: [isianEmail] },
+    }[mode];
+    const submit = h('button', { type: 'submit', class: 'btn-primary' }, tombol);
+    // Kesalahan ditulis di dekat isian dan tetap tampak, supaya tidak terlewat seperti pesan singkat di pojok layar
+    const pesan = h('div', { role: 'alert' });
+    const salah = (teks) => setKids(pesan, h('div', { class: 'notice bad' }, teks));
     const form = h('form', {
-      class: 'card auth-card',
       onsubmit: async (e) => {
         e.preventDefault();
         const v = Object.fromEntries(Object.entries(inputs).map(([k, el]) => [k, el.value.trim()]));
-        submit.disabled = true;
+        setKids(pesan); submit.disabled = true; submit.textContent = proses;
         try {
           if (mode === 'login') {
             await run(sb.auth.signInWithPassword({ email: v.email, password: inputs.password.value }));
@@ -399,39 +451,37 @@ function viewLogin() {
             if (inputs.password.value.length < 8) throw new Error('Password minimal 8 karakter');
             const r = await run(sb.auth.signUp({ email: v.email, password: inputs.password.value,
               options: { data: { full_name: v.full_name, ketentuan: VERSI_KETENTUAN }, emailRedirectTo: location.origin + location.pathname } }));
-            if (!r.session) { toast('Pendaftaran berhasil. Cek email untuk konfirmasi, lalu tunggu persetujuan admin.', 'ok'); mode = 'login'; draw(); }
+            if (!r.session) pindah('login', 'Pendaftaran berhasil. Cek email untuk konfirmasi, lalu tunggu persetujuan admin.');
           } else {
             await run(sb.auth.resetPasswordForEmail(v.email, { redirectTo: location.origin + location.pathname }));
-            toast('Tautan reset password telah dikirim ke email Anda.', 'ok'); mode = 'login'; draw();
+            pindah('login', 'Tautan reset password telah dikirim ke email Anda.');
           }
-        } catch (err) { showError(err); } finally { submit.disabled = false; }
+        } catch (err) { console.error(err); salah(errMsg(err)); } finally { submit.disabled = false; submit.textContent = tombol; }
       },
     },
-    h('div', { class: 'brand' }, h('img', { src: 'assets/logo.png', alt: '' }), APP_NAME),
-    h('p', { class: 'acronym' }, 'Notulen, Agenda, Laporan, dan Arsip Rapat'),
-    fields.map((f) => fieldEl(f, '', inputs)),
-    submit,
-    h('div', { style: 'display:flex;justify-content:space-between;margin-top:14px;font-size:.88rem' },
-      mode !== 'login' ? h('a', { href: '#', onclick: (e) => { e.preventDefault(); mode = 'login'; draw(); } }, '← Kembali masuk')
-        : h('a', { href: '#', onclick: (e) => { e.preventDefault(); mode = 'signup'; draw(); } }, 'Daftar akun baru'),
-      mode === 'login' ? h('a', { href: '#', onclick: (e) => { e.preventDefault(); mode = 'reset'; draw(); } }, 'Lupa password?') : null),
-    mode === 'login' ? installButton() : null,
-    h('p', { class: 'credit' }, 'Dikembangkan oleh ', h('b', null, 'Oki Matra Prakasa'), h('br'), h('a', { href: '#/ketentuan' }, 'Ketentuan dan privasi')));
-    wrap.append(form);
+    h('h1', null, judul), sub ? h('p', { class: 'muted' }, sub) : null,
+    kabar ? h('div', { class: 'notice ok', role: 'status' }, kabar) : null,
+    fields.map((f) => fieldEl(f, f.name === 'email' ? email : '', inputs)),
+    pesan, submit,
+    mode === 'login' ? h('div', { class: 'masuk-pilihan' }, tautan('Daftar akun baru', 'signup'), tautan('Lupa password?', 'reset'))
+      : h('div', { class: 'masuk-pilihan' }, tautan([icon('left'), 'Kembali masuk'], 'login')));
+    inputs.email.addEventListener('input', () => { email = inputs.email.value; });
+    setKids(wadah, form, mode === 'login' ? installButton() : null);
+    // Di HP papan ketik menutupi separuh layar, jadi kursor hanya ditaruh otomatis di komputer
+    if (matchMedia('(pointer: fine)').matches) setTimeout(() => Object.values(inputs).find((el) => !el.value)?.focus(), 30);
   };
   draw();
-  return wrap;
+  return kerangkaMasuk(wadah);
 }
 
 function viewPending() {
-  return h('div', { class: 'center-screen' }, h('div', { class: 'card auth-card' },
-    h('h2', null, 'Akun menunggu persetujuan'),
+  return kerangkaMasuk(h('div', { class: 'masuk-wadah' },
+    h('h1', null, 'Akun menunggu persetujuan'),
     h('p', null, `Halo ${state.profile?.full_name || state.session.user.email}. Akun Anda sudah terdaftar, tetapi admin belum memberikan akses.`),
-    h('p', { class: 'muted small' }, 'Hubungi admin aplikasi untuk mengaktifkan akun Anda sebagai Pembaca atau Editor.'),
+    h('p', { class: 'muted' }, 'Hubungi admin aplikasi untuk mengaktifkan akun Anda sebagai Pembaca atau Editor.'),
     h('div', { class: 'btn-row' },
       btn('Cek ulang', async () => { await loadProfile(); route(); }, 'btn-primary'),
-      btn('Keluar', () => sb.auth.signOut())),
-    h('p', { class: 'credit' }, h('a', { href: '#/ketentuan' }, 'Ketentuan dan privasi'))));
+      btn('Keluar', () => sb.auth.signOut()))));
 }
 
 function askNewPassword() {
@@ -462,7 +512,7 @@ function layout(content, active) {
       h('div', { class: 'spacer' }),
       h('div', { class: 'user-chip' },
         h('span', { class: 'user-name' }, state.profile?.full_name || state.session.user.email, h('small', null, L.role[role()])),
-        btn('Keluar', () => sb.auth.signOut(), 'btn-sm')))),
+        btn('Keluar', () => sb.auth.signOut(), 'btn-sm')))), // di HP pindah ke halaman Profil
     h('main', null, content),
     active === 'terms' ? null : h('footer', { class: 'kaki no-print' }, h('a', { href: '#/ketentuan' }, 'Ketentuan dan privasi')));
 }
@@ -484,7 +534,10 @@ async function route({ keepScroll = false } = {}) {
   closeModals();
   if (!CONFIGURED) { $app.replaceChildren(viewSetup()); return; }
   if (/^#\/ketentuan(\?|$)/.test(location.hash) && !(state.session && isViewer())) {
-    $app.replaceChildren(h('main', null, h('p', { class: 'breadcrumb' }, h('a', { href: '#/' }, `← Kembali ke ${APP_NAME}`)), viewTerms(new URLSearchParams(location.hash.split('?')[1] || ''))));
+    $app.replaceChildren(h('header', { class: 'topbar umum' }, h('div', { class: 'topbar-inner' },
+      h('a', { class: 'brand', href: '#/' }, h('img', { class: 'brand-logo', src: 'assets/logo-mark.png', alt: '' }), h('span', null, APP_NAME, h('small', null, 'Arsip rapat'))),
+      h('div', { class: 'spacer' }), h('a', { class: 'btn btn-sm', href: '#/' }, state.session ? 'Kembali' : 'Halaman masuk'))),
+    h('main', null, viewTerms(new URLSearchParams(location.hash.split('?')[1] || ''))));
     labelTables($app); window.scrollTo(0, 0); return;
   }
   if (!state.session) { $app.replaceChildren(viewLogin()); return; }
@@ -500,7 +553,7 @@ async function route({ keepScroll = false } = {}) {
   const args = (path || '/').match(re).slice(1);
 
   if (!keepScroll) $app.replaceChildren(key === 'print' ? h('div', { class: 'center-screen' }, h('div', { class: 'spinner' }))
-    : layout(h('div', { class: 'center-screen', style: 'min-height:50vh' }, h('div', { class: 'spinner' })), key));
+    : layout(h('div', { class: 'kerangka', role: 'status', 'aria-label': 'Memuat' }, h('i'), h('i'), h('i'), h('i')), key));
   try {
     const content = await view(...args, params);
     if (seq !== routeSeq) return;
@@ -2124,7 +2177,7 @@ async function viewProfile() {
       h('dl', { class: 'kv' }, h('dt', null, 'Nama'), h('dd', null, p.full_name || '-'), h('dt', null, 'Email'), h('dd', null, p.email),
         h('dt', null, 'Jabatan'), h('dd', null, p.jabatan || '-'), h('dt', null, 'Unit'), h('dd', null, p.unit || '-'),
         h('dt', null, 'Peran'), h('dd', null, L.role[p.role]), h('dt', null, 'Terdaftar'), h('dd', null, fmtDT(p.created_at))),
-      h('div', { class: 'btn-row', style: 'margin-top:12px' }, btn('Ubah profil', edit, 'btn-primary'), btn('Ganti password', askNewPassword)),
+      h('div', { class: 'btn-row', style: 'margin-top:12px' }, btn('Ubah profil', edit, 'btn-primary'), btn('Ganti password', askNewPassword), btn([icon('logout'), 'Keluar'], () => sb.auth.signOut(), 'hanya-hp')),
       installButton()));
 }
 
