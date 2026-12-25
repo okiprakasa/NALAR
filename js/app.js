@@ -3,7 +3,8 @@ import { SUPABASE_URL, SUPABASE_ANON_KEY, APP_NAME, ORG_NAME, DOMAIN_EMAIL, WILA
 import { VERSI_KETENTUAN, susunKetentuan } from './ketentuan.js';
 import { extractText, classifyDocument, bacaSurat, parseInvitation, parseAttendance, parseTranscript, tanggalToISO } from './docparse.js';
 import { bacaKartu, bacaMetadata, lengkapiNaskah, periksaGembok, kelompokTag, rapiTag, kunciNaskah, kunciUndangan, yangDiganti, naskahTertutup, bacaIsiNaskah, tandaTenggat } from './naskah.js';
-import { labelWaktu, rapikanPeristiwa, susunLiniMasa, tebakDokumen, tebakJudul } from './linimasa.js';
+import { labelWaktu, rapikanPeristiwa, susunLiniMasa, tataJalur, tebakDokumen, tebakJudul } from './linimasa.js';
+import { cocok, penggal, terdekat } from './cari.js';
 import { reportFromData, reportPreview, reportDocx, lampiranTable } from './ndreport.js';
 
 // =====================================================================
@@ -16,7 +17,7 @@ const sb = CONFIGURED ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 const BUCKET = 'meeting-files';
 const $app = document.getElementById('app');
 const state = { session: null, profile: null, people: new Map(), userId: null, settings: {} };
-const ui = { tabs: {} };
+const ui = { tabs: {}, jalur: new Set() }; // jalur: topik yang animasi pembukanya sudah diputar
 document.title = APP_NAME;
 
 // =====================================================================
@@ -100,6 +101,7 @@ const ICON = {
   users: 'M9 5a3.2 3.2 0 1 0 0 6.4A3.2 3.2 0 0 0 9 5ZM3 19c.5-3.2 2.8-4.7 6-4.7s5.5 1.5 6 4.7M15.5 5.3a3.2 3.2 0 0 1 0 5.9M17.5 14.7c2 .6 3.2 2 3.5 4.3',
   globe: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16ZM4 12h16M12 4c2.5 2.3 3.5 5 3.5 8s-1 5.7-3.5 8c-2.5-2.3-3.5-5-3.5-8s1-5.7 3.5-8Z',
   archive: 'M3.5 5h17v4h-17ZM5 9v10.5h14V9M10 13h4', chat: 'M4 5h16v11.5h-8.5L7 20v-3.5H4Z', logout: 'M10 4.5H5v15h5M9.5 12H20M16 8l4 4-4 4',
+  play: 'M8 5.5v13L18.5 12Z', pause: 'M8.5 6v12M15.5 6v12', paste: 'M8.5 5.5H5.5v14h13v-14h-3M8.5 4h7v3.5h-7ZM9 12h6M9 15.5h4', filter: 'M4 5.5h16l-6.2 7.3v5.7l-3.6-1.8v-3.9Z',
 };
 function icon(name) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -189,6 +191,8 @@ function highlight(text, q) {
   out.push(text.slice(i));
   return out;
 }
+/** Seperti highlight, tetapi setiap kata ditandai sendiri-sendiri. */
+const tandai = (teks, q) => penggal(teks, q).map((x) => (x.kena ? h('mark', null, x.teks) : x.teks));
 function snippet(text, q, radius = 110) {
   if (!text) return '';
   const i = text.toLowerCase().indexOf(q.toLowerCase());
@@ -202,7 +206,9 @@ function snippet(text, q, radius = 110) {
 // =====================================================================
 function closeModals() { document.getElementById('modal-root').innerHTML = ''; }
 
-function modalShell({ title, body, footer, wide, asForm, onsubmit, onclose }) {
+/** Layar sentuh: isian tidak difokuskan otomatis bila papan ketiknya akan menutupi yang perlu dibaca dulu. */
+const layarSentuh = () => matchMedia('(pointer: coarse)').matches;
+function modalShell({ title, body, footer, wide, asForm, onsubmit, onclose, fokus }) {
   const backdrop = h('div', { class: 'modal-backdrop' });
   const tutup = () => { backdrop.remove(); onclose?.(); };
   const modal = h(asForm ? 'form' : 'div', { class: 'modal' + (wide ? ' wide' : ''), onsubmit },
@@ -212,7 +218,7 @@ function modalShell({ title, body, footer, wide, asForm, onsubmit, onclose }) {
   backdrop.append(modal);
   backdrop.addEventListener('keydown', (e) => { if (e.key === 'Escape') tutup(); });
   document.getElementById('modal-root').append(backdrop);
-  setTimeout(() => modal.querySelector('input:not([type=hidden]):not([type=file]),textarea,select')?.focus(), 30);
+  setTimeout(() => modal.querySelector(fokus || 'input:not([type=hidden]):not([type=file]),textarea,select')?.focus(), 30);
   return { backdrop, modal, close: () => backdrop.remove() };
 }
 
@@ -230,12 +236,13 @@ function fieldEl(f, val, inputs) {
   let input;
   if (f.type === 'textarea') input = h('textarea', { id, rows: f.rows || 4, placeholder: f.placeholder, value: val ?? '' });
   else if (f.type === 'select') input = h('select', { id, value: val ?? f.default ?? '' }, (f.options || []).map(([v, l]) => h('option', { value: v }, l)));
+  else if (f.type === 'sumber') input = h('input', { type: 'hidden', value: val ?? '' });
   else if (f.type === 'file') input = h('input', { id, type: 'file', accept: f.accept, multiple: f.multiple });
   else if (f.type === 'checkbox') input = h('input', { id, type: 'checkbox', checked: !!val, style: 'width:auto;margin-top:3px' });
   else input = h('input', { id, type: f.type || 'text', value: val ?? '', placeholder: f.placeholder, autocomplete: f.autocomplete, list: f.list });
   if (f.required) input.required = true;
   inputs[f.name] = input;
-  const kotak = f.type === 'password' ? sandi(input) : input;
+  const kotak = f.type === 'password' ? sandi(input) : f.type === 'sumber' ? pilihSumber(f, input, id, inputs) : input;
   if (f.onchange) input.addEventListener('change', (e) => f.onchange(e, inputs));
   const full = f.full || f.type === 'textarea' || f.type === 'checkbox';
   return h('div', { class: 'field' + (full ? ' full' : '') },
@@ -914,6 +921,7 @@ async function viewTopic(id, params) {
     const terbuka = T.issues.filter(isuTerbuka);
     const dekat = openActs.filter((a) => a.due_date).sort((a, b) => a.due_date.localeCompare(b.due_date)).slice(0, 3);
     return h('div', null,
+      journeyMap(T, decisions),
       positionCard(T, lastFinal ? { m: lastFinal, ke: mIndex.get(lastFinal.id) } : null),
       terbuka.length ? h('div', { class: 'card' },
         h('div', { class: 'card-head' }, h('h3', null, `Belum terjawab (${terbuka.length})`), h('a', { class: 'small no-print', href: `#/topic/${id}?tab=issues` }, 'Lihat semua isu')),
@@ -947,7 +955,7 @@ async function viewTopic(id, params) {
       { id: 'issues', label: 'Isu', count: T.siap ? T.issues.filter(isuTerbuka).length : null, render: () => (T.siap ? tabIssues(T) : lettersNotReady()) },
       { id: 'decisions', label: 'Keputusan', count: decisions.length, render: decisionTable },
       { id: 'actions', label: 'Tindak lanjut', count: openActs.length, render: actionTable },
-      { id: 'letters', label: 'Naskah & dokumen', count: letters ? T.letters.length + T.docs.length : null, render: () => h('div', null, T.siap ? documentCard(T) : null, T.siap && T.letters.length ? h('h3', null, 'Naskah') : null, letters ? tabLetters(T) : lettersNotReady()) },
+      { id: 'letters', label: 'Naskah & dokumen', count: letters ? T.letters.length + T.docs.length : null, render: () => tabBerkas(T, !!letters) },
       { id: 'people', label: 'Pihak terlibat', count: people.size, render: peopleTable },
     ]));
 }
@@ -963,10 +971,47 @@ function tolakTertutup(v) {
 }
 const lalu = (p) => p.then((r) => r && rerender()).catch(showError);
 
-/** Rapat atau surat yang menjadi sumber sebuah jawaban atau catatan isu. */
-const sourceField = (T, label) => ({ name: 'sumber', label, type: 'select', full: true, options: [['', '(tidak ada di daftar)'],
-  ...T.meetings.map((m, i) => [`m:${m.id}`, `Rapat ke-${i + 1}, ${fmtDate(m.meeting_date, false)}: ${short(m.title, 60)}`]).reverse(),
-  ...T.letters.map((l) => [`l:${l.id}`, `Naskah ${letterLabel(l)}${l.tanggal ? `, ${letterDate(l)}` : ''}: ${short(l.hal, 60)}`])] });
+/** Rapat atau surat yang menjadi sumber sebuah jawaban atau catatan isu. tanggal: nama isian tanggal yang dipakai untuk menyarankan yang berdekatan. */
+const sourceField = (T, label, tanggal) => ({ name: 'sumber', label, type: 'sumber', full: true, tanggal, baris: [
+  ...T.meetings.map((m, i) => ({ nilai: `m:${m.id}`, jenis: 'rapat', no: i + 1, judul: m.title, ket: `Rapat ke-${i + 1}`, waktu: fmtDate(m.meeting_date, false), tanggal: m.meeting_date })),
+  ...T.letters.map((l) => ({ nilai: `l:${l.id}`, jenis: 'naskah', judul: l.hal, ket: letterLabel(l), waktu: letterDate(l), tanggal: l.tanggal })),
+].sort((a, b) => (b.tanggal || '').localeCompare(a.tanggal || '')) });
+/** Pengganti kotak pilihan bawaan, yang di HP menutup layar dan memotong judul: dicari dengan mengetik, dikelompokkan per bulan. */
+function pilihSumber(f, input, id, inputs) {
+  const tombol = h('button', { type: 'button', id, class: 'pilih', 'aria-haspopup': 'dialog', onclick: () => buka() });
+  const isi = (x) => [h('span', { class: `pilih-tanda ${x.jenis}`, 'aria-hidden': 'true' }, x.no ?? icon('letter')),
+    h('span', { class: 'pilih-isi' }, h('b', null, x.judul), h('small', null, `${x.ket} · ${x.waktu}`))];
+  const tampil = () => { const x = f.baris.find((y) => y.nilai === input.value);
+    setKids(tombol, x ? isi(x) : h('span', { class: 'pilih-isi muted' }, f.baris.length ? 'Cari rapat atau naskah' : 'Belum ada rapat atau naskah'), icon(x ? 'down' : 'search')); };
+  const buka = () => {
+    let jenis = ''; let hasil = [];
+    const ambil = (nilai) => { input.value = nilai; tampil(); shell.close(); tombol.focus(); };
+    const baris = (x) => h('button', { type: 'button', class: 'pilih-baris', 'aria-pressed': String(x.nilai === input.value), onclick: () => ambil(x.nilai) },
+      isi({ ...x, judul: tandai(x.judul, cari.value), ket: x.ket }), x.nilai === input.value ? icon('check') : null);
+    const cari = h('input', { type: 'search', 'aria-label': 'Cari rapat atau naskah', placeholder: 'Judul, nomor, atau bulan', enterkeyhint: 'search', oninput: () => gambar(),
+      onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); if (hasil.length === 1) ambil(hasil[0].nilai); else cari.blur(); } } });
+    const chips = h('div', { class: 'btn-row', role: 'group', 'aria-label': 'Saring pilihan' }); const daftar = h('div', { class: 'pilih-daftar' });
+    const gambar = () => {
+      hasil = f.baris.filter((x) => (!jenis || x.jenis === jenis) && cocok(cari.value, x.judul, x.ket, x.waktu, x.tanggal ? fmtDate(x.tanggal) : null));
+      setKids(chips, [['', 'Semua'], ['rapat', 'Rapat'], ['naskah', 'Naskah']].map(([k, label]) => { const n = f.baris.filter((x) => !k || x.jenis === k).length;
+        return n ? h('button', { type: 'button', class: 'btn-sm chip' + (k === jenis ? ' on' : ''), 'aria-pressed': String(k === jenis), onclick: () => { jenis = k; gambar(); } }, `${label} (${n})`) : null; }));
+      const dekat = cari.value.trim() || hasil.length <= 5 ? [] : terdekat(hasil, inputs[f.tanggal]?.value);
+      let bulan = '';
+      setKids(daftar, dekat.length ? [h('h4', null, 'Paling dekat dengan tanggal yang Anda isi'), dekat.map(baris)] : null,
+        hasil.filter((x) => !dekat.includes(x)).map((x) => { const b = x.tanggal ? new Date(`${x.tanggal}T00:00:00`).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' }) : 'Tanpa tanggal';
+          const judul = b === bulan ? null : h('h4', null, b); bulan = b; return [judul, baris(x)]; }),
+        hasil.length ? null : empty('Tidak ada yang cocok. Coba satu kata saja, misalnya nama bulannya.'));
+      daftar.scrollTop = 0;
+    };
+    gambar();
+    const shell = modalShell({ title: 'Pilih rapat atau naskah', fokus: layarSentuh() ? '.modal-head button' : null, onclose: () => tombol.focus(),
+      body: [h('div', { class: 'pilih-kepala' }, h('div', { class: 'cari-kotak' }, icon('search'), cari), chips), daftar],
+      footer: input.value ? h('button', { type: 'button', onclick: () => ambil('') }, 'Kosongkan pilihan') : null });
+    shell.modal.classList.add('modal-pilih');
+  };
+  tampil();
+  return h('div', null, input, tombol);
+}
 const sourceOf = (x) => (x?.meeting_id ? `m:${x.meeting_id}` : x?.letter_id ? `l:${x.letter_id}` : '');
 const splitSource = ({ sumber, ...v }) => ({ ...v, meeting_id: sumber?.startsWith('m:') ? sumber.slice(2) : null, letter_id: sumber?.startsWith('l:') ? sumber.slice(2) : null });
 function sourceLink(T, x) {
@@ -986,19 +1031,19 @@ function issueLinks(T, kolom, id) {
 function timelineTab(T, meetingCard, graphic) {
   const { baris, tanpaTanggal } = susunLiniMasa({ meetings: T.meetings, letters: T.letters, events: T.events, documents: T.docs, undangan: new Set(T.meetingOf.keys()) });
   const editable = isEditor() && T.siap;
-  const kecil = (jenis, waktu, ...isi) => h('div', { class: `tl-item kecil ${jenis}` }, h('div', { class: 'tl-dot' }),
+  const kecil = (jenis, x, waktu, ...isi) => h('div', { class: `tl-item kecil ${jenis}`, id: 'tl-' + x.id }, h('div', { class: 'tl-dot' }),
     h('div', { class: 'tl-num' }, `${waktu} · ${L.timeline[jenis]}`), isi);
   const gambar = {
     rapat: (m) => meetingCard(m, T.meetings.indexOf(m)),
-    naskah: (l) => kecil('naskah', letterDate(l), h('a', { class: 'who', href: `#/topic/${T.topic.id}?tab=letters` }, l.hal), h('div', { class: 'meta-line' }, `${letterLabel(l)} · ${L.letterKind[l.jenis]}`), l.note ? h('div', { class: 'pre small' }, l.note) : null, issueLinks(T, 'letter_id', l.id)),
-    peristiwa: (e) => kecil('peristiwa', labelWaktu(e), h('div', { class: 'baris-isu' }, h('div', null, h('div', { class: 'pre' }, e.isi), e.sumber ? h('div', { class: 'meta-line' }, `Sumber: ${e.sumber}`) : null),
+    naskah: (l) => kecil('naskah', l, letterDate(l), h('a', { class: 'who', href: `#/topic/${T.topic.id}?tab=letters` }, l.hal), h('div', { class: 'meta-line' }, `${letterLabel(l)} · ${L.letterKind[l.jenis]}`), l.note ? h('div', { class: 'pre small' }, l.note) : null, issueLinks(T, 'letter_id', l.id)),
+    peristiwa: (e) => kecil('peristiwa', e, labelWaktu(e), h('div', { class: 'baris-isu' }, h('div', null, h('div', { class: 'pre' }, e.isi), e.sumber ? h('div', { class: 'meta-line' }, `Sumber: ${e.sumber}`) : null),
       editable ? btn('Ubah', () => lalu(editEvent(T, e)), 'btn-sm no-print') : null)),
     dokumen: (d) => { const f = T.files.find((x) => x.document_id === d.id);
-      return kecil('dokumen', fmtDate(d.tanggal, false), h('div', { class: 'who' }, d.judul), h('div', { class: 'meta-line' }, `${L.docKind[d.jenis]}${f ? ` · versi ${f.versi}` : ''}`), d.note ? h('div', { class: 'pre small' }, d.note) : null,
+      return kecil('dokumen', d, fmtDate(d.tanggal, false), h('div', { class: 'who' }, d.judul), h('div', { class: 'meta-line' }, `${L.docKind[d.jenis]}${f ? ` · versi ${f.versi}` : ''}`), d.note ? h('div', { class: 'pre small' }, d.note) : null,
         f ? h('div', { class: 'no-print', style: 'margin-top:4px' }, btn('Buka', () => openStored(f), 'btn-sm')) : null); },
   };
   const ada = Object.keys(L.timeline).filter((k) => baris.some((b) => b.jenis === k));
-  const box = h('div', { class: 'timeline' }); const chips = h('div', { class: 'btn-row', role: 'group', 'aria-label': 'Saring lini masa' }); let jenis = '';
+  const box = h('div', { class: 'timeline' }); const chips = h('div', { class: 'btn-row saring-lini', role: 'group', 'aria-label': 'Saring lini masa' }); let jenis = '';
   const draw = () => {
     setKids(chips, ada.length > 1 ? [['', 'Semua', baris.length], ...ada.map((k) => [k, L.timeline[k], baris.filter((b) => b.jenis === k).length])].map(([k, label, n]) => {
       const b = btn(`${label} (${n})`, () => { jenis = k; draw(); }, 'btn-sm chip' + (k === jenis ? ' on' : '')); b.setAttribute('aria-pressed', String(k === jenis)); return b;
@@ -1014,6 +1059,83 @@ function timelineTab(T, meetingCard, graphic) {
     ada.length > 1 || editable ? h('div', { class: 'card-head no-print' }, chips, editable ? btn('+ Peristiwa', () => lalu(editEvent(T))) : null) : null,
     baris.length ? box : h('div', { class: 'card' }, empty('Belum ada rapat atau catatan pada topik ini.')),
     tanpaTanggal ? h('p', { class: 'muted small' }, `${tanpaTanggal} catatan belum bertanggal, jadi tidak tampil di sini. Lihat tab Naskah & dokumen.`) : null);
+}
+/** Buka tab Lini masa tepat di satu kejadian. */
+function keLiniMasa(id) {
+  document.querySelector('.tabs button[data-id="journey"]')?.click();
+  if (!document.getElementById('tl-' + id)) document.querySelector('.saring-lini button')?.click(); // tertutup saringan: kembali ke Semua
+  const el = document.getElementById('tl-' + id); if (!el) return;
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1600);
+}
+/** Perjalanan topik sebagai satu garis berkelok. Titiknya diketuk, atau diputar dari awal; garis terisi sampai titik yang sedang dibaca. */
+const JALUR_MAX = 40;
+function journeyMap(T, decisions) {
+  const susun = (letters) => susunLiniMasa({ meetings: T.meetings, letters, events: T.events, documents: T.docs, undangan: new Set(T.meetingOf.keys()) }).baris;
+  let semua = susun([]); if (semua.length < 2) semua = susun(T.letters); // topik yang baru berisi surat tetap punya garis
+  if (semua.length < 2) return null;
+  const baris = semua.slice(-JALUR_MAX); const n = baris.length; const kini = todayISO();
+  const nanti = baris.findIndex((x) => x.tanggal > kini); const terakhir = nanti < 0 ? n - 1 : Math.max(0, nanti - 1);
+  const tenang = matchMedia('(prefers-reduced-motion: reduce)').matches; const pertama = !ui.jalur.has(T.topic.id);
+  const svgEl = (tag, attr) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in attr) e.setAttribute(k, attr[k]); return e; };
+  const svg = svgEl('svg', { 'aria-hidden': 'true' }); const lewat = svgEl('path', { class: 'jalur-lewat' }); const jalan = svgEl('circle', { class: 'jalur-jalan', r: 6 });
+  let pilih = pertama && !tenang ? 0 : terakhir; let panjang = []; let di = 0; let gerak = 0; let jadwal = 0; let lebar = 0;
+
+  const waktu = (x) => (x.jenis === 'peristiwa' ? labelWaktu(x.data) : x.jenis === 'naskah' ? letterDate(x.data) : fmtDate(x.tanggal, false));
+  const judul = (x) => ({ rapat: 'title', naskah: 'hal', peristiwa: 'isi', dokumen: 'judul' })[x.jenis];
+  const pendek = (x, i) => { const d = new Date(`${x.tanggal}T00:00:00`); const kasar = x.jenis === 'peristiwa' && x.data.ketelitian;
+    const tahunBaru = !i || baris[i - 1].tanggal.slice(0, 4) !== x.tanggal.slice(0, 4);
+    if (kasar === 'tahun') return x.tanggal.slice(0, 4);
+    return [d.toLocaleDateString('id-ID', kasar === 'bulan' ? { month: 'short' } : { day: 'numeric', month: 'short' }), tahunBaru ? h('small', null, x.tanggal.slice(0, 4)) : null]; };
+  const titik = baris.map((x, i) => h('button', { type: 'button', class: `jalur-titik ${x.jenis}${x.tanggal > kini ? ' nanti' : ''}`, 'aria-label': `${L.timeline[x.jenis]}, ${waktu(x)}: ${short(x.data[judul(x)], 90)}`, onclick: () => { berhenti(); ke(i); } },
+    h('i', null, x.jenis === 'rapat' ? T.meetings.indexOf(x.data) + 1 : null), h('span', null, pendek(x, i))));
+  const bidang = h('div', { class: 'jalur-bidang', role: 'group', 'aria-label': 'Titik perjalanan topik' }, svg, titik);
+  const info = h('div', { class: 'jalur-info' });
+  const mundur = h('button', { type: 'button', 'aria-label': 'Titik sebelumnya', onclick: () => { berhenti(); ke(pilih - 1); } }, icon('left'));
+  const maju = h('button', { type: 'button', 'aria-label': 'Titik berikutnya', onclick: () => { berhenti(); ke(pilih + 1); } }, icon('right'));
+  const putar = h('button', { type: 'button', class: 'jalur-putar', onclick: () => { if (jadwal) return berhenti(); if (pilih === n - 1) ke(0); mulai(); } });
+  const label = () => setKids(putar, icon(jadwal ? 'pause' : 'play'), jadwal ? 'Jeda' : 'Putar dari awal');
+  const berhenti = () => { clearTimeout(jadwal); jadwal = 0; label(); };
+  /** Diputar sendiri; berhenti bila halamannya ditinggalkan atau tabnya disembunyikan. */
+  const mulai = (jeda = 2600) => { clearTimeout(jadwal); jadwal = setTimeout(() => { if (!bidang.isConnected || !bidang.offsetWidth || pilih >= n - 1) return berhenti(); ke(pilih + 1); if (pilih < n - 1) mulai(jeda); else berhenti(); }, jeda); label(); };
+
+  const letak = (p) => { di = p; lewat.style.strokeDashoffset = panjang.at(-1) - p; const q = lewat.getPointAtLength(p); jalan.setAttribute('cx', q.x); jalan.setAttribute('cy', q.y); };
+  const ke = (i, lama = 520) => {
+    pilih = Math.max(0, Math.min(n - 1, i)); const x = baris[pilih];
+    titik.forEach((t, j) => { t.classList.toggle('dilewati', j <= pilih); t.classList.toggle('dipilih', j === pilih); if (j === pilih) t.setAttribute('aria-current', 'step'); else t.removeAttribute('aria-current'); });
+    mundur.disabled = pilih === 0; maju.disabled = pilih === n - 1;
+    const kep = x.jenis === 'rapat' ? decisions.filter((d) => d.meeting_id === x.data.id) : []; const teks = x.data[judul(x)];
+    const isi = x.jenis === 'rapat' ? kep[0]?.content || x.data.summary : x.jenis === 'peristiwa' ? null : x.data.note;
+    setKids(info, h('div', { class: 'jalur-isi' },
+      h('div', { class: 'meta-line' }, [x.jenis === 'rapat' ? `Rapat ke-${T.meetings.indexOf(x.data) + 1}` : L.timeline[x.jenis], waktu(x), x.tanggal > kini ? 'akan datang' : null].filter(Boolean).join(' · ')),
+      x.jenis === 'rapat' ? h('a', { class: 'who', href: `#/meeting/${x.data.id}` }, teks) : h('div', { class: 'who' }, short(teks, 180)),
+      isi ? h('p', { class: 'small' }, kep.length ? h('b', null, `${L.decisionKind[kep[0].kind]}: `) : null, short(isi, 150)) : null,
+      kep.length > 1 ? h('div', { class: 'meta-line' }, `dan ${kep.length - 1} keputusan atau kesimpulan lain`) : null),
+    h('button', { type: 'button', class: 'tautan', onclick: () => keLiniMasa(x.data.id) }, 'Lihat di lini masa', icon('right')));
+    if (!panjang.length) return;
+    cancelAnimationFrame(gerak); const dari = di; const tuju = panjang[pilih];
+    if (tenang || !lama) return letak(tuju);
+    const awal = performance.now(); const langkah = (t) => { const p = Math.min(1, Math.max(0, (t - awal) / lama)); letak(dari + (tuju - dari) * (1 - (1 - p) ** 3)); if (p < 1 && bidang.isConnected) gerak = requestAnimationFrame(langkah); };
+    gerak = requestAnimationFrame(langkah);
+  };
+  /** Letak titik mengikuti lebar layar; dihitung saat tabnya tampak dan setiap kali lebarnya berubah. */
+  const tata = () => {
+    const w = bidang.clientWidth; if (!w || w === lebar) return; const baru = !lebar; lebar = w;
+    const { titik: t, ruas, tinggi } = tataJalur(n, w); bidang.style.height = `${tinggi}px`; svg.setAttribute('width', w); svg.setAttribute('height', tinggi);
+    t.forEach((p, i) => { titik[i].style.left = `${p.x}px`; titik[i].style.top = `${p.y}px`; });
+    const batas = nanti < 0 ? n : Math.max(1, nanti);
+    const garis = [svgEl('path', { class: 'jalur-dasar', d: ruas.slice(0, batas).join('') })];
+    if (batas < n) garis.push(svgEl('path', { class: 'jalur-dasar nanti', d: `M${t[batas - 1].x} ${t[batas - 1].y}${ruas.slice(batas).join('')}` }));
+    svg.replaceChildren(...garis, lewat, jalan);
+    panjang = ruas.map((_, i) => { lewat.setAttribute('d', ruas.slice(0, i + 1).join('')); return i ? lewat.getTotalLength() : 0; });
+    lewat.style.strokeDasharray = panjang.at(-1);
+    if (baru && pertama && !tenang) { ui.jalur.add(T.topic.id); letak(0); setTimeout(() => { if (pilih === 0 && !jadwal) ke(terakhir, Math.min(2400, 500 + terakhir * 130)); }, 450); } else { cancelAnimationFrame(gerak); letak(panjang[pilih]); }
+  };
+  ke(pilih, 0); label(); new ResizeObserver(tata).observe(bidang);
+  const ada = Object.keys(L.timeline).filter((k) => baris.some((x) => x.jenis === k));
+  return h('section', { class: 'card jalur no-print', 'aria-label': 'Perjalanan topik' },
+    h('div', { class: 'card-head' }, h('h3', null, 'Perjalanan topik'), ada.length > 1 ? h('div', { class: 'jalur-kunci' }, ada.map((k) => h('span', { class: k }, h('i'), L.timeline[k]))) : null),
+    semua.length > n ? h('p', { class: 'muted small' }, `${n} kejadian terakhir. ${semua.length - n} yang lebih lama ada di tab Lini masa.`) : null,
+    bidang, info, h('div', { class: 'jalur-tombol' }, mundur, putar, maju));
 }
 function editEvent(T, e) {
   return editOrDelete({
@@ -1089,7 +1211,7 @@ function closeIssue(T, i) {
   return formModal({
     title: 'Jawaban isu', wide: true, intro: i.pertanyaan, values: isuTerbuka(i) ? { status: 'terjawab', ditutup_pada: todayISO() } : { ...i, sumber: sourceOf(i) },
     fields: [{ name: 'status', label: 'Hasil', type: 'select', options: opts(L.issueStatus).filter(([k]) => ['terjawab', 'gugur'].includes(k)) }, { name: 'ditutup_pada', label: 'Tanggal', type: 'date', required: true },
-      { name: 'jawaban', label: 'Jawabannya, atau alasan tidak relevan lagi', type: 'textarea', rows: 4, required: true }, sourceField(T, 'Sumber jawaban (boleh dikosongkan)')],
+      { name: 'jawaban', label: 'Jawabannya, atau alasan tidak relevan lagi', type: 'textarea', rows: 4, required: true }, sourceField(T, 'Sumber jawaban (boleh dikosongkan)', 'ditutup_pada')],
     onSubmit: (v) => run(sb.from('topic_issues').update(splitSource(tolakTertutup(v))).eq('id', i.id)).then(() => true),
   });
 }
@@ -1115,13 +1237,53 @@ function reopenIssue(T, i) {
 function editIssueNote(T, i, n) {
   return editOrDelete({
     title: n ? 'Ubah catatan' : 'Tambah catatan', values: n ? { ...n, sumber: sourceOf(n) } : { tanggal: todayISO() }, intro: i.pertanyaan,
-    fields: [{ name: 'tanggal', label: 'Tanggal', type: 'date', required: true }, sourceField(T, 'Dibahas di (boleh dikosongkan)'), { name: 'isi', label: 'Perkembangannya', type: 'textarea', rows: 4, required: true }],
+    fields: [{ name: 'tanggal', label: 'Tanggal', type: 'date', required: true }, sourceField(T, 'Dibahas di (boleh dikosongkan)', 'tanggal'), { name: 'isi', label: 'Perkembangannya', type: 'textarea', rows: 4, required: true }],
     onSubmit: (v) => { const x = splitSource(tolakTertutup(v)); return run(n ? sb.from('topic_issue_notes').update(x).eq('id', n.id) : sb.from('topic_issue_notes').insert({ ...x, topic_id: T.topic.id, issue_id: i.id })).then(() => true); },
   }, 'catatan ini', 'topic_issue_notes', n);
 }
 
+/** Isi tab Naskah & dokumen: satu kotak cari untuk keduanya, lalu daftar dokumen dan daftar naskah. */
+function tabBerkas(T, siapNaskah) {
+  const s = { q: '', jenis: '' }; // jenis: '' semua, 'd' atau 'n' satu golongan, 'd:aturan' atau 'n:undangan' satu jenis
+  const cocokJenis = (gol, x) => !s.jenis || s.jenis === gol || s.jenis === `${gol}:${x.jenis}`;
+  const bagian = [T.siap ? documentCard(T, s, cocokJenis) : null, siapNaskah ? tabLetters(T, s, cocokJenis) : { el: lettersNotReady() }].filter(Boolean);
+  const total = T.letters.length + T.docs.length;
+  if (total < 4) { bagian.forEach((b) => b.gambar?.()); return h('div', null, bagian.map((b) => b.el)); }
+  const hasil = h('p', { class: 'muted small', role: 'status' }); const kosong = h('div', { class: 'card hidden' });
+  const gambar = () => {
+    const n = bagian.reduce((a, b) => a + (b.gambar?.() ?? 0), 0); const disaring = s.q.trim() || s.jenis;
+    hasil.textContent = disaring && n ? `${n} dari ${total} ditemukan` : ''; hasil.classList.toggle('hidden', !hasil.textContent);
+    kosong.classList.toggle('hidden', n > 0);
+    setKids(kosong, empty('Tidak ada judul, nomor, atau nama file yang cocok.'), s.q.trim() ? h('p', { style: 'text-align:center' }, h('a', { href: `#/search?q=${encodeURIComponent(s.q.trim())}` }, `Cari "${short(s.q.trim(), 40)}" di isi semua file dan rapat`)) : null);
+  };
+  const pilihan = (gol, nama, label, isi) => { const ada = Object.keys(label).filter((k) => isi.some((x) => x.jenis === k));
+    return isi.length ? h('optgroup', { label: nama }, h('option', { value: gol }, `Semua ${nama.toLowerCase()} (${isi.length})`), ada.length > 1 ? ada.map((k) => h('option', { value: `${gol}:${k}` }, `${label[k]} (${isi.filter((x) => x.jenis === k).length})`)) : null) : null; };
+  const jenis = h('select', { 'aria-label': 'Saring menurut jenis', onchange: () => { s.jenis = jenis.value; gambar(); } }, h('option', { value: '' }, 'Semua jenis'), pilihan('d', 'Dokumen', L.docKind, T.docs), pilihan('n', 'Naskah', L.letterKind, T.letters));
+  const cari = h('input', { type: 'search', 'aria-label': 'Cari naskah dan dokumen', placeholder: 'Cari judul, nomor, atau tanggal', enterkeyhint: 'search', oninput: () => { s.q = cari.value; gambar(); }, onkeydown: (e) => { if (e.key === 'Enter') cari.blur(); } });
+  gambar();
+  return h('div', null, h('div', { class: 'berkas-cari no-print' }, h('div', { class: 'cari-kotak' }, icon('search'), cari), jenis), hasil, bagian.map((b) => b.el), kosong);
+}
+const TIPE_BERKAS = { pdf: 'pdf', doc: 'doc', docx: 'doc', xls: 'xls', xlsx: 'xls', xlsm: 'xls', csv: 'xls', ppt: 'ppt', pptx: 'ppt', ppsx: 'ppt' };
+/** Satu baris daftar: yang dibutuhkan untuk mengenalinya tampak, selebihnya di balik Rincian. */
+function barisBerkas({ id, file, judul, meta, isi, aksi, rincian }) {
+  const akhiran = file ? /\.(\w{1,5})$/.exec(file)?.[1].toLowerCase() : null;
+  const lipatan = rincian?.length ? h('div', { class: 'berkas-rinci' }, rincian) : null;
+  const buka = h('button', { type: 'button', class: 'btn-sm berkas-buka', title: 'Rincian', 'aria-label': 'Rincian', 'aria-expanded': 'false', onclick: () => buka.setAttribute('aria-expanded', String(lipatan.classList.toggle('terbuka'))) }, icon('down'));
+  return h('article', { class: 'letter berkas', id },
+    h('span', { class: `berkas-tipe ${TIPE_BERKAS[akhiran] || ''}`, 'aria-hidden': 'true' }, akhiran ? akhiran.toUpperCase().slice(0, 4) : icon(file == null ? 'letter' : 'paste')),
+    h('div', { class: 'berkas-isi' }, h('div', { class: 'who' }, judul), h('div', { class: 'berkas-meta' }, meta), isi),
+    h('div', { class: 'berkas-aksi no-print' }, aksi, lipatan ? buka : null), lipatan);
+}
+/** Daftar panjang dibuka sebagian; selebihnya dengan tombol. Saat dicetak semuanya ikut. */
+const BERKAS_AWAL = 8;
+function isiDaftar(card, baris, disaring) {
+  card.classList.toggle('semua', !!disaring || baris.length <= BERKAS_AWAL + 2);
+  const lagi = card.classList.contains('semua') ? null : h('button', { type: 'button', class: 'berkas-lagi no-print', onclick: () => { card.classList.add('semua'); lagi.remove(); } }, `Tampilkan semua (${baris.length})`);
+  setKids(card, baris, lagi);
+}
+
 /** Dokumen yang bukan milik satu rapat. Versi baru ditambahkan, versi lama tetap bisa dibuka. */
-function documentCard(T) {
+function documentCard(T, s, cocokJenis) {
   const editable = isEditor();
   const unggah = async (d = null) => {
     const items = await pickAndAnalyze({ title: d ? `Versi baru: ${short(d.judul, 60)}` : 'Unggah dokumen topik', topic: T.topic, doc: d });
@@ -1134,21 +1296,29 @@ function documentCard(T) {
     rerender();
   };
   const berkas = (d, f, lama) => h('div', { class: 'baris-isu' }, h('div', null, `Versi ${f.versi}: ${f.file_name}`, h('div', { class: 'meta-line' }, `${fmtSize(f.size_bytes)} · diunggah ${personName(f.created_by)}, ${fmtDate(f.created_at, false)}`), f.extract_note ? h('div', { class: 'meta-line' }, f.extract_note) : null),
-    h('div', { class: 'btn-row no-print' }, btn('Buka', () => openStored(f), 'btn-sm'), editable && lama ? btn('Hapus', () => hapusVersi(d, f), 'btn-sm btn-danger') : null));
+    lama ? h('div', { class: 'btn-row no-print' }, btn('Buka', () => openStored(f), 'btn-sm'), editable ? btn('Hapus', () => hapusVersi(d, f), 'btn-sm btn-danger') : null) : null);
+  const filenya = (d) => T.files.filter((f) => f.document_id === d.id); // terbaru dulu
   const baris = (d) => {
-    const [kini, ...lama] = T.files.filter((f) => f.document_id === d.id);
-    return h('article', { class: 'letter' },
-      h('div', { class: 'btn-row' }, badge(L.docKind[d.jenis], 'info'), h('span', { class: 'meta-line' }, d.tanggal ? `Tanggal dokumen: ${fmtDate(d.tanggal, false)}` : 'Tanpa tanggal'), d.lini_masa ? badge('Tampil di lini masa') : null),
-      h('div', { class: 'who' }, d.judul), d.note ? pre(d.note, 'small') : null,
-      kini ? berkas(d, kini) : h('p', { class: 'muted small' }, 'Belum ada filenya.'),
-      lama.length ? h('details', { class: 'lipat no-print' }, h('summary', null, `${lama.length} versi sebelumnya`), lama.map((f) => berkas(d, f, true))) : null,
-      editable ? h('div', { class: 'btn-row no-print', style: 'margin-top:6px' }, btn('Unggah versi baru', () => unggah(d).catch(showError), 'btn-sm'), btn('Ubah', () => lalu(editDocument(T, d)), 'btn-sm'),
-        lama.length ? btn(`Hapus versi ${kini.versi}`, () => hapusVersi(d, kini), 'btn-sm btn-danger') : null) : null);
+    const [kini, ...lama] = filenya(d);
+    return barisBerkas({ file: kini?.file_name || '', judul: tandai(d.judul, s.q),
+      meta: [badge(L.docKind[d.jenis], 'info'), h('span', null, d.tanggal ? fmtDate(d.tanggal, false) : 'Tanpa tanggal'), kini && kini.versi > 1 ? h('span', null, `versi ${kini.versi}`) : null],
+      isi: [d.note ? pre(d.note, 'small') : null, kini ? null : h('p', { class: 'muted small' }, 'Belum ada filenya.')],
+      aksi: kini ? h('button', { type: 'button', class: 'btn-sm', 'aria-label': `Buka ${d.judul}`, onclick: () => openStored(kini) }, 'Buka') : null,
+      rincian: [kini ? berkas(d, kini) : null, d.lini_masa ? h('p', { class: 'meta-line' }, 'Tampil di lini masa') : null,
+        lama.length ? h('details', { class: 'lipat no-print' }, h('summary', null, `${lama.length} versi sebelumnya`), lama.map((f) => berkas(d, f, true))) : null,
+        editable ? h('div', { class: 'btn-row no-print' }, btn('Unggah versi baru', () => unggah(d).catch(showError), 'btn-sm'), btn('Ubah', () => lalu(editDocument(T, d)), 'btn-sm'),
+          lama.length ? btn(`Hapus versi ${kini.versi}`, () => hapusVersi(d, kini), 'btn-sm btn-danger') : null) : null].filter(Boolean) });
   };
   if (!T.docs.length && !editable) return null;
-  return h('div', { class: 'card' },
+  const urut = [...T.docs].sort((a, b) => (b.tanggal || b.created_at).localeCompare(a.tanggal || a.created_at)); const daftar = h('div', { class: 'berkas-daftar' });
+  const el = h('div', { class: 'card' },
     h('div', { class: 'card-head' }, h('h3', null, 'Dokumen topik'), editable ? btn([icon('upload'), 'Unggah dokumen'], () => unggah().catch(showError), 'btn-sm no-print') : null),
-    T.docs.length ? [...T.docs].sort((a, b) => (b.tanggal || b.created_at).localeCompare(a.tanggal || a.created_at)).map(baris) : h('p', { class: 'muted small' }, 'Untuk file yang bukan milik satu rapat: bahan paparan, konsep surat, data, atau salinan aturan. File yang berubah disimpan sebagai versi baru.'));
+    T.docs.length ? daftar : h('p', { class: 'muted small' }, 'Untuk file yang bukan milik satu rapat: bahan paparan, konsep surat, data, atau salinan aturan. File yang berubah disimpan sebagai versi baru.'));
+  const gambar = () => {
+    const tampak = urut.filter((d) => cocokJenis('d', d) && cocok(s.q, d.judul, d.note, L.docKind[d.jenis], d.tanggal ? fmtDate(d.tanggal) : null, d.tanggal ? fmtDate(d.tanggal, false) : null, filenya(d).map((f) => f.file_name)));
+    const disaring = s.q.trim() || s.jenis; el.classList.toggle('hidden', !!disaring && !tampak.length); isiDaftar(daftar, tampak.map(baris), disaring); return tampak.length;
+  };
+  return { el, gambar };
 }
 function editDocument(T, d) {
   return editOrDelete({
@@ -1265,6 +1435,7 @@ function drawer3D(all) {
       h('a', { href: '#', class: 'who', onclick: (e) => {
         e.preventDefault();
         const row = document.getElementById('lt-' + l.id); if (!row) return;
+        const lagi = row.parentElement.querySelector('.berkas-lagi'); if (lagi) lagi.click(); // barisnya bisa masih terlipat
         row.scrollIntoView({ behavior: 'smooth', block: 'center' }); row.classList.add('flash'); setTimeout(() => row.classList.remove('flash'), 1600);
       } }, l.hal),
       h('div', { class: 'meta-line' }, letterLabel(l)));
@@ -1278,48 +1449,45 @@ function drawer3D(all) {
       all.length > n ? h('p', { class: 'muted small' }, `Laci memuat ${n} naskah terbaru. Selebihnya ada di daftar.`) : null));
 }
 
-function tabLetters(T) {
+function tabLetters(T, s, cocokJenis) {
   const { topic, letters, meetings } = T;
   const editable = isEditor();
   const tambah = [btn([icon('upload'), 'Surat dari PDF'], () => lettersFromFiles(T)), btn('Isi manual', () => editLetter(topic.id).then((r) => r && rerender()).catch(showError))];
-  if (!letters.length) return h('div', { class: 'card' }, h('h3', null, 'Kumpulkan surat dari Nadine'),
+  if (!letters.length) return { gambar: () => 0, el: h('div', { class: 'card' }, h('h3', null, 'Kumpulkan surat dari Nadine'),
     editable ? [h('ol', { style: 'margin:0 0 12px;padding-left:20px' },
       h('li', null, 'Di Nadine, saring daftarnya: ikon corong, Filter, lalu gulir sampai Tag ND. Daftar hanya memuat satu tahun terakhir, jadi ubah rentang tanggalnya bila perlu.'),
       h('li', null, 'Blok kartu suratnya, lalu salin. Satu halaman berisi 10 kartu dan boleh disalin sekaligus.'),
       h('li', null, 'Kembali ke halaman ini, lalu tekan Ctrl+V atau Cmd+V. Di HP, ketuk Tempel dari Nadine di bawah.')),
     h('div', { class: 'btn-row' }, btn([icon('letter'), 'Tempel dari Nadine'], () => pasteLetters({ topicId: topic.id }).catch(showError), 'btn-primary'), tambah)]
-      : empty('Belum ada naskah.'));
+      : empty('Belum ada naskah.')) };
 
   const byId = new Map(letters.map((l) => [l.id, l])); const byKey = new Map(letters.map((l) => [l.kunci, l]));
   const row = (l) => {
     const rep = T.replaced.get(l.id); const m = T.meetingOf.get(l.id);
     const known = l.rujukan.map((r) => byKey.get(kunciNaskah(r, null))).filter(Boolean);
     const missing = l.rujukan.filter((r) => !byKey.has(kunciNaskah(r, null)));
-    return h('article', { class: 'letter', id: 'lt-' + l.id },
-      h('div', { class: 'btn-row' }, h('span', { class: 'meta-line' }, letterDate(l)), badge(L.letterKind[l.jenis], 'info'),
-        l.asal === 'keluar' ? badge('Konsep / keluar') : null, ['sangat segera', 'penting'].includes(l.urgensi) ? badge(L.letterUrgency[l.urgensi], 'warn') : null),
-      h('div', { class: 'who' }, l.hal), h('div', { class: 'meta-line' }, letterLabel(l)),
-      rep ? h('div', { class: 'small', style: 'color:var(--warn)' }, `${rep.pasti ? 'Sudah diganti' : 'Mungkin sudah diganti'} ${letterLabel(byId.get(rep.oleh))}`) : null,
-      m ? h('div', { class: 'small' }, 'Undangan untuk ', h('a', { href: `#/meeting/${m.id}` }, `Rapat ke-${meetings.indexOf(m) + 1}: ${short(m.title, 60)}`)) : null,
-      known.length ? h('div', { class: 'small' }, 'Merujuk ', known.map(letterLabel).join(', ')) : null,
-      missing.length ? h('div', { class: 'small muted' }, `Merujuk surat yang belum ada di topik ini: ${missing.join(', ')}`) : null,
-      l.note ? h('div', { class: 'pre small' }, l.note) : null,
-      editable ? h('div', { class: 'btn-row no-print', style: 'margin-top:6px' }, btn('Masukkan isi surat', () => readLetter(T, l).catch(showError), 'btn-sm'), btn('Ubah', () => editLetter(topic.id, l).then((r) => r && rerender()).catch(showError), 'btn-sm')) : null);
+    return barisBerkas({ id: 'lt-' + l.id, judul: tandai(l.hal, s.q),
+      meta: [badge(L.letterKind[l.jenis], 'info'), h('span', null, letterDate(l)), h('span', null, tandai(letterLabel(l), s.q)),
+        l.asal === 'keluar' ? badge('Konsep / keluar') : null, ['sangat segera', 'penting'].includes(l.urgensi) ? badge(L.letterUrgency[l.urgensi], 'warn') : null],
+      isi: [rep ? h('div', { class: 'small', style: 'color:var(--warn)' }, `${rep.pasti ? 'Sudah diganti' : 'Mungkin sudah diganti'} ${letterLabel(byId.get(rep.oleh))}`) : null,
+        m ? h('div', { class: 'small' }, 'Undangan untuk ', h('a', { href: `#/meeting/${m.id}` }, `Rapat ke-${meetings.indexOf(m) + 1}: ${short(m.title, 60)}`)) : null,
+        l.note ? h('div', { class: 'pre small' }, l.note) : null],
+      rincian: [known.length ? h('div', { class: 'small' }, 'Merujuk ', known.map(letterLabel).join(', ')) : null,
+        missing.length ? h('div', { class: 'small muted' }, `Merujuk surat yang belum ada di topik ini: ${missing.join(', ')}`) : null,
+        editable ? h('div', { class: 'btn-row no-print' }, btn('Masukkan isi surat', () => readLetter(T, l).catch(showError), 'btn-sm'), btn('Ubah', () => editLetter(topic.id, l).then((r) => r && rerender()).catch(showError), 'btn-sm')) : null].filter(Boolean) });
   };
   const nDisposisi = letters.filter((l) => l.tanggal_disposisi).length;
-  const box = h('div'); let kind = '';
-  const present = Object.keys(L.letterKind).filter((k) => letters.some((l) => l.jenis === k));
-  const chips = h('div', { class: 'btn-row no-print', role: 'group', 'aria-label': 'Saring menurut jenis', style: 'margin-bottom:12px' });
-  const draw = () => {
-    const shown = kind ? letters.filter((l) => l.jenis === kind) : letters;
-    setKids(chips, [['', 'Semua', letters.length], ...present.map((k) => [k, L.letterKind[k], letters.filter((l) => l.jenis === k).length])].map(([k, label, n]) => {
-      const b = btn(`${label} (${n})`, () => { kind = k; draw(); }, 'btn-sm chip' + (k === kind ? ' on' : '')); b.setAttribute('aria-pressed', String(k === kind)); return b;
-    }));
-    setKids(box, shown.length > 1 ? drawer3D(shown) : null, h('div', { class: 'card' }, shown.map(row)));
+  const pesan = editable && nDisposisi ? h('p', { class: 'muted small no-print' }, `Tanggal surat pada ${nDisposisi} naskah belum diketahui, yang tampil tanggal disposisinya. Untuk melengkapi, buka naskahnya di Nadine, salin panel Metadata, lalu tempel di halaman ini.`) : h('div');
+  const laci = h('div'); const daftar = h('div', { class: 'card berkas-daftar' });
+  const el = h('div', null,
+    h('div', { class: 'card-head berkas-judul' }, h('h3', null, 'Naskah'), editable ? h('div', { class: 'btn-row no-print' }, tambah) : null),
+    pesan, laci, daftar);
+  const gambar = () => {
+    const tampak = letters.filter((l) => cocokJenis('n', l) && cocok(s.q, l.hal, l.nomor, l.note, L.letterKind[l.jenis], l.tanggal ? fmtDate(l.tanggal) : null, letterDate(l)));
+    const disaring = s.q.trim() || s.jenis; el.classList.toggle('hidden', !!disaring && !tampak.length); pesan.classList.toggle('hidden', !!disaring);
+    setKids(laci, tampak.length > 1 && !s.q.trim() ? drawer3D(tampak) : null); isiDaftar(daftar, tampak.map(row), disaring); return tampak.length;
   };
-  draw();
-  return h('div', null, editable ? h('div', { class: 'btn-row no-print', style: 'margin-bottom:20px' }, tambah) : null, present.length > 1 ? chips : null,
-    editable && nDisposisi ? h('p', { class: 'muted small no-print' }, `Tanggal surat pada ${nDisposisi} naskah belum diketahui, yang tampil tanggal disposisinya. Untuk melengkapi, buka naskahnya di Nadine, salin panel Metadata, lalu tempel di halaman ini.`) : null, box);
+  return { el, gambar };
 }
 
 /** files: membaca daftar file baris itu sebelum dihapus; filenya sendiri baru dihapus sesudahnya. */
@@ -1446,6 +1614,55 @@ function editTopicAction(topicId, a) {
 
 /** Tab asal salinan. Tanggal di tab Disposisi adalah tanggal disposisi, bukan tanggal surat. */
 const PASTE_FROM = { disposisi: 'Disposisi Masuk', surat: 'Surat Masuk', keluar: 'Konsep Surat' };
+/** Panduan bergambar yang bergerak: apa yang diblok di Nadine, dari mana sampai mana. Isinya karangan. Langkahnya bisa diketuk; tulisannya selalu tampak, jadi gambarnya boleh diam. */
+const PANDUAN_TEMPEL = {
+  daftar: { label: 'Banyak surat', langkah: [
+    ['Saring dengan tag', 'Di daftar surat Nadine, ketuk ikon corong, pilih Filter, lalu isi Tag ND topik ini.'],
+    ['Blok kartunya', ['Mulai dari ', h('b', null, 'nomor surat'), ' kartu paling atas, sampai baris ', h('b', null, 'TagND'), ' kartu paling bawah. Di HP: tekan lama nomor suratnya, lalu tarik penandanya ke bawah.']],
+    ['Salin', 'Ketuk Salin. Di laptop: Ctrl+C.'],
+    ['Tempel di sini', 'Kembali ke halaman ini, lalu tempel di kotak di bawah. Nomor, hal, dan tanggalnya dipisahkan otomatis.']] },
+  satu: { label: 'Satu surat', langkah: [
+    ['Buka suratnya', 'Buka satu naskah di Nadine, lalu cari panel Metadata.'],
+    ['Blok isi panelnya', ['Mulai dari ', h('b', null, 'nomor surat'), ' di atas Urgensi, sampai melewati baris ', h('b', null, 'Sifat'), '.']],
+    ['Salin', 'Ketuk Salin. Di laptop: Ctrl+C.'],
+    ['Tempel di sini', 'Kembali ke halaman ini, lalu tempel di kotak di bawah. Bila suratnya sudah tercatat, hal dan tanggalnya dilengkapi.']] },
+};
+function panduanTempel(terbuka) {
+  let cara = 'daftar'; let kini = 0; let jadwal = 0; const tenang = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const kartu = ([nomor, tgl, hal, tag, lain]) => h('div', { class: 'pt-kartu' + (lain ? ' lain' : '') }, h('div', null, h('b', null, nomor), h('span', null, tgl)), h('div', null, hal), h('div', null, h('span', null, 'TagND: '), h('em', null, tag)));
+  const isi = {
+    daftar: () => [kartu(['UND-12/CONTOH/2026', '23 Des', 'Undangan rapat katalog', 'KATALOG']), kartu(['S-40/CONTOH/2026', '22 Des', 'Ucapan terima kasih', 'LAINNYA', true]), kartu(['ND-31/CONTOH/2026', '20 Des', 'Hasil rapat katalog', 'KATALOG'])],
+    satu: () => [h('dl', { class: 'pt-meta' }, h('dt', null, h('b', null, 'UND-12/CONTOH/2026')), [['Urgensi', 'Segera'], ['Tanggal', '23-12-2026'], ['Perihal', 'Undangan rapat katalog'], ['Sifat', 'Biasa']].map(([a, b]) => h('dd', null, h('span', null, a), b)))],
+  };
+  const tulis = (teks) => [teks].flat().map((x) => (x instanceof Node ? x.cloneNode(true) : x));
+  const layar = h('div', { class: 'pt-layar', 'aria-hidden': 'true' }); const daftar = h('ol', { class: 'pt-langkah' }); const ket = h('div', { class: 'pt-ket small' });
+  const pilihan = h('div', { class: 'pt-cara', role: 'group', 'aria-label': 'Yang disalin' });
+  const putar = h('button', { type: 'button', class: 'btn-sm', onclick: () => { if (jadwal) berhenti(); else { gambar(kini === 3 ? 0 : kini); mulai(); } } });
+  const label = () => setKids(putar, icon(jadwal ? 'pause' : 'play'), jadwal ? 'Jeda' : 'Putar lagi');
+  const berhenti = () => { clearTimeout(jadwal); jadwal = 0; label(); };
+  const mulai = () => { clearTimeout(jadwal); jadwal = setTimeout(() => { if (!layar.isConnected || !kotak.open) return berhenti(); gambar((kini + 1) % 4); mulai(); }, 3800); label(); };
+  const gambar = (i) => {
+    kini = i;
+    [...daftar.children].forEach((li, j) => { li.classList.toggle('kini', j === i); if (j === i) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current'); });
+    setKids(ket, tulis(PANDUAN_TEMPEL[cara].langkah[i][1]));
+    layar.className = `pt-layar ${cara} l${i + 1}`;
+    setKids(layar, h('div', { class: 'pt-nadine' }, h('div', { class: 'pt-kepala' }, h('b', null, 'Nadine'), cara === 'daftar' ? h('span', { class: 'pt-saring' }, icon('filter'), 'Tag ND: KATALOG') : h('span', null, 'Metadata')),
+      h('div', { class: 'pt-isi' }, isi[cara](), h('i', { class: 'pt-blok' }, h('i', { class: 'pt-jari' })), h('span', { class: 'pt-salin' }, 'Salin'))),
+    h('div', { class: 'pt-nalar' }, h('div', { class: 'pt-kepala' }, h('b', null, APP_NAME)), h('div', { class: 'pt-kotak' }, h('u'), h('u'), h('u')), h('div', { class: 'pt-hasil' }, icon('check'), cara === 'daftar' ? '2 naskah terbaca' : 'Naskah terbaca lengkap')));
+  };
+  const ganti = (k) => {
+    cara = k;
+    setKids(pilihan, Object.entries(PANDUAN_TEMPEL).map(([x, v]) => h('button', { type: 'button', class: 'btn-sm chip' + (x === cara ? ' on' : ''), 'aria-pressed': String(x === cara), onclick: () => { ganti(x); if (!tenang) mulai(); } }, v.label)));
+    setKids(daftar, PANDUAN_TEMPEL[cara].langkah.map(([judul, teks], i) => h('li', null, h('button', { type: 'button', onclick: () => { berhenti(); gambar(i); } }, h('b', null, judul)), h('div', { class: 'small' }, tulis(teks)))));
+    gambar(0);
+  };
+  const kotak = h('details', { class: 'panduan', open: terbuka }, h('summary', null, icon('book'), h('span', null, 'Cara menyalin dari Nadine'), icon('down')),
+    h('div', { class: 'panduan-isi' }, h('div', { class: 'pt-atas' }, pilihan, putar), h('div', { class: 'pt-tata' }, layar, daftar, ket)));
+  kotak.addEventListener('toggle', () => { if (!kotak.open) berhenti(); else if (!jadwal && !tenang) mulai(); });
+  ganti('daftar'); label();
+  return kotak;
+}
+
 /** Tempel kartu atau panel Metadata dari Nadine. Dengan topicId semua masuk ke topik itu; tanpa topicId dibagi menurut tag. */
 async function pasteLetters({ topicId = null, text = '', html = '' } = {}) {
   const [topics, ready] = await Promise.all([run(sb.from('topics').select('*').order('updated_at', { ascending: false })), runOptional(sb.from('topic_letters').select('id').limit(1))]);
@@ -1465,7 +1682,8 @@ async function pasteLetters({ topicId = null, text = '', html = '' } = {}) {
   // Pilihan pengguna dipertahankan saat teksnya dibaca ulang.
   const ticks = new Map(); const choices = new Map(); let saving = false; let topikOtomatis = false;
   const area = h('textarea', { rows: 5, value: text, 'aria-label': 'Teks kartu dari Nadine', placeholder: 'Tempel di sini…' });
-  const from = h('select', { 'aria-label': 'Disalin dari' }, opts(PASTE_FROM).map(([v, l]) => h('option', { value: v }, l)));
+  const panduan = panduanTempel(!text);
+  const from = h('select', { 'aria-label': 'Menu Nadine tempat menyalinnya' }, opts(PASTE_FROM).map(([v, l]) => h('option', { value: v }, l)));
   const out = h('div', { style: 'margin-top:12px' });
   const saveBtn = h('button', { type: 'button', class: 'btn-primary', disabled: true }, 'Simpan');
 
@@ -1548,11 +1766,22 @@ async function pasteLetters({ topicId = null, text = '', html = '' } = {}) {
     if (topikOtomatis) { choices.delete(null); topikOtomatis = false; } // topik pilihan aplikasi hanya untuk naskah sebelumnya
     clearTimeout(timer); timer = setTimeout(parse, 150);
   });
+  // Panduannya dilipat begitu ada isinya, supaya hasil bacanya langsung tampak
+  area.addEventListener('input', () => { if (area.value.trim()) panduan.open = false; });
   from.addEventListener('change', parse);
+  // Papan klip lewat tombol hanya dibaca sebagai teks. Salinan berformat dari sini sudah disaring browser, jadi tidak bisa dipakai memeriksa gembok.
+  const tempel = layarSentuh() && navigator.clipboard?.readText ? btn([icon('paste'), 'Tempel yang sudah disalin'], async () => {
+    const gagal = () => { toast('Salinannya tidak bisa diambil. Tekan lama kotak di bawah, lalu pilih Tempel.', 'error'); area.focus(); };
+    // Salinan berikutnya ditambahkan, tidak menimpa
+    try { const t = await navigator.clipboard.readText(); if (!t.trim()) return gagal();
+      area.value = area.value.trim() ? `${area.value.trimEnd()}\n${t}` : t;
+      area.dispatchEvent(new Event('input')); } catch { gagal(); }
+  }, 'pt-tempel') : null;
   area.addEventListener('paste', (e) => inspect(e.clipboardData?.getData('text/html')));
   const shell = modalShell({ title: topic ? `Tempel ke ${short(topic.title, 50)}` : 'Tempel dari Nadine', wide: true,
-    body: h('div', null, h('p', { class: 'muted small' }, 'Di Nadine, saring daftar dengan tagnya, blok kartunya, lalu salin. Panel Metadata satu naskah juga bisa ditempel. Teksnya dibaca di perangkat ini.'),
-      h('div', { class: 'field' }, area), h('div', { class: 'field' }, h('label', null, 'Disalin dari'), from), out),
+    fokus: layarSentuh() ? '.modal-head button' : 'textarea',
+    body: h('div', null, panduan, tempel, h('div', { class: 'field' }, area, h('div', { class: 'hint' }, 'Teksnya dibaca di perangkat ini. Tidak ada yang disimpan sebelum Anda menekan Simpan.')),
+      h('div', { class: 'field' }, h('label', null, 'Menu Nadine tempat menyalinnya'), from), out),
     footer: [btn('Batal', () => shell.close()), saveBtn] });
   saveBtn.addEventListener('click', async () => {
     saving = true; saveBtn.disabled = true; saveBtn.textContent = 'Menyimpan…';

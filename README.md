@@ -39,6 +39,7 @@ Repo GitHub hanya berisi **kode**. Data rapat tersimpan di Supabase dan hanya bi
 | Kebutuhan | Fitur |
 |---|---|
 | Alur yang jelas untuk pengganti | Halaman **Topik** dibuka dengan **posisi terkini** yang bertanggal, isu yang belum terjawab, dan tenggat terdekat. Di bawahnya: latar belakang, lini masa, rekap seluruh keputusan, tindak lanjut, dan daftar pihak yang terlibat |
+| Perjalanan topik | Di Gambaran umum, rapat, peristiwa, dan dokumen terpilih tampil sebagai satu garis berkelok yang bisa diketuk atau diputar dari awal sampai yang terbaru |
 | Lini masa topik | Rapat, naskah, peristiwa lain (aturan mulai berlaku, berita, kesepakatan lisan), dan dokumen terpilih dalam satu urutan waktu, bisa disaring menurut jenisnya |
 | Isu yang belum terjawab | Pertanyaan, siapa yang berwenang menjawab, statusnya, catatan perkembangannya, dan rapat atau surat yang menjawabnya. Isu hanya bisa ditutup bila jawaban dan tanggalnya diisi |
 | Dokumen topik | File yang bukan milik satu rapat (bahan paparan, konsep surat, data, salinan aturan). File yang berubah disimpan sebagai versi baru; versi lama tetap bisa dibuka |
@@ -52,6 +53,8 @@ Repo GitHub hanya berisi **kode**. Data rapat tersimpan di Supabase dan hanya bi
 | Unggah langsung | Undangan/ND (PDF Nadine atau Word), materi (Word, Excel, PowerPoint, PDF), transkrip (TXT/Word/VTT), daftar hadir, dan foto bisa diunggah sekaligus. Jenis dokumen dikenali otomatis dan isinya dibaca di browser, termasuk PDF hasil pindai (OCR). Naskah bertanda rahasia atau terbatas ditolak; bila tandanya tidak bisa diperiksa otomatis, Anda diminta memastikannya. File yang isinya sama persis ditandai |
 | Info rapat otomatis | Dari undangan/ND terbaca: nomor, tanggal surat, hal, penerima, hari/tanggal, jam, tempat/tautan, agenda, pimpinan rapat, dan penandatangan. **Rapat dari dokumen** langsung membuat rapat baru dari undangan |
 | **Naskah Nadine per topik** | Salin kartu surat dari daftar Nadine, lalu tekan Ctrl+V di Beranda atau halaman topik. Surat dikumpulkan menurut **tag**, surat yang sama tidak dicatat dua kali, dan undangan yang jadwalnya berubah ditandai. Tersusun di laci arsip 3D yang bisa digeser menurut waktu. Naskah yang terbaca bertanda rahasia atau terbatas dibuang |
+| Panduan menyalin | Jendela **Tempel dari Nadine** memuat gambar bergerak: bagian mana yang diblok, dari mana sampai mana, lalu disalin dan ditempel |
+| Cari naskah dan dokumen | Satu kotak cari dan saringan jenis di tab Naskah & dokumen. Sumber jawaban dan catatan isu juga dipilih dari daftar yang bisa dicari |
 | Surat dari PDF | Beberapa surat PDF atau Word sekaligus: nomor, hal, tanggal, jenis, dan urgensinya diisi dari isinya, lalu diperiksa sebelum disimpan. Tanpa AI dan tanpa menyimpan berkasnya. Surat yang sudah tercatat dilewati, dan yang bertanda rahasia atau terbatas ditolak. |
 | Masukkan isi surat | Dari PDF atau Word, tanpa AI dan tanpa menyimpan berkasnya: undangan menjadi rapat baru, perubahan jadwal memperbarui rapat draf, dan hasil rapat memberi usulan tindak lanjut beserta PIC dan tenggatnya. Semuanya diperiksa dulu sebelum disimpan |
 | Daftar hadir otomatis | Daftar kehadiran (ekspor aplikasi kehadiran Kemenkeu) diubah menjadi daftar peserta (nama, unit, luring/daring) |
@@ -156,12 +159,12 @@ Di halaman masuk atau **Profil**, ketuk **Pasang aplikasi**. Bila browser tidak 
 Punya satu folder berkas perkara dan ingin menjadikannya topik? Ikuti [PANDUAN.md](PANDUAN.md).
 
 ### Mengumpulkan surat Nadine per topik
-1. Di Nadine, saring daftar disposisi atau konsep dengan tagnya (ikon corong > Filter > Tag ND), blok kartunya, lalu salin. Daftarnya 10 kartu per halaman dan hanya memuat satu tahun terakhir, kecuali rentang tanggalnya diubah.
+1. Di Nadine, saring daftar disposisi atau konsep dengan tagnya (ikon corong > Filter > Tag ND), blok kartunya dari nomor surat paling atas sampai baris TagND paling bawah, lalu salin. Daftarnya 10 kartu per halaman dan hanya memuat satu tahun terakhir, kecuali rentang tanggalnya diubah.
 2. Di Beranda atau halaman topik, tekan **Ctrl+V** (Mac: Cmd+V). Di HP, ketuk **✉ Tempel dari Nadine** dulu.
 3. Pilih topik untuk tiap tag, periksa daftarnya, lalu **Simpan**. Surat tanpa tag dilewati sampai topiknya dipilih atau dibuat. Surat bergembok (rahasia atau terbatas) dibuang bila gemboknya terbaca; bila tidak bisa diperiksa, misalnya saat menempel di HP, Anda diminta memastikannya dulu di Nadine.
 4. Kartu dari tab Disposisi hanya memuat tanggal disposisi, jadi di NALAR tertulis "Didisposisikan". Untuk mendapat tanggal surat dan hal yang utuh, buka naskahnya di Nadine, salin panel **Metadata**, lalu tempel di halaman topik yang sama.
 5. Surat yang tidak ada di Nadine tetapi ada PDF-nya: di tab **Naskah & dokumen**, klik **Surat dari PDF** dan pilih semua suratnya.
-6. Di tab yang sama, klik **Masukkan isi surat** pada undangan atau hasil rapat untuk mengambil jadwal dan tindak lanjutnya.
+6. Di tab yang sama, buka rincian suratnya (tanda panah), lalu klik **Masukkan isi surat** pada undangan atau hasil rapat untuk mengambil jadwal dan tindak lanjutnya.
 
 ### Cara cepat (dari dokumen)
 1. Buka topik, lalu klik **⬆ Rapat dari dokumen**. Seret sekaligus undangan PDF dari Nadine, file transkrip (.docx/.txt), materi (.pptx/.xlsx/.docx/.pdf), dan daftar hadir.

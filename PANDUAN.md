@@ -47,7 +47,7 @@ Bila hasil rapat, pimpinan, atau jamnya tidak tertulis di berkas mana pun, koson
 
 Buka tab **Naskah & dokumen**. Bila tab ini atau tab **Isu** bertuliskan belum aktif, admin perlu menjalankan `supabase/schema.sql` terbaru lebih dulu; caranya ada di [README.md](README.md).
 
-- **Surat dari Nadine:** salin kartunya di Nadine, lalu klik **Tempel dari Nadine**.
+- **Surat dari Nadine:** klik **Tempel dari Nadine** dan ikuti gambar bergeraknya. Blok kartunya dari nomor surat paling atas sampai baris TagND paling bawah; jangan melewati kartu terakhir, karena tulisan di bawahnya bisa terbaca sebagai tag.
 - **Surat berupa PDF atau Word:** klik **Surat dari PDF**, lalu pilih semua suratnya sekaligus. Nomor, hal, tanggal, jenis, dan urgensinya diisi dari isi surat. Cocokkan satu per satu, terutama nomor pada surat hasil pindaian, karena satu huruf bisa salah baca. Surat yang nomornya sudah tercatat dilewati. Berkasnya tidak ikut disimpan; bila perlu disimpan, unggah lewat **Unggah dokumen**.
 - **Surat lain:** klik **Isi manual** di atas daftar naskah, lalu isi nomor, hal, tanggal, jenis, dan urgensi. Tanggal dan jenisnya sudah terisi bawaan (hari ini dan Lainnya), jadi ganti keduanya. Untuk surat keluar dari unit Anda, pilih **Konsep** di **Disalin dari**.
 

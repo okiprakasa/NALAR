@@ -70,3 +70,24 @@ export function tebakJudul(nama) {
   const rapi = (s) => s.replace(/[_\s]+/g, ' ').trim();
   return { judul: (sah && rapi(dasar.slice(m[0].length))) || rapi(dasar) || nama, tanggal: sah ? m[1] : null };
 }
+
+/**
+ * Letak titik pada jalur berkelok: baris pertama ke kanan, baris berikutnya ke kiri, dan seterusnya, supaya semua titik tampak tanpa digeser.
+ * Hasil: { titik: [{ x, y }], ruas: [perintah path SVG menuju titik ke-i; ruas pertama hanya M], tinggi }
+ */
+export function tataJalur(n, lebar, { langkah = 62, baris = 72, atas = 24, maks = 12 } = {}) {
+  const muat = Math.max(1, Math.min(n, maks, Math.max(3, Math.floor(lebar / langkah))));
+  const kolom = Math.ceil(n / Math.ceil(n / muat)) || 1, jarak = lebar / kolom; // dibagi rata, supaya tidak ada titik sendirian di baris terakhir
+  const titik = Array.from({ length: n }, (_, i) => {
+    const b = Math.floor(i / kolom), k = i % kolom;
+    return { x: Math.round(((b % 2 ? kolom - 1 - k : k) + .5) * jarak), y: atas + b * baris };
+  });
+  const ruas = titik.map((p, i) => {
+    if (!i) return `M${p.x} ${p.y}`;
+    const q = titik[i - 1];
+    if (q.y === p.y) return `L${p.x} ${p.y}`;
+    const tepi = Math.round(p.x + (p.x > lebar / 2 ? 1 : -1) * Math.min(jarak * .5, 44)); // belokan di tepi, tidak keluar dari lebarnya
+    return `C${tepi} ${q.y} ${tepi} ${p.y} ${p.x} ${p.y}`;
+  });
+  return { titik, ruas, tinggi: n ? titik.at(-1).y + baris - atas : 0 };
+}
