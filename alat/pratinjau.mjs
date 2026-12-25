@@ -253,7 +253,8 @@ http.createServer(async (q, r) => {
   }
 }).on('error', (e) => { console.error(e.code === 'EADDRINUSE' ? `Port ${port} sedang dipakai. Coba --port=${port + 1}` : e.message); process.exit(1); })
   .listen(port, '127.0.0.1', () => console.log(`Pratinjau NALAR (data fiktif): http://localhost:${port}
-  #/                       #/search?q=katalog       #/admin       #/profile       #/ketentuan
+  #/                       #/search?q=katalog       #/profile       #/ketentuan
+  #/admin?tab=             users settings backup audit
   #/topic/utama?tab=       overview journey issues decisions actions letters people   (juga: selesai, kosong)
   #/meeting/final?tab=     summary parts discussion actions transcripts files report amend audit   (juga: draf, baru)
   #/meeting/final/print    #/meeting/draf/print

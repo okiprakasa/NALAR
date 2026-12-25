@@ -2050,6 +2050,21 @@ function auditTable(rows) {
         h('td', null, badge(`${L.action[r.action]} ${L.table[r.table_name] || r.table_name}`, r.action === 'DELETE' ? 'bad' : r.action === 'INSERT' ? 'ok' : 'info')), h('td', null, detail));
     }))));
 }
+/** Tampilkan baris tabel sedikit demi sedikit; sisanya dibuka dengan tombol di bawahnya. */
+function bertahap(wrap, n) {
+  const rows = [...wrap.querySelectorAll('tbody tr')];
+  if (rows.length <= n) return wrap;
+  let tampil = 0;
+  const lagi = btn('', () => buka());
+  const buka = () => {
+    tampil += n;
+    rows.forEach((r, i) => r.classList.toggle('hidden', i >= tampil));
+    const sisa = rows.length - tampil;
+    if (sisa > 0) lagi.textContent = `Tampilkan ${Math.min(n, sisa)} lagi (sisa ${sisa})`; else lagi.remove();
+  };
+  buka();
+  return h('div', null, wrap, h('div', { class: 'btn-row no-print', style: 'margin-top:12px' }, lagi));
+}
 const fmtVal = (v) => (v == null ? '∅' : typeof v === 'object' ? JSON.stringify(v) : String(v));
 
 // =====================================================================
@@ -2178,8 +2193,9 @@ async function viewSearch(params) {
 // =====================================================================
 // Admin
 // =====================================================================
-async function viewAdmin() {
+async function viewAdmin(params) {
   if (!isAdmin()) return h('div', { class: 'card' }, empty('Halaman ini khusus admin.'));
+  if (params?.get('tab')) { ui.tabs.admin = params.get('tab'); history.replaceState(null, '', '#/admin'); }
   const [users, audit] = await Promise.all([
     run(sb.from('profiles').select('*').order('created_at')),
     run(sb.from('audit_log').select('id,table_name,record_id,action,old_data,new_data,actor_email,at').order('id', { ascending: false }).limit(150)),
@@ -2218,23 +2234,28 @@ async function viewAdmin() {
     try { await run(sb.from('profiles').update({ role: r }).eq('id', u.id)); toast(`Peran ${u.full_name || u.email} → ${L.role[r]}`, 'ok'); await loadPeople(); rerender(); } catch (e) { showError(e); rerender(); }
   };
   const pending = users.filter((u) => u.role === 'pending');
+  const tabPengguna = () => h('div', { class: 'card' }, h('h3', null, 'Pengguna & peran'),
+    h('p', { class: 'muted small' }, 'Pembaca: hanya melihat. Editor: mencatat & mengesahkan notulen. Admin: semua + kelola pengguna + membuka kembali notulen yang sudah disahkan.'),
+    h('div', { class: 'table-wrap' }, h('table', null, h('thead', null, h('tr', null, ['Nama', 'Email', 'Jabatan', 'Terdaftar', 'Peran'].map((x) => h('th', null, x)))),
+      h('tbody', null, users.map((u) => h('tr', null, h('td', { class: 'who' }, u.full_name || '-'), h('td', { style: 'overflow-wrap:anywhere' }, u.email, u.role === 'pending' && !emailDiizinkan(u.email) ? [' ', badge(`Bukan @${DOMAIN_EMAIL}`, 'warn')] : null), h('td', null, [u.jabatan, u.unit].filter(Boolean).join(' — ') || '-'),
+        h('td', { class: 'small' }, fmtDT(u.created_at)),
+        h('td', null, u.id === state.session.user.id ? badge(L.role[u.role], 'info')
+          : h('select', { value: u.role, style: 'min-width:215px', onchange: (e) => setRole(u, e.target.value) }, opts(L.role).map(([v, l]) => h('option', { value: v }, l))))))))));
+  const tabCadangan = () => h('div', { class: 'card' }, h('h3', null, 'Cadangan data'), h('p', { class: 'muted small' }, 'Unduh seluruh data (tanpa isi file) sebagai JSON. Simpan berkala di tempat aman; file materi dapat diunduh dari Supabase Storage.'),
+    h('button', { type: 'button', class: 'btn-primary', onclick: (e) => exportAll(e.currentTarget) }, 'Unduh cadangan (JSON)'));
+  const tabAudit = () => h('div', null,
+    h('div', { class: 'card' }, h('h3', null, 'Integritas jejak audit'), h('p', { class: 'muted small' }, 'Memeriksa seluruh rantai hash audit sejak awal untuk mendeteksi perubahan langsung pada database.'),
+      btn('Verifikasi rantai audit', checkChain, 'btn-primary'), chainOut),
+    h('div', { class: 'card' }, h('h3', null, 'Aktivitas terbaru'), bertahap(auditTable(audit), 10)));
   return h('div', null,
     h('h1', null, 'Admin'),
     pending.length ? h('div', { class: 'notice' }, `${pending.length} pengguna menunggu persetujuan.`) : null,
-    h('div', { class: 'card' }, h('h3', null, 'Pengguna & peran'),
-      h('p', { class: 'muted small' }, 'Pembaca: hanya melihat. Editor: mencatat & mengesahkan notulen. Admin: semua + kelola pengguna + membuka kembali notulen yang sudah disahkan.'),
-      h('div', { class: 'table-wrap' }, h('table', null, h('thead', null, h('tr', null, ['Nama', 'Email', 'Jabatan', 'Terdaftar', 'Peran'].map((x) => h('th', null, x)))),
-        h('tbody', null, users.map((u) => h('tr', null, h('td', { class: 'who' }, u.full_name || '-'), h('td', null, u.email, u.role === 'pending' && !emailDiizinkan(u.email) ? [' ', badge(`Bukan @${DOMAIN_EMAIL}`, 'warn')] : null), h('td', null, [u.jabatan, u.unit].filter(Boolean).join(' — ') || '-'),
-          h('td', { class: 'small' }, fmtDT(u.created_at)),
-          h('td', null, u.id === state.session.user.id ? badge(L.role[u.role], 'info')
-            : h('select', { value: u.role, onchange: (e) => setRole(u, e.target.value) }, opts(L.role).map(([v, l]) => h('option', { value: v }, l)))))))))),
-    settingsCard(),
-    h('div', { class: 'grid grid-2' },
-      h('div', { class: 'card' }, h('h3', null, 'Integritas jejak audit'), h('p', { class: 'muted small' }, 'Memeriksa seluruh rantai hash audit sejak awal untuk mendeteksi perubahan langsung pada database.'),
-        btn('Verifikasi rantai audit', checkChain, 'btn-primary'), chainOut),
-      h('div', { class: 'card' }, h('h3', null, 'Cadangan data'), h('p', { class: 'muted small' }, 'Unduh seluruh data (tanpa isi file) sebagai JSON. Simpan berkala di tempat aman; file materi dapat diunduh dari Supabase Storage.'),
-        h('button', { type: 'button', class: 'btn-primary', onclick: (e) => exportAll(e.currentTarget) }, 'Unduh cadangan (JSON)'))),
-    h('div', { class: 'card' }, h('h3', null, 'Aktivitas terbaru (150)'), auditTable(audit)));
+    tabs('admin', [
+      { id: 'users', label: 'Pengguna', count: users.length, render: tabPengguna },
+      { id: 'settings', label: 'Pengaturan', render: settingsCard },
+      { id: 'backup', label: 'Cadangan', render: tabCadangan },
+      { id: 'audit', label: 'Jejak audit', render: tabAudit },
+    ]));
 }
 
 // =====================================================================

@@ -204,7 +204,7 @@ Contoh dari folder `ContohTopicPelatihanCPO` (hanya ada di komputer pengelola, t
 ## Perawatan (penting untuk paket gratis)
 
 - **Project Supabase gratis akan di-*pause* jika tidak dipakai 7 hari.** Data tetap aman. Masuk ke dashboard Supabase lalu klik **Resume project** (paling lambat 1 tahun setelah di-pause). Untuk mengurangi risikonya, [`ping-supabase.yml`](.github/workflows/ping-supabase.yml) memanggil database tiga kali sehari lewat GitHub Actions. Ini tidak menjamin: bila ada email peringatan dari Supabase, buka project-nya di dashboard. GitHub juga mematikan jadwal ini setelah 60 hari tanpa aktivitas repo; aktifkan lagi di tab **Actions → Ping Supabase → Enable workflow**.
-- **Cadangan:** paket gratis tidak menyediakan unduhan backup otomatis. Rutin buka **Admin → Unduh cadangan (JSON)**, misalnya tiap bulan atau setelah rapat penting, lalu simpan di tempat aman (Drive kantor, flashdisk). File materi bisa diunduh dari Supabase → Storage → `meeting-files`.
+- **Cadangan:** paket gratis tidak menyediakan unduhan backup otomatis. Rutin buka **Admin → Cadangan → Unduh cadangan (JSON)**, misalnya tiap bulan atau setelah rapat penting, lalu simpan di tempat aman (Drive kantor, flashdisk). File materi bisa diunduh dari Supabase → Storage → `meeting-files`.
 - **Email:** layanan email bawaan Supabase dibatasi beberapa email per jam. Jika pengguna banyak, atur SMTP sendiri di *Authentication → SMTP Settings* (mis. Gmail atau Resend gratis), atau matikan "Confirm email" dan biarkan admin yang menyetujui akun.
 
 ## Pengembangan
