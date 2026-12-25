@@ -26,9 +26,9 @@ jobs:
             echo "$f"
             node --input-type=module --check < "$f"
           done
-      - name: Uji pembaca naskah
+      - name: Uji pembaca naskah dan dokumen
         if: ${{ !cancelled() }}
-        run: node --test tests/naskah.test.mjs
+        run: node --test tests/*.test.mjs
 
   skema:
     runs-on: ubuntu-latest

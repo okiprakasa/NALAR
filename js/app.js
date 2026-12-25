@@ -1,6 +1,6 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
 import { SUPABASE_URL, SUPABASE_ANON_KEY, APP_NAME, ORG_NAME } from './config.js';
-import { extractText, classifyDocument, parseInvitation, parseAttendance, tanggalToISO } from './docparse.js';
+import { extractText, classifyDocument, parseInvitation, parseAttendance, parseTranscript, tanggalToISO } from './docparse.js';
 import { bacaKartu, periksaGembok, kelompokTag, rapiTag, kunciNaskah, kunciUndangan, yangDiganti, naskahTertutup, bacaIsiNaskah, tandaTenggat, jenisNaskah } from './naskah.js';
 import { reportFromData, reportPreview, reportDocx, lampiranTable } from './ndreport.js';
 
@@ -179,24 +179,6 @@ function snippet(text, q, radius = 110) {
   if (i < 0) return short(text, radius * 2);
   const s = Math.max(0, i - radius);
   return (s > 0 ? '…' : '') + text.slice(s, i + q.length + radius) + (i + q.length + radius < text.length ? '…' : '');
-}
-let mammothLoading;
-function loadMammoth() {
-  if (window.mammoth) return Promise.resolve(window.mammoth);
-  mammothLoading ??= new Promise((res, rej) => {
-    const s = h('script', { src: 'https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js' });
-    s.onload = () => res(window.mammoth); s.onerror = () => rej(new Error('Gagal memuat pembaca .docx'));
-    document.head.append(s);
-  });
-  return mammothLoading;
-}
-async function fileToText(file) {
-  if (/\.docx$/i.test(file.name)) {
-    const mammoth = await loadMammoth();
-    const r = await mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
-    return r.value;
-  }
-  return await file.text();
 }
 
 // =====================================================================
@@ -1059,10 +1041,10 @@ async function readLetter(T, l) {
     return h('div', { class: 'card soft' }, h('h4', null, 'Jadwal rapat'), h('p', { class: 'small' }, when),
       h('label', { style: 'display:flex;gap:8px;font-weight:500' }, box, change ? `Lanjut memperbarui jadwal Rapat ke-${meetings.indexOf(change) + 1}` : 'Lanjut membuat rapat dari undangan ini'));
   };
-  const show = (text, note) => {
+  const show = (text, note, tertutup = false, pasti = true) => {
     found = null; rows = []; meet = null; saveBtn.disabled = true;
-    if (!text.trim()) { setKids(out, note ? h('div', { class: 'notice' }, note) : null); return; }
-    if (naskahTertutup(text)) {
+    if (!tertutup && !text.trim()) { setKids(out, note ? h('div', { class: 'notice' }, note) : null); return; }
+    if (tertutup || naskahTertutup(text)) {
       area.value = ''; file.value = '';
       setKids(out, h('div', { class: 'notice bad' }, 'Surat ini bertanda rahasia atau terbatas. Isinya tidak ditampilkan dan tidak disimpan. Sebaiknya naskahnya juga dihapus dari topik ini lewat tombol Ubah.')); return;
     }
@@ -1076,17 +1058,22 @@ async function readLetter(T, l) {
     const had = new Set(T.acts.map((a) => a.task));
     rows = isi.tindak.map((t) => ({ on: h('input', { type: 'checkbox', checked: !had.has(t.isi), 'aria-label': 'Simpan tindak lanjut ini', style: 'width:auto' }), task: h('textarea', { rows: 2, value: t.isi, 'aria-label': 'Tugas' }),
       pic: h('input', { type: 'text', value: t.pelaku || '', placeholder: 'PIC', 'aria-label': 'PIC' }), due: h('input', { type: 'date', value: t.tenggat || '', 'aria-label': 'Tenggat' }) }));
-    setKids(out, differs ? h('div', { class: 'notice' }, `Nomor di surat ini ${isi.nomor}, berbeda dengan naskah yang dipilih. Pastikan suratnya benar.`) : null,
+    const yakin = pasti ? null : h('input', { type: 'checkbox', style: 'width:auto', onchange: () => { saveBtn.disabled = !yakin.checked; } });
+    setKids(out, note || yakin ? h('div', { class: 'notice' }, note, yakin ? h('label', { style: 'display:flex;gap:8px;margin-top:6px;font-weight:500' }, yakin, 'Saya sudah memastikan surat ini tidak bertanda rahasia atau terbatas') : null) : null,
+      differs ? h('div', { class: 'notice' }, `Nomor di surat ini ${isi.nomor}, berbeda dengan naskah yang dipilih. Pastikan suratnya benar.`) : null,
       meetingBox(inv, isi.rujukan),
       h('h4', null, `Usulan tindak lanjut (${rows.length})`),
       rows.length ? [h('p', { class: 'muted small' }, 'Dibaca otomatis tanpa AI. Periksa, perbaiki, atau hapus centangnya.'), rows.map((r) => h('div', { class: 'suggest' }, r.on, h('div', null, r.task, h('div', { class: 'suggest-more' }, r.pic, r.due))))] : h('p', { class: 'muted small' }, 'Tidak ada yang terbaca.'),
       isi.rujukan.length ? h('p', { class: 'small', style: 'margin-top:10px' }, h('b', null, 'Merujuk: '), isi.rujukan.join(', ')) : null);
-    saveBtn.disabled = false;
+    saveBtn.disabled = Boolean(yakin);
   };
   file.addEventListener('change', async () => {
     const f = file.files[0]; if (!f) return;
-    setKids(out, h('div', { class: 'small muted' }, 'Membaca surat…'));
-    const { text, note } = await extractText(f); area.value = ''; show(text, note);
+    const status = h('div', { class: 'small muted', role: 'status' }, 'Membaca surat…');
+    setKids(out, status); saveBtn.disabled = true;
+    const { text, note, tertutup, pasti } = await extractText(f, { lapor: (t) => { status.textContent = `Membaca surat: ${t}…`; } });
+    if (file.files[0] !== f) return; // sudah diganti file lain selagi dibaca
+    area.value = ''; show(text, note, tertutup, pasti);
   });
   let timer; area.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => show(area.value), 200); });
   const shell = modalShell({ title: 'Baca isi surat', wide: true,
@@ -1382,13 +1369,19 @@ async function viewMeeting(id) {
       { name: 'file', label: 'File transkrip (opsional)', type: 'file', accept: '.docx,.txt,.vtt,.srt,.md', full: true,
         onchange: async (e, inputs) => {
           const f = e.target.files[0]; if (!f) return;
-          try { inputs.content.value = await fileToText(f); if (!inputs.title.value) inputs.title.value = f.name.replace(/\.[^.]+$/, ''); toast('Teks berhasil dibaca dari file'); } catch (err) { showError(err); }
+          try {
+            const { text, note, tertutup } = await extractText(f, { maks: Infinity });
+            if (tertutup) { e.target.value = ''; throw new Error(PESAN_TERTUTUP); }
+            if (!text) throw new Error(note || 'File ini tidak berisi teks');
+            inputs.content.value = text; if (!inputs.title.value) inputs.title.value = f.name.replace(/\.[^.]+$/, ''); toast('Teks berhasil dibaca dari file');
+          } catch (err) { showError(err); }
         } },
       { name: 'content', label: 'Isi transkrip', type: 'textarea', rows: 14, required: true },
     ],
     values: { title: `Transkrip ${m.title}` },
     onSubmit: async (v, inputs) => {
       const file = inputs.file.files[0];
+      if (naskahTertutup(v.content)) throw new Error(PESAN_TERTUTUP);
       await run(sb.from('transcripts').insert({ meeting_id: id, title: v.title, content: v.content, source_filename: file?.name || null, sha256: await sha256Hex(v.content) }));
     } }).then((r) => r || false));
   const mapSpeakers = (t, speakers) => act(() => formModal({ title: 'Petakan pembicara ke peserta', wide: true,
@@ -1572,24 +1565,6 @@ async function viewMeeting(id) {
 }
 
 // ---------- Transkrip ----------
-function parseTranscript(text) {
-  const out = []; let pendingTs = '';
-  const reA = /^\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s+((?:Speaker|Pembicara|Narasumber|Peserta|Pembicara)\s*\d+)\s*[:\-]?\s*(.*)$/i;
-  const reB = /^(?:\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s*[-–]?\s*)?([^:\n\d][^:\n]{0,47}):\s+(.+)$/;
-  const reTs = /^\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s+(.+)$/;
-  for (const raw of text.replace(/\r/g, '').split('\n')) {
-    const line = raw.trim();
-    if (!line || line === 'WEBVTT' || /^\d+$/.test(line)) continue;
-    if (line.includes('-->')) { pendingTs = (line.match(/(\d{1,2}:\d{2}:\d{2})/) || [])[1] || ''; continue; }
-    let m;
-    if ((m = line.match(reA))) out.push({ ts: m[1], sp: m[2].replace(/\s+/g, ' '), text: m[3] });
-    else if ((m = line.match(reB)) && m[2].trim().split(/\s+/).length <= 5) out.push({ ts: m[1] || pendingTs, sp: m[2].trim(), text: m[3] });
-    else if ((m = line.match(reTs))) out.push({ ts: m[1], sp: '', text: m[2] });
-    else out.push({ ts: pendingTs, sp: '', text: line });
-    pendingTs = '';
-  }
-  return out;
-}
 function transcriptCard(t, open, editable, mapSpeakers, del) {
   const lines = parseTranscript(t.content);
   const speakers = [...new Set(lines.map((l) => l.sp).filter(Boolean))];
@@ -1876,6 +1851,7 @@ function progressModal(text) {
   const shell = modalShell({ title: 'Memproses…', body: h('div', { style: 'display:flex;gap:14px;align-items:center' }, h('div', { class: 'spinner' }), h('div', null, main, sub)) });
   return { set: (t, isSub) => { (isSub ? sub : main).textContent = t; }, close: shell.close };
 }
+const PESAN_TERTUTUP = 'Bertanda rahasia atau terbatas, jadi tidak disimpan di NALAR.';
 const KIND_OPTS = [['transkrip', 'Transkrip'], ...opts(L.fileKind).filter(([k]) => k !== 'transkrip')];
 const safeName = (n) => n.normalize('NFKD').replace(/[^\w.\-]+/g, '_').slice(-120);
 function guessMode(t) {
@@ -1902,8 +1878,25 @@ function describeItem(it) {
   return h('div', { class: 'small' }, bits.map((b) => h('div', null, b)));
 }
 
+/** File yang isinya sama persis: di pilihan yang sama atau di rapat ini dilewati kecuali diminta, di rapat lain hanya diberitahukan. */
+async function tandaiKembar(items, meeting) {
+  const baru = items.filter((it) => it.sha && !it.error);
+  const lama = [];
+  try {
+    for (let i = 0; i < baru.length; i += 40) lama.push(...await run(sb.from('attachments').select('sha256,file_name,meeting_id,meeting:meetings(id,title,meeting_date)').in('sha256', baru.slice(i, i + 40).map((it) => it.sha))));
+  } catch (e) { console.error(e); } // hanya peringatan; unggahan tetap bisa dilanjutkan
+  const terlihat = new Map();
+  for (const it of baru) {
+    const sini = meeting && lama.find((a) => a.sha256 === it.sha && a.meeting_id === meeting.id), lain = lama.find((a) => a.sha256 === it.sha);
+    if (terlihat.has(it.sha)) { it.kembar = `"${terlihat.get(it.sha)}" di pilihan ini`; it.lewati = true; }
+    else if (sini) { it.kembar = `"${sini.file_name}" yang sudah ada di rapat ini`; it.lewati = true; }
+    else if (lain) it.kembar = `"${lain.file_name}" di rapat ${lain.meeting?.title || 'lain'}${lain.meeting ? ` (${fmtDate(lain.meeting.meeting_date, false)})` : ''}`;
+    if (!terlihat.has(it.sha)) terlihat.set(it.sha, it.file.name);
+  }
+}
+
 /** Pilih file → baca → tinjau jenis. Mengembalikan daftar item atau null. */
-function pickAndAnalyze({ title, intro }) {
+function pickAndAnalyze({ title, intro, meeting = null }) {
   return new Promise((resolve) => {
     const input = h('input', { type: 'file', multiple: true });
     const drop = h('label', { class: 'dropzone' }, input,
@@ -1922,27 +1915,41 @@ function pickAndAnalyze({ title, intro }) {
       body.replaceChildren(h('div', { style: 'display:flex;gap:12px;align-items:center' }, h('div', { class: 'spinner' }), h('div', { class: 'small', id: 'an-status' }, 'Membaca dokumen…')));
       items = [];
       for (const [i, f] of files.entries()) {
-        const st = body.querySelector('#an-status'); if (st) st.textContent = `Membaca ${i + 1}/${files.length}: ${f.name}`;
+        const st = body.querySelector('#an-status'); const lapor = (t) => { if (st) st.textContent = `Membaca ${i + 1}/${files.length}: ${f.name}${t ? ` (${t})` : ''}`; };
+        lapor();
         if (f.size > 50 * 1024 * 1024) { items.push({ file: f, error: 'Melebihi 50 MB — tidak diunggah', kind: 'lainnya' }); continue; }
         try {
           const sha = await sha256Hex(await f.arrayBuffer());
-          const { text, note } = await extractText(f);
+          const { text, note, tertutup, pasti } = await extractText(f, { lapor });
+          if (tertutup) { items.push({ file: f, error: PESAN_TERTUTUP, kind: 'lainnya' }); continue; }
           const kind = classifyDocument(f.name, f.type, text);
-          const it = { file: f, sha, text, note, kind };
+          const it = { file: f, sha, text, note, pasti, kind };
           if (kind === 'undangan' && text) it.parsed = parseInvitation(text);
           if (kind === 'daftar_hadir' && text) { it.attendees = parseAttendance(text); it.useAttendees = it.attendees.length > 0; }
           items.push(it);
         } catch (e) { items.push({ file: f, error: errMsg(e), kind: 'lainnya' }); }
       }
+      await tandaiKembar(items, meeting);
+      const yakin = h('input', { type: 'checkbox', style: 'width:auto', onchange: () => { saveBtn.disabled = !yakin.checked; } });
+      const pernyataan = h('div', { class: 'notice', style: 'margin:14px 0 0' });
+      /** Tanda rahasia tidak bisa diperiksa pada sebagian file (pasti: false), jadi pengguna yang memastikannya. */
+      const segar = () => {
+        const dipakai = items.filter((it) => !it.error && !it.lewati); const ragu = dipakai.filter((it) => !it.pasti);
+        pernyataan.classList.toggle('hidden', !ragu.length);
+        setKids(pernyataan, h('label', { style: 'display:flex;gap:8px;font-weight:500' }, yakin,
+          h('span', null, `Saya sudah memastikan ${ragu.length} file ini bukan naskah rahasia atau terbatas: ${ragu.map((it) => it.file.name).join('; ')}. Tandanya tidak bisa dipastikan otomatis; lihat keterangan di tiap file.`)));
+        saveBtn.disabled = !dipakai.length || (ragu.length > 0 && !yakin.checked);
+      };
       const rows = items.map((it) => {
-        const info = h('td', null, describeItem(it));
+        const info = h('div', null, describeItem(it));
         const sel = h('select', { value: it.kind, disabled: !!it.error, onchange: (e) => {
           it.kind = e.target.value;
           if (it.kind === 'undangan' && it.text && !it.parsed) it.parsed = parseInvitation(it.text);
           if (it.kind === 'daftar_hadir' && it.text && !it.attendees) { it.attendees = parseAttendance(it.text); it.useAttendees = it.attendees.length > 0; }
           info.replaceChildren(describeItem(it));
         } }, KIND_OPTS.map(([v, l]) => h('option', { value: v }, l)));
-        return h('tr', null, h('td', null, h('b', { class: 'small' }, it.file.name), h('div', { class: 'meta-line' }, fmtSize(it.file.size))), h('td', null, sel), info);
+        return h('tr', null, h('td', null, h('b', { class: 'small' }, it.file.name), h('div', { class: 'meta-line' }, fmtSize(it.file.size))), h('td', null, sel), h('td', null, info, it.kembar ? h('div', { class: 'small', style: 'color:var(--warn)' }, `Isinya sama persis dengan ${it.kembar}.`) : null,
+          it.lewati != null ? h('label', { class: 'small', style: 'display:flex;gap:6px;font-weight:500' }, h('input', { type: 'checkbox', style: 'width:auto', onchange: (e) => { it.lewati = !e.target.checked; yakin.checked = false; segar(); } }), 'Tetap unggah') : null));
       });
       const att = items.filter((it) => it.kind === 'daftar_hadir' && it.attendees?.length);
       setKids(body,
@@ -1950,10 +1957,12 @@ function pickAndAnalyze({ title, intro }) {
         h('div', { class: 'table-wrap' }, h('table', null, h('thead', null, h('tr', null, ['File', 'Jenis', 'Hasil baca'].map((x) => h('th', null, x)))), h('tbody', null, rows))),
         att.length ? h('label', { style: 'display:flex;gap:8px;margin-top:10px;font-weight:500' },
           h('input', { type: 'checkbox', checked: true, style: 'width:auto', onchange: (e) => att.forEach((a) => { a.useAttendees = e.target.checked; }) }),
-          `Tambahkan nama dari daftar hadir ke daftar peserta (${att.reduce((n, a) => n + a.attendees.length, 0)} nama)`) : null);
-      saveBtn.disabled = !items.some((it) => !it.error);
+          `Tambahkan nama dari daftar hadir ke daftar peserta (${att.reduce((n, a) => n + a.attendees.length, 0)} nama)`) : null,
+        pernyataan);
+      labelTable(body.querySelector('table'));
+      segar();
     });
-    saveBtn.addEventListener('click', () => { shell.close(); resolve(items.filter((it) => !it.error)); });
+    saveBtn.addEventListener('click', () => { shell.close(); resolve(items.filter((it) => !it.error && !it.lewati)); });
   });
 }
 

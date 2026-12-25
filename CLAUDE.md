@@ -17,7 +17,7 @@ Nama ditulis **NALAR** (huruf besar semua) di aplikasi, dokumen, dan repo GitHub
 | Berkas | Isi |
 |---|---|
 | `js/app.js` | Semua tampilan dan alur. Router hash (`routes`), satu fungsi `view…` per halaman, `viewMeeting` memuat semua tab rapat |
-| `js/docparse.js` | Baca PDF/Word/Excel/PowerPoint di browser, kenali jenis dokumen, urai undangan dan daftar hadir |
+| `js/docparse.js` | Baca PDF/Word/Excel/PowerPoint di browser (OCR untuk halaman gambar dan huruf acak), kenali jenis dokumen, urai undangan, daftar hadir, dan transkrip. Semua file dibaca lewat `extractText`, yang menahan teks naskah rahasia atau terbatas; jangan dilonggarkan |
 | `js/naskah.js` | Baca kartu dan isi surat Nadine (murni, tanpa DOM). Membuang naskah rahasia atau terbatas; jangan dilonggarkan |
 | `js/ndreport.js` | Susun ND Laporan Rapat dari data, pratinjau, ekspor `.docx` |
 | `js/config.js` | URL dan key Supabase, `APP_NAME`, `ORG_NAME`. `ping-supabase.yml` membaca URL dan key dari sini dengan `sed`; pertahankan bentuk barisnya |
@@ -26,7 +26,7 @@ Nama ditulis **NALAR** (huruf besar semua) di aplikasi, dokumen, dan repo GitHub
 | `alat/pratinjau.mjs` | Server lokal dengan tiruan Supabase dan data fiktif, untuk melihat tampilan |
 | `alat/coba.mjs` | Memakai pratinjau seperti orang biasa (lihat, ketuk, ketik, gulir) dari terminal. Dipakai agen `penguji-awam` |
 
-Pustaka diambil dari CDN dengan versi terkunci: supabase-js di `app.js`, sisanya di `CDN` pada `docparse.js`. URL mammoth tertulis di kedua file; ubah bersamaan.
+Pustaka diambil dari CDN dengan versi terkunci: supabase-js di `app.js`, sisanya di `CDN` pada `docparse.js`.
 
 ## Kebiasaan kode
 
@@ -55,7 +55,7 @@ for f in js/*.js; do node --input-type=module --check < "$f" && echo "ok $f"; do
 ```
 
 ```bash
-node --test tests/naskah.test.mjs
+node --test tests/*.test.mjs
 ```
 
 ```bash
@@ -75,8 +75,8 @@ Pratinjau memakai data fiktif dan menolak semua simpanan. Bila `js/app.js` memak
 Sebelum push, panggil agen `peninjau` bila yang berubah:
 
 - `supabase/`. Bila `schema.sql` berubah, `uji-skema` harus lulus dulu.
-- `js/naskah.js`
-- alur simpan, finalisasi, dan paraf di `js/app.js`: panggilan `insert`, `update`, `upsert`, `delete`, `rpc`, atau `storage`, serta fungsi yang menyiapkan datanya (`finalize`, `reopen`, `doAck`, `addAmend`, `uploadSigned`, `saveReport`, `saveAnalyzedItems`, `pasteLetters`, `readLetter`)
+- `js/naskah.js`, serta `extractText` dan `pdfText` di `js/docparse.js`
+- alur simpan, finalisasi, dan paraf di `js/app.js`: panggilan `insert`, `update`, `upsert`, `delete`, `rpc`, atau `storage`, serta fungsi yang menyiapkan datanya (`finalize`, `reopen`, `doAck`, `addAmend`, `uploadSigned`, `saveReport`, `pickAndAnalyze`, `saveAnalyzedItems`, `pasteLetters`, `readLetter`)
 
 Urutan periksa:
 

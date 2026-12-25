@@ -178,7 +178,7 @@ const RPC = {
 const BERKAS = /^\/(?:index\.html|manifest\.webmanifest|(?:css|js|assets)\/[\w.-]+)$/;
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 const CDN = 'https://cdn.jsdelivr.net https://cdnjs.cloudflare.com';
-const CSP = `default-src 'self'; script-src 'self' ${CDN}; connect-src 'self' ${CDN}; worker-src 'self' blob: ${CDN}; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:`;
+const CSP = `default-src 'self'; script-src 'self' 'wasm-unsafe-eval' ${CDN}; connect-src 'self' data: ${CDN}; worker-src 'self' blob: ${CDN}; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:`;
 /** Berjalan di browser sebelum app.js: memasang sesi admin fiktif, dan membuka tab rapat dari #/meeting/<id>?tab=<tab>. Alamat /?keluar membuka halaman masuk. */
 function siapkan(user) {
   const sesi = `sb-${location.hostname.split('.')[0]}-auth-token`;

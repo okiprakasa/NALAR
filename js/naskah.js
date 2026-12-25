@@ -177,7 +177,14 @@ export function yangDiganti(naskah) {
 export const kunciUndangan = (ref) => (ref || '').split(/\s+(?:tanggal|tgl\.?|hal|dan)\s+|[;,\n]/i)
   .map((x) => kunciNaskah(x.trim().replace(/^(?:(?:surat|undangan|nota dinas|nomor|no\.?)\b[\s.:]*)+/i, ''), null)).filter((k) => k.includes('/'));
 
-const NOMOR_SURAT = /(?<![A-Z0-9/-])((?:[A-Z]{1,6}(?:-[A-Z]{1,6})?)-\d{1,8}(?:\/[A-Z0-9.-]{1,20}){1,6})(?![A-Z0-9/])/gi;
+const RUAS = String.raw`(?:\s?\/\s?[A-Z0-9.-]{1,20})`;
+/** Tiga bentuk: S-7/CTH/2026; kode klasifikasi seperti CTH.07/23/D.II/11/2026 atau B/12/CTH.5/2026; dan 31/XII-CTH/2026. Dua yang terakhir harus berakhir dengan tahun. */
+const NOMOR_SURAT = new RegExp([
+  String.raw`(?<![A-Z0-9/-])[A-Z]{1,6}(?:-[A-Z]{1,6})?-\d{1,8}(?:\/[A-Z0-9.-]{1,20}){1,6}(?![A-Z0-9/])`,
+  String.raw`(?<![A-Z0-9/.-])[A-Z]{1,6}(?:\.\d{1,3}){0,3}\s?\/\s?\d{1,6}${RUAS}{1,5}?\s?\/\s?20\d{2}(?![A-Z0-9/])`,
+  String.raw`(?<![A-Z0-9/.-])\d{1,6}\/(?!PMK|KMK)(?=[A-Z0-9.-]*[A-Z])[A-Z0-9.-]{2,20}(?:\/[A-Z0-9.-]{1,20}){0,4}?\/20\d{2}(?![A-Z0-9/])`,
+].join('|'), 'gi');
+const rapiRujukan = (s) => s.toUpperCase().replace(/\s+/g, '').replace(/[.-]+$/, '');
 const SIFAT_TERTUTUP = /^[ \t]*(?:sifat|klasifikasi keamanan|tingkat keamanan)[ \t]*:?[ \t]*(?:[^\n]{0,30}\b)?(?:rahasia|terbatas|konfidensial)\b|^[ \t]*(?:sangat[ \t]+)?(?:rahasia|terbatas)[ \t]*$/im;
 /** Naskah yang di kepalanya tertulis rahasia atau terbatas. */
 export const naskahTertutup = (teks) => SIFAT_TERTUTUP.test(teks.slice(0, 4000));
@@ -201,8 +208,8 @@ function kalimat(teks) {
 /** Nomor surat yang dirujuk dan usulan tindak lanjut dari isi surat. Semuanya usulan yang diperiksa dulu, dan yang meragukan tidak diusulkan. */
 export function bacaIsiNaskah(teks) {
   if (naskahTertutup(teks)) return { tertutup: true, nomor: null, rujukan: [], tindak: [] };
-  const nomor = /^[ \t]*nomor[ \t]*:?[ \t]*(\S*\d\S*\/\S+)/im.exec(teks.slice(0, 4000))?.[1]?.toUpperCase() ?? null;
-  const rujukan = [...new Set([...teks.matchAll(NOMOR_SURAT)].map((m) => m[1].toUpperCase().replace(/[.-]+$/, '')))].filter((n) => n !== nomor).slice(0, 30);
+  const nomor = /^[ \t]*nomor[ \t]*:?[ \t]*(\S*\d\S*\/\S+)/im.exec(teks.slice(0, 4000).replace(/ ?\/ ?/g, '/'))?.[1]?.toUpperCase() ?? null;
+  const rujukan = [...new Set([...teks.matchAll(NOMOR_SURAT)].map((m) => rapiRujukan(m[0])))].filter((n) => n !== nomor).slice(0, 30);
   const tindak = new Map();
   for (const k of kalimat(teks)) {
     const batas = TENGGAT.exec(k)?.[1], tenggat = batas ? cariTanggal(batas) : null, m = TUGAS.exec(k);
