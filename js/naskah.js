@@ -47,6 +47,8 @@ const TERTUTUP = /^(?:(?:sangat\s+)?rahasia|terbatas|konfidensial|lock(?:_\w+)?|
 const TERTUTUP_DI_KEPALA = /(?:^|\s)(?:(?:sangat\s+)?rahasia|terbatas|konfidensial)$/i;
 const BUKAN_ISI = /^(?:content_copy|none|article|selengkapnya|\d{1,3}|check_box\w*|star\w*|more_vert)$/i;
 const NOMOR_KARTU = /^(?=.*\d)(?=.*\/)[A-Z0-9][A-Z0-9 ./()_-]{3,99}$/i;
+/** Nadine menaruh "[Tembusan]" di depan hal bila naskahnya diterima sebagai tembusan. Itu bukan bagian dari halnya. */
+const TEMBUSAN = /^\[tembusan\]\s*/i;
 const POTONG = /\s*(?:\.{3}|…)\s*(?:selengkapnya)?$/i;
 
 /** "23 Des" tidak bertahun. Bila nomornya bertahun lebih lama, tahun nomornya yang dipakai, kecuali di awal tahun karena bisa berarti tahun berikutnya. */
@@ -117,7 +119,7 @@ export function bacaKartu(teks, hariIni, asal = 'masuk', bergembok = new Set()) 
     const calon = adaNomor ? baris[k - 1] : (kepala?.[1] ?? (kepala ? '' : baris[k])), nomor = calon && calon !== '-' ? calon.toUpperCase() : null;
     const isi = baris.slice(k + 1), tgl = bertanggal(k) ? isi.shift() : '';
     if (isi.length > 1) isi.pop(); // baris terakhir sebelum ID selalu nama unit pengirimnya
-    const hal = isi.join(' ').replace(POTONG, '').trim().slice(0, 600);
+    const hal = isi.join(' ').replace(TEMBUSAN, '').replace(POTONG, '').trim().slice(0, 600);
     if (!hal) continue;
     kini = { nomor, hal, jenis: jenisNaskah(hal), asal, urgensi: kepala?.[2] ?? null, tanggal: tgl ? tanggalKartu(tgl, nomor, hariIni) : null, id_nadine: m[1], tag: [] };
     kartu.push(kini);

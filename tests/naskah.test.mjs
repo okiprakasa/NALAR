@@ -29,6 +29,10 @@ describe('kartu Nadine untuk Topik', () => {
     expect(k.map((x) => x.hal)).toEqual(['Undangan Rapat Pembahasan Pupuk Contoh', 'Konsep tanggapan atas usulan pupuk contoh', 'Permintaan masukan rancangan aturan contoh']);
     expect(tagTersisa).toBe(1);
   });
+  it('awalan [Tembusan] dari Nadine bukan bagian dari hal', () => {
+    const { kartu: k } = bacaKartu(kartu('UND-8/CTH/2026', 'Biasa', '20 Des', '[Tembusan] Undangan rapat hasil contoh', '70000015') + kartu('ND-8/CTH/2026', 'Biasa', '20 Des', 'Laporan [Tembusan] di tengah', '70000016'), HARI);
+    expect(k.map((x) => [x.hal, x.jenis])).toEqual([['Undangan rapat hasil contoh', 'undangan'], ['Laporan [Tembusan] di tengah', 'hasil']]);
+  });
   it('tag bernama Penting atau Segera tidak dikira kepala kartu berikutnya', () => {
     const { kartu: k } = bacaKartu(kartu('ND-1/CTH/2026', 'Biasa', '20 Des', 'Hasil rapat contoh satu', '70000011', 'Penting', 'TOPIK_A') + kartu('ND-2/CTH/2026', 'Biasa', '19 Des', 'Hasil rapat contoh dua', '70000012', 'Segera'), HARI);
     expect(k.map((x) => [x.nomor, x.tag])).toEqual([['ND-1/CTH/2026', ['Penting', 'TOPIK_A']], ['ND-2/CTH/2026', ['Segera']]]);
