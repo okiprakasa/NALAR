@@ -462,7 +462,7 @@ const kerangkaMasuk = (...isi) => h('div', { class: 'masuk' },
     h('div', { class: 'brand' }, h('img', { src: 'assets/logo.png', alt: '' }), h('div', null, APP_NAME, h('small', null, 'Notulen, Agenda, Laporan, dan Arsip Rapat'))),
     h('p', { class: 'slogan' }, 'Runut per topik, sampai jadi keputusan.'),
     h('p', { class: 'slogan-isi' }, 'Ganti PIC di tengah jalan? Riwayat, arah, dan sisa pekerjaannya langsung terbaca.'),
-    h('ol', { class: 'alur', 'aria-label': 'Contoh alur satu topik' }, ['Surat', 'Rapat', 'Arahan', 'Keputusan'].map((x, i) => h('li', null, h('i', null, i === 3 ? icon('check') : null), x)))),
+    h('ol', { class: 'alur', 'aria-label': 'Contoh alur satu topik' }, ['Surat', 'Agenda', 'Rapat', 'Keputusan'].map((x, i) => h('li', null, h('i', null, i === 3 ? icon('check') : null), x)))),
   h('main', { class: 'masuk-isi' }, isi,
     h('p', { class: 'credit' }, h('span', null, 'Dikembangkan oleh ', h('b', null, 'Oki Matra Prakasa')), h('a', { href: '#/ketentuan' }, 'Ketentuan dan privasi'))));
 
