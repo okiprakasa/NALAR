@@ -1,7 +1,7 @@
 // Isi halaman "Ketentuan dan privasi" (murni, tanpa DOM).
 // Ubah tanggal VERSI_KETENTUAN setiap kali maknanya berubah; semua pengguna lalu diminta menyetujuinya lagi saat membuka aplikasi. Layanan luar baru wajib masuk PIHAK_KETIGA;
 // tests/ketentuan.test.mjs gagal bila ada alamat luar di kode yang belum disebut di sini.
-export const VERSI_KETENTUAN = '2026-12-26';
+export const VERSI_KETENTUAN = '2026-12-27';
 
 export const PIHAK_KETIGA = [
   { nama: 'Supabase', host: ['supabase.co'], guna: 'Login, database, dan penyimpanan file', data: 'Semua data akun, rapat, topik, dan file, serta catatan akses seperti alamat IP' },
@@ -49,9 +49,10 @@ export const susunKetentuan = ({ wilayah = '', kontak = '' } = {}) => [
     { tabel: [['Data', 'Isinya', 'Dipakai untuk'],
       ['Akun', 'Nama, email, jabatan, unit, peran, tim topik yang diikuti, permintaan bergabung beserta pesannya, tanggal mendaftar, serta versi ketentuan yang Anda setujui dan waktunya. Password disimpan layanan login dalam bentuk teracak dan tidak bisa dibaca admin.', 'Masuk ke aplikasi dan mengatur akses'],
       ['Peserta rapat', 'Nama, jabatan, unit, kehadiran, usulan, sikap beserta alasannya, dan ucapan di transkrip. Orangnya belum tentu pengguna NALAR.', 'Menyusun notulen dan laporan'],
-      ['Topik dan surat', 'Nomor, tanggal, hal, catatan, isu, peristiwa, tindak lanjut, dan penanggung jawabnya', 'Melacak perkembangan topik'],
+      ['Topik dan surat', 'Nomor, tanggal, hal, pengundang, unit atau jabatan yang diundang, petunjuk disposisi, catatan, isu, peristiwa, tindak lanjut, dan penanggung jawabnya', 'Melacak perkembangan topik'],
+      ['Jadwal rapat', 'Tanggal, jam, tempat, dan status rapat (dijadwalkan, ditunda, dibatalkan, atau sudah berlangsung) beserta alasannya', 'Mengetahui rapat yang akan datang dan yang batal'],
       ['Paraf dan koreksi', 'Nama, waktu, dan catatan orang yang memberi paraf atau koreksi pada notulen', 'Membuktikan siapa yang sudah membaca atau membetulkan'],
-      ['File', 'Undangan, materi, daftar hadir, foto, pindaian, dan teks yang terbaca dari dalamnya', 'Arsip dan pencarian'],
+      ['File', 'Undangan dan surat yang Anda pilih untuk disimpan, materi, daftar hadir, foto, dan pindaian. Teks yang terbaca dari file rapat dan dokumen topik ikut disimpan; teks surat di daftar naskah tidak.', 'Arsip dan pencarian'],
       ['Jejak audit', 'Siapa mengubah apa dan kapan, termasuk isi sebelum diubah atau dihapus', 'Membuktikan keaslian catatan'],
       ['Pemakaian AI', 'Siapa memintanya, kapan, mesin yang dipakai, dan berhasil atau tidak', 'Menandai draf yang dibantu AI']] },
     'Status masuk Anda disimpan di browser supaya tidak perlu masuk berulang kali. Browser juga menyimpan data bahasa untuk membaca pindaian. NALAR tidak memasang iklan atau pelacak, dan tidak menjual data.',

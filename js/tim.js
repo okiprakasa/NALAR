@@ -34,3 +34,13 @@ export function susunUnit(unit) {
   unit.forEach((u) => turun(u, 0));
   return hasil;
 }
+
+/** Surat yang juga dicatat topik lain, dikelompokkan per topik. daftar: [{ nomor, topik: [{ topic_id, title, … }] }]. */
+export function kelompokCabang(daftar) {
+  const hasil = new Map();
+  for (const { nomor, topik } of daftar) for (const t of topik) {
+    if (!hasil.has(t.topic_id)) hasil.set(t.topic_id, { topik: t, nomor: [] });
+    const g = hasil.get(t.topic_id); if (!g.nomor.includes(nomor)) g.nomor.push(nomor);
+  }
+  return [...hasil.values()].sort((a, b) => b.nomor.length - a.nomor.length || a.topik.title.localeCompare(b.topik.title, 'id'));
+}

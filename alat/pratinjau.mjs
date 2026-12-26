@@ -54,7 +54,13 @@ const data = {
     { id: 'final', topic_id: 'utama', title: 'Rapat Pembahasan Katalog Rak Keliling Tahap Pertama', meeting_date: hari(-40), start_time: '09:00:00', end_time: '11:30:00', location: 'Ruang Baca Lantai 2', mode: 'hybrid', chair: 'Ayu Contoh', secretary: 'Bima Contoh', invitation_ref: `${UND} tanggal ${hari(-45).split('-').reverse().join('-')}`, objective: 'Menyepakati bentuk katalog dan jadwal rak keliling.', summary: 'Katalog daring disepakati sebagai katalog utama. Katalog cetak dibuat ringkas untuk lokasi tanpa jaringan.', minutes: PANJANG, status: 'final', finalized_at: jam(-38, '14:05'), finalized_by: 'admin', content_hash: hash, created_by: 'editor' },
     { id: 'draf', topic_id: 'utama', title: 'Rapat Lanjutan Jadwal Rak Keliling', meeting_date: hari(-6), start_time: '13:30:00', end_time: '15:00:00', location: 'https://rapat.contoh.test/ruang/rak-keliling', mode: 'daring', chair: 'Ayu Contoh', secretary: 'Bima Contoh', invitation_ref: UND2, objective: 'Menyusun jadwal rak keliling tiga lokasi.', summary: 'Jadwal sementara disusun, menunggu kepastian kendaraan dan daftar katalog.', status: 'draft', reopen_reason: 'Nama satu peserta perlu diperbaiki (contoh).', created_by: 'editor' },
     { id: 'baru', topic_id: 'utama', title: 'Rapat Evaluasi', meeting_date: hari(9), mode: 'luring', status: 'draft', created_by: 'editor' },
+    { id: 'tunda', topic_id: 'utama', title: 'Rapat Pembagian Rak untuk Lokasi Ketiga', meeting_date: hari(4), start_time: '10:00:00', end_time: '12:00:00', location: 'Balai Warga Contoh', mode: 'luring', chair: 'Ayu Contoh', status: 'draft', created_by: 'editor' },
+    { id: 'batal', topic_id: 'utama', title: 'Rapat Pemilihan Warna Label Rak', meeting_date: hari(-15), mode: 'daring', status: 'draft', created_by: 'editor' },
     { id: 'lomba', topic_id: 'selesai', title: 'Rapat Penetapan Pemenang Lomba Resensi', meeting_date: hari(-90), mode: 'luring', status: 'final', finalized_at: jam(-89), finalized_by: 'admin', content_hash: sha('lomba'), summary: 'Tiga pemenang ditetapkan.', created_by: 'editor' },
+  ],
+  meeting_schedules: [
+    { meeting_id: 'tunda', status: 'ditunda', alasan: 'Pengurus lokasi ketiga berhalangan. Menunggu jadwal baru dari pengundang.', created_by: 'editor' },
+    { meeting_id: 'batal', status: 'dibatalkan', alasan: 'Warna label sudah disepakati lewat surat.', created_by: 'editor' },
   ],
   meeting_participants: ['final', 'draf'].flatMap((m) => [
     ['ayu', 'Ayu Contoh', 'Koordinator', 'Taman Baca Contoh', 'pimpinan', 'hadir'],
@@ -111,7 +117,10 @@ const data = {
     ['jadwal', JADWAL, 'Perubahan Jadwal Rapat Lanjutan Rak Keliling', -9, 'sangat segera', [UND2]],
     ['aturan', `KEP-5/CONTOH/${th}`, 'Pedoman Peminjaman Buku', -8, 'penting'],
     ['lain', `S-130/CONTOH/${th}`, 'Ucapan Terima Kasih', -3, 'biasa'],
-  ].map(([jenis, nomor, hal, n, urgensi, rujukan = []], i) => ({ id: `n${i + 1}`, topic_id: 'utama', jenis, nomor, hal, tanggal: hari(n), urgensi, rujukan, asal: jenis === 'hasil' ? 'keluar' : 'masuk', tanggal_disposisi: ['permintaan', 'tanggapan'].includes(jenis), nadine_id: `9000${i + 1}`, tag: ['KATALOG_RAK'], kunci: nomor ?? `ID:9000${i + 1}`, note: i === 5 ? 'Dimajukan setengah jam.' : null, created_by: 'editor' })),
+  ].map(([jenis, nomor, hal, n, urgensi, rujukan = []], i) => ({ id: `n${i + 1}`, topic_id: 'utama', jenis, nomor, hal, tanggal: hari(n), urgensi, rujukan, asal: jenis === 'hasil' ? 'keluar' : 'masuk', tanggal_disposisi: ['permintaan', 'tanggapan'].includes(jenis), nadine_id: `9000${i + 1}`, tag: ['KATALOG_RAK'], kunci: nomor ?? `ID:9000${i + 1}`, note: i === 5 ? 'Dimajukan setengah jam.' : null, created_by: 'editor',
+    ...(jenis === 'undangan' ? { pengundang: 'Yayasan Contoh Bidang Perpustakaan', petunjuk: i ? 'Hadiri' : 'Hadiri dan laporkan hasilnya', diundang: 'Koordinator Taman Baca\nKetua Kelompok Pengelola Buku Anak dan Remaja\nKomunitas Literasi Kampung Contoh' } : {}) }))
+    .concat([{ id: 'nl1', topic_id: 'luar', jenis: 'permintaan', nomor: `S-77/CONTOH/${th}`, hal: 'Permintaan Daftar Buku' }, { id: 'nl2', topic_id: 'anak', jenis: 'undangan', nomor: UND2, hal: 'Undangan Rapat Lanjutan' }, { id: 'nl3', topic_id: 'luar', jenis: 'undangan', nomor: UND2, hal: 'Undangan Rapat Lanjutan' }].map((l) => ({ tanggal: hari(-12), asal: 'masuk', urgensi: 'biasa', kunci: l.nomor, created_by: 'rekan', ...l }))),
+  topic_letter_files: [['n1', 'Undangan rapat katalog.pdf'], ['n5', 'UND-118 Undangan Rapat Lanjutan Jadwal Rak Keliling untuk pengurus tiga lokasi.pdf'], ['n5', 'Lampiran undangan.docx']].map(([letter_id, file_name], i) => ({ id: `ls${i + 1}`, topic_id: 'utama', letter_id, file_name, storage_path: `topik/utama/naskah-${i}`, size_bytes: 96_000 * (i + 1), sha256: sha(['naskah', i]), created_by: 'editor' })),
   topic_actions: [
     { id: 'ta1', topic_id: 'utama', letter_id: 'n2', task: 'Mengirim daftar buku untuk katalog.', pic: 'Bima Contoh', due_date: hari(-1), status: 'belum' },
     { id: 'ta2', topic_id: 'utama', task: 'Menyiapkan label rak.', due_date: hari(14), status: 'proses', progress_note: 'Menunggu ukuran rak dan katalog akhir.' },
@@ -154,7 +163,7 @@ const lengkapi = (t, rows) => rows.map((r, i) => {
   return Object.fromEntries([...kolom[t]].map(([k, tipe]) => [k, r[k] ?? (tipe.endsWith('[]') ? [] : ['created_at', 'updated_at'].includes(k) ? waktu : null)]));
 });
 for (const t in data) data[t] = lengkapi(t, data[t]);
-const dicatat = ['topics', 'meetings', 'meeting_participants', 'agenda_items', 'proposals', 'proposal_positions', 'decisions', 'action_items', 'transcripts', 'attachments', 'topic_issues', 'topic_members'].flatMap((t) => data[t].map((r) => [t, 'INSERT', null, r]));
+const dicatat = ['topics', 'meetings', 'meeting_participants', 'agenda_items', 'proposals', 'proposal_positions', 'decisions', 'action_items', 'transcripts', 'attachments', 'topic_issues', 'topic_members', 'meeting_schedules'].flatMap((t) => data[t].map((r) => [t, 'INSERT', null, r]));
 const [rapat, tugas] = [data.meetings[0], data.action_items[0]];
 dicatat.push(['meetings', 'UPDATE', { ...rapat, status: 'draft', content_hash: null }, rapat], ['action_items', 'UPDATE', { ...tugas, status: 'belum', progress_note: null }, tugas], ['agenda_items', 'DELETE', { title: 'Agenda yang dihapus', meeting_id: 'draf' }, null]);
 data.audit_log = lengkapi('audit_log', dicatat.map(([table_name, action, old_data, new_data], i) => {
@@ -225,6 +234,11 @@ const RPC = {
   verify_meeting: ({ p_id }) => { const m = data.meetings.find((x) => x.id === p_id); return [{ status: m.status, stored_hash: m.content_hash, current_hash: m.content_hash, valid: m.status === 'final' }]; },
   topic_directory: (_, saya) => data.topics.map((t) => ({ id: t.id, title: t.title, status: t.status, pembuat: namaOrang(t.created_by), anggota: data.topic_members.filter((a) => a.topic_id === t.id).map((a) => namaOrang(a.user_id)),
     saya_anggota: anggota(t.id, saya), bisa_dibuka: terbuka(t.id, saya), sudah_minta: data.topic_join_requests.some((r) => r.topic_id === t.id && r.user_id === saya && r.status === 'menunggu') })),
+  topics_with_letters: ({ p_nomor = [], p_topic = null }, saya) => {
+    const cari = new Set([...p_nomor.map((x) => x.toUpperCase().replace(/\s+/g, '')), ...(p_topic && terbuka(p_topic, saya) ? data.topic_letters.filter((l) => l.topic_id === p_topic && l.nomor).map((l) => l.kunci) : [])]);
+    return data.topic_letters.filter((l) => l.nomor && cari.has(l.kunci) && l.topic_id !== p_topic).map((l) => { const t = data.topics.find((x) => x.id === l.topic_id);
+      return { kunci: l.kunci, topic_id: t.id, title: t.title, pembuat: namaOrang(t.created_by), saya_anggota: anggota(t.id, saya), bisa_dibuka: terbuka(t.id, saya), sudah_minta: data.topic_join_requests.some((r) => r.topic_id === t.id && r.user_id === saya && r.status === 'menunggu') }; });
+  },
   verify_audit_chain: () => [{ total: data.audit_log.length, valid: true, first_broken_id: null }],
 };
 
@@ -288,7 +302,7 @@ http.createServer(async (q, r) => {
   #/                       #/search?q=katalog       #/profile       #/ketentuan
   #/admin?tab=             users units settings backup audit
   #/topic/utama?tab=       overview journey issues decisions actions letters people team   (juga: selesai, kosong, luar, anak)
-  #/meeting/final?tab=     summary parts discussion actions transcripts files report amend audit   (juga: draf, baru)
+  #/meeting/final?tab=     summary parts discussion actions transcripts files report amend audit   (juga: draf, baru, tunda, batal)
   #/meeting/final/print    #/meeting/draf/print
   /?keluar                 halaman masuk
   /?sebagai=editor#/       sebagai pengguna lain: editor, pembaca, atasan, rekan, baru

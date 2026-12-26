@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { barisAnggota, hanyaDia, singkatTim, susunUnit } from '../js/tim.js';
+import { barisAnggota, hanyaDia, kelompokCabang, singkatTim, susunUnit } from '../js/tim.js';
 
 test('nama tim diringkas dalam satu baris', () => {
   assert.equal(singkatTim(null), 'belum ada anggota');
@@ -24,4 +24,10 @@ test('unit disusun menurut jenjang, dan jenjang yang melingkar tidak hilang', ()
   const u = (kode, induk = null) => ({ kode, induk });
   assert.deepEqual(susunUnit([u('A1', 'A'), u('A'), u('A11', 'A1'), u('B')]).map((x) => [x.kode, x.dalam]), [['A', 0], ['A1', 1], ['A11', 2], ['B', 0]]);
   assert.deepEqual(susunUnit([u('X', 'Y'), u('Y', 'X')]).map((x) => x.kode), ['X', 'Y']);
+});
+
+test('surat yang juga dicatat topik lain dikelompokkan per topik', () => {
+  const [a, b] = [{ topic_id: 'a', title: 'Rak' }, { topic_id: 'b', title: 'Katalog' }];
+  const r = kelompokCabang([{ nomor: 'UND-1', topik: [a, b] }, { nomor: 'UND-2', topik: [a] }, { nomor: 'UND-2', topik: [a] }, { nomor: 'S-3', topik: [] }]);
+  assert.deepEqual(r, [{ topik: a, nomor: ['UND-1', 'UND-2'] }, { topik: b, nomor: ['UND-1'] }]);
 });

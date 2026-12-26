@@ -41,6 +41,9 @@ Repo GitHub hanya berisi **kode**. Data rapat tersimpan di Supabase dan hanya bi
 | Alur yang jelas untuk pengganti | Halaman **Topik** dibuka dengan **posisi terkini** yang bertanggal, isu yang belum terjawab, dan tenggat terdekat. Di bawahnya: latar belakang, lini masa, rekap seluruh keputusan, tindak lanjut, dan daftar pihak yang terlibat |
 | **Tim topik** | Pembuat topik memilih rekan dan atasannya. Hanya anggota tim yang bisa mengisi. Pengguna lain melihat judul dan nama timnya, lalu bisa minta bergabung; satu anggota cukup untuk menyetujui. Setiap penambahan dan pengeluaran anggota tercatat |
 | Unit dan pimpinan | Admin menyusun jenjang unit. Pimpinan unit bisa membaca semua topik di unitnya dan unit di bawahnya tanpa menjadi anggota tim |
+| Status rapat | Dijadwalkan, ditunda, dibatalkan, atau sudah berlangsung, beserta alasannya. Rapat yang ditunda atau dibatalkan tidak bisa disahkan, dan yang dibatalkan tidak dihitung dalam urutan rapat. Setelah disahkan, statusnya terkunci |
+| Data undangan | Tiap surat undangan bisa memuat siapa yang mengundang, siapa yang diundang, petunjuk disposisinya, dan berkasnya |
+| Surat yang sama di topik lain | Saat nomor surat sudah dicatat topik lain, NALAR mengingatkan. Anda bisa minta bergabung ke topik itu atau tetap mencatatnya sendiri. Klik nomornya untuk melihat topik mana saja dan siapa pembuatnya; isinya tetap tertutup |
 | Perjalanan topik | Di Gambaran umum, rapat, peristiwa, dan dokumen terpilih tampil sebagai satu garis berkelok yang bisa diketuk atau diputar dari awal sampai yang terbaru |
 | Lini masa topik | Rapat, naskah, peristiwa lain (aturan mulai berlaku, berita, kesepakatan lisan), dan dokumen terpilih dalam satu urutan waktu, bisa disaring menurut jenisnya |
 | Isu yang belum terjawab | Pertanyaan, siapa yang berwenang menjawab, statusnya, catatan perkembangannya, dan rapat atau surat yang menjawabnya. Isu hanya bisa ditutup bila jawaban dan tanggalnya diisi |
@@ -57,8 +60,8 @@ Repo GitHub hanya berisi **kode**. Data rapat tersimpan di Supabase dan hanya bi
 | **Naskah Nadine per topik** | Salin kartu surat dari daftar Nadine, lalu tekan Ctrl+V di Beranda atau halaman topik. Surat dikumpulkan menurut **tag**, surat yang sama tidak dicatat dua kali, dan undangan yang jadwalnya berubah ditandai. Tersusun di laci arsip 3D yang bisa digeser menurut waktu. Naskah yang terbaca bertanda rahasia atau terbatas dibuang |
 | Panduan menyalin | Jendela **Tempel dari Nadine** memuat gambar bergerak: bagian mana yang diblok, dari mana sampai mana, lalu disalin dan ditempel |
 | Cari naskah dan dokumen | Satu kotak cari dan saringan jenis di tab Naskah & dokumen. Sumber jawaban dan catatan isu juga dipilih dari daftar yang bisa dicari |
-| Surat dari PDF | Beberapa surat PDF atau Word sekaligus: nomor, hal, tanggal, jenis, dan urgensinya diisi dari isinya, lalu diperiksa sebelum disimpan. Tanpa AI dan tanpa menyimpan berkasnya. Surat yang sudah tercatat dilewati, dan yang bertanda rahasia atau terbatas ditolak. |
-| Masukkan isi surat | Dari PDF atau Word, tanpa AI dan tanpa menyimpan berkasnya: undangan menjadi rapat baru, perubahan jadwal memperbarui rapat draf, dan hasil rapat memberi usulan tindak lanjut beserta PIC dan tenggatnya. Semuanya diperiksa dulu sebelum disimpan |
+| Surat dari PDF | Beberapa surat PDF atau Word sekaligus: nomor, hal, tanggal, jenis, dan urgensinya diisi dari isinya, lalu diperiksa sebelum disimpan. Tanpa AI. Berkasnya ikut disimpan bila dicentang. Surat yang sudah tercatat dilewati, dan yang bertanda rahasia atau terbatas ditolak. |
+| Masukkan isi surat | Dari PDF atau Word, tanpa AI: undangan menjadi rapat baru, perubahan jadwal memperbarui rapat draf, penundaan atau pembatalan mengubah statusnya, dan hasil rapat memberi usulan tindak lanjut beserta PIC dan tenggatnya. Semuanya diperiksa dulu sebelum disimpan, dan berkasnya hanya ikut disimpan bila dicentang |
 | Daftar hadir otomatis | Daftar kehadiran (ekspor aplikasi kehadiran Kemenkeu) diubah menjadi daftar peserta (nama, unit, luring/daring) |
 | ✨ Notulen oleh AI | Claude atau Gemini membaca transkrip, undangan, materi, dan ringkasan rapat sebelumnya, lalu menyusun draf ringkasan, notulensi, pemetaan "Speaker 1 → nama", agenda, usulan dan sikap peserta, keputusan, dan tindak lanjut. Hasil **ditinjau dulu** sebelum disimpan |
 | **ND Laporan Rapat (.docx)** | Format Nota Dinas laporan rapat (kop, Yth/Dari/Sifat/Lampiran/Hal/Tanggal, butir 1./a./1), penutup, tanda tangan elektronik, lampiran tabel opsional). Bisa disusun dari data rapat **tanpa AI** atau **dengan AI**, diedit, lalu diunduh. `[@NomorND]` dan `[@TanggalND]` dipertahankan untuk Nadine |
@@ -175,6 +178,7 @@ Punya satu folder berkas perkara dan ingin menjadikannya topik? Ikuti [PANDUAN.m
 4. Kartu dari tab Disposisi hanya memuat tanggal disposisi, jadi di NALAR tertulis "Didisposisikan". Untuk mendapat tanggal surat dan hal yang utuh, buka naskahnya di Nadine, salin panel **Metadata**, lalu tempel di halaman topik yang sama.
 5. Surat yang tidak ada di Nadine tetapi ada PDF-nya: di tab **Naskah & dokumen**, klik **Surat dari PDF** dan pilih semua suratnya.
 6. Di tab yang sama, buka rincian suratnya (tanda panah), lalu klik **Masukkan isi surat** pada undangan atau hasil rapat untuk mengambil jadwal dan tindak lanjutnya.
+7. Bila rapatnya ditunda atau dibatalkan, buka halaman rapatnya, lalu pilih **Lainnya → Ubah status rapat**. Rapat yang ditunda bisa dijadwalkan lagi dari tombol di halaman yang sama.
 
 ### Cara cepat (dari dokumen)
 1. Buka topik, lalu klik **⬆ Rapat dari dokumen**. Seret sekaligus undangan PDF dari Nadine, file transkrip (.docx/.txt), materi (.pptx/.xlsx/.docx/.pdf), dan daftar hadir.
@@ -256,6 +260,7 @@ css/style.css         tampilan (mode terang/gelap, cetak)
 js/config.js          URL & publishable key Supabase  ← diisi
 js/app.js             logika aplikasi (tampilan, alur, AI, laporan)
 js/docparse.js        pembaca PDF/Word/Excel/PowerPoint + pengurai undangan & daftar hadir
+js/jadwal.js          status rapat dan nomor urutnya
 js/ndreport.js        penyusun ND Laporan Rapat (pratinjau & .docx)
 assets/               logo dan gambar README
 supabase/schema.sql   tabel, keamanan (RLS), kunci final, audit berantai, storage

@@ -486,6 +486,9 @@ begin
   select status into v_status from public.meetings where id = p_id for update;
   if v_status is null then raise exception 'Rapat tidak ditemukan'; end if;
   if v_status = 'final' then raise exception 'Rapat sudah final'; end if;
+  if exists (select 1 from public.meeting_schedules where meeting_id = p_id and status in ('ditunda','dibatalkan')) then
+    raise exception 'Rapat ini tercatat ditunda atau dibatalkan. Ubah statusnya dulu bila ternyata berlangsung.';
+  end if;
   v_snap := public.meeting_snapshot(p_id);
   v_hash := encode(sha256(convert_to(v_snap::text, 'UTF8')), 'hex');
   perform set_config('app.allow_finalize', 'on', true);
@@ -936,6 +939,58 @@ begin
 end $$;
 
 -- =====================================================================
+-- 8C-2. UNDANGAN DAN STATUS RAPAT
+--    Di luar meeting_snapshot: menambah kolom di meetings akan mengubah sidik digital notulen lama.
+-- =====================================================================
+alter table public.topic_letters add column if not exists pengundang text;   -- unit atau instansi yang mengundang
+alter table public.topic_letters add column if not exists petunjuk text;     -- petunjuk disposisi, diketik pengguna
+alter table public.topic_letters add column if not exists diundang text;     -- satu baris satu pihak
+
+-- Hanya berkasnya; teks isinya sengaja tidak disimpan
+create table if not exists public.topic_letter_files (
+  id            uuid primary key default gen_random_uuid(),
+  topic_id      uuid not null references public.topics(id) on delete cascade,
+  letter_id     uuid not null,
+  file_name     text not null,
+  storage_path  text not null unique,
+  mime_type     text,
+  size_bytes    bigint,
+  sha256        text not null check (sha256 ~ '^[0-9a-f]{64}$'),
+  created_by    uuid default auth.uid() references public.profiles(id),
+  created_at    timestamptz not null default now(),
+  unique (letter_id, sha256),
+  constraint berkas_di_folder_topik check (split_part(storage_path, '/', 1) = 'topik' and split_part(storage_path, '/', 2) = topic_id::text),
+  foreign key (letter_id, topic_id) references public.topic_letters(id, topic_id) on delete cascade
+);
+create index if not exists idx_topic_letter_files on public.topic_letter_files(topic_id);
+
+-- Tanpa baris di sini, statusnya mengikuti tanggal rapat (js/jadwal.js). Sudah disahkan dibaca dari meetings.status
+create table if not exists public.meeting_schedules (
+  meeting_id  uuid primary key references public.meetings(id) on delete cascade,
+  status      text not null check (status in ('dijadwalkan','ditunda','dibatalkan','berlangsung')),
+  alasan      text,
+  created_by  uuid default auth.uid() references public.profiles(id),
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+
+do $$
+declare t text;
+begin
+  foreach t in array array['topic_letter_files','meeting_schedules'] loop
+    execute format('drop trigger if exists trg_audit on public.%I', t);
+    execute format('create trigger trg_audit after insert or update or delete on public.%I for each row execute function public.audit_trigger()', t);
+    execute format('drop trigger if exists trg_creator on public.%I', t);
+    execute format('create trigger trg_creator before insert on public.%I for each row execute function public.set_creator()', t);
+    execute format('alter table public.%I enable row level security', t);
+  end loop;
+end $$;
+drop trigger if exists trg_touch on public.meeting_schedules;
+create trigger trg_touch before update on public.meeting_schedules for each row execute function public.touch_updated_at();
+drop trigger if exists trg_lock on public.meeting_schedules;
+create trigger trg_lock before insert or update or delete on public.meeting_schedules for each row execute function public.enforce_child_lock();
+
+-- =====================================================================
 -- 8D. TIM TOPIK DAN HAK AKSES
 --    Isi topik hanya terbuka bagi anggota timnya, pimpinan unit pemiliknya, dan admin.
 --    Mengisi hanya boleh anggota tim. Di luar meeting_snapshot.
@@ -1057,7 +1112,7 @@ language plpgsql security definer set search_path = public as $$
 begin
   -- Hanya jalur di folder rapat atau topiknya sendiri, supaya catatan palsu tidak membuka file topik lain
   if (tg_table_name = 'attachments' and split_part(old.storage_path, '/', 1) = to_jsonb(old)->>'meeting_id')
-     or (tg_table_name = 'topic_document_files' and split_part(old.storage_path, '/', 2) = to_jsonb(old)->>'topic_id') then
+     or (tg_table_name in ('topic_document_files','topic_letter_files') and split_part(old.storage_path, '/', 2) = to_jsonb(old)->>'topic_id') then
     insert into public.deleted_files (storage_path, deleted_by) values (old.storage_path, auth.uid())
       on conflict (storage_path) do update set deleted_by = excluded.deleted_by, created_at = now();
   end if;
@@ -1067,6 +1122,8 @@ drop trigger if exists trg_deleted_file on public.attachments;
 create trigger trg_deleted_file after delete on public.attachments for each row execute function public.note_deleted_file();
 drop trigger if exists trg_deleted_file on public.topic_document_files;
 create trigger trg_deleted_file after delete on public.topic_document_files for each row execute function public.note_deleted_file();
+drop trigger if exists trg_deleted_file on public.topic_letter_files;
+create trigger trg_deleted_file after delete on public.topic_letter_files for each row execute function public.note_deleted_file();
 
 -- ---------- Siapa boleh apa: semua policy bertumpu pada empat fungsi ini ----------
 create or replace function public.visible_topics() returns setof uuid
@@ -1116,13 +1173,15 @@ language sql stable security definer set search_path = public as $$
   select public.is_viewer()
      and exists (select 1 from public.deleted_files where storage_path = p_name and (deleted_by = auth.uid() or public.is_admin()))
      and not exists (select 1 from public.attachments where storage_path = p_name)
-     and not exists (select 1 from public.topic_document_files where storage_path = p_name);
+     and not exists (select 1 from public.topic_document_files where storage_path = p_name)
+     and not exists (select 1 from public.topic_letter_files where storage_path = p_name);
 $$;
 create or replace function public.file_locked(p_name text) returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.meetings where id::text = split_part(p_name, '/', 1) and status = 'final')
       or exists (select 1 from public.signed_minutes where storage_path = p_name)
-      or exists (select 1 from public.topic_document_files where storage_path = p_name);
+      or exists (select 1 from public.topic_document_files where storage_path = p_name)
+      or exists (select 1 from public.topic_letter_files where storage_path = p_name);
 $$;
 
 -- ---------- Yang boleh dilihat dan dilakukan bukan anggota ----------
@@ -1136,13 +1195,24 @@ language sql stable security definer set search_path = public as $$
     exists (select 1 from public.topic_join_requests r where r.topic_id = t.id and r.user_id = auth.uid() and r.status = 'menunggu')
   from public.topics t where public.is_viewer();
 $$;
-create or replace function public.topics_with_letter(p_nomor text)
-returns table (topic_id uuid, title text, pembuat text, saya_anggota boolean)
+-- Topik lain yang mencatat surat bernomor sama: menurut daftar nomor, atau semua surat di satu topik (p_topic, yang tidak ikut di hasilnya).
+-- Hanya judul dan pembuatnya. Surat tanpa nomor tidak ikut, supaya ID Nadine tidak bisa dipakai mencari.
+drop function if exists public.topics_with_letter(text);
+create or replace function public.topics_with_letters(p_nomor text[] default '{}', p_topic uuid default null)
+returns table (kunci text, topic_id uuid, title text, pembuat text, saya_anggota boolean, bisa_dibuka boolean, sudah_minta boolean)
 language sql stable security definer set search_path = public as $$
-  select t.id, t.title, (select full_name from public.profiles where profiles.id = t.created_by),
-    exists (select 1 from public.topic_members a where a.topic_id = t.id and a.user_id = auth.uid())
-  from public.topics t join public.topic_letters l on l.topic_id = t.id
-  where public.is_viewer() and l.kunci = upper(regexp_replace(p_nomor, '\s+', '', 'g'));
+  with dicari as (
+    select upper(regexp_replace(n, '\s+', '', 'g')) as k from unnest(p_nomor[1:500]) n
+    union
+    select x.kunci from public.topic_letters x where x.topic_id = p_topic and x.nomor is not null and p_topic in (select public.visible_topics())
+  )
+  select l.kunci, t.id, t.title, (select full_name from public.profiles where profiles.id = t.created_by),
+    exists (select 1 from public.topic_members a where a.topic_id = t.id and a.user_id = auth.uid()),
+    t.id in (select public.visible_topics()),
+    exists (select 1 from public.topic_join_requests r where r.topic_id = t.id and r.user_id = auth.uid() and r.status = 'menunggu')
+  from public.topic_letters l join public.topics t on t.id = l.topic_id
+  where public.is_viewer() and l.nomor is not null and l.kunci in (select k from dicari) and l.topic_id is distinct from p_topic
+  order by l.kunci, t.created_at;
 $$;
 create or replace function public.answer_join_request(p_id uuid, p_setuju boolean) returns void
 language plpgsql security definer set search_path = public as $$
@@ -1197,10 +1267,10 @@ begin
 
   -- Milik topik
   foreach t in array array['meetings','topic_letters','topic_actions','topic_events','topic_issues','topic_issue_notes','topic_positions',
-                           'topic_documents','topic_document_files'] loop
+                           'topic_documents','topic_document_files','topic_letter_files'] loop
     execute format('create policy p_read on public.%I for select to authenticated using (topic_id in (select public.visible_topics()))', t);
     execute format('create policy p_ins on public.%I for insert to authenticated with check (topic_id in (select public.writable_topics()))', t);
-    if t <> 'topic_document_files' then
+    if t not in ('topic_document_files','topic_letter_files') then
       execute format('create policy p_upd on public.%I for update to authenticated using (topic_id in (select public.writable_topics())) with check (topic_id in (select public.writable_topics()))', t);
     end if;
     execute format('create policy p_del on public.%I for delete to authenticated using (topic_id in (select public.writable_topics()))', t);
@@ -1212,17 +1282,17 @@ begin
 
   -- Milik rapat
   foreach t in array array['meeting_participants','agenda_items','proposals','proposal_positions','decisions','action_items','transcripts',
-                           'attachments','meeting_reports','amendments','meeting_acknowledgments','meeting_snapshots','signed_minutes'] loop
+                           'attachments','meeting_reports','meeting_schedules','amendments','meeting_acknowledgments','meeting_snapshots','signed_minutes'] loop
     execute format('create policy p_read on public.%I for select to authenticated using (meeting_id in (select public.visible_meetings()))', t);
   end loop;
   create policy p_read on public.ai_runs for select to authenticated using (public.is_admin() or meeting_id in (select public.visible_meetings()));
   foreach t in array array['meeting_participants','agenda_items','proposals','proposal_positions','decisions','action_items','transcripts',
-                           'attachments','meeting_reports'] loop
+                           'attachments','meeting_reports','meeting_schedules'] loop
     execute format('create policy p_upd on public.%I for update to authenticated using (meeting_id in (select public.writable_meetings())) with check (meeting_id in (select public.writable_meetings()))', t);
     execute format('create policy p_del on public.%I for delete to authenticated using (meeting_id in (select public.writable_meetings()))', t);
   end loop;
   foreach t in array array['meeting_participants','agenda_items','proposals','proposal_positions','decisions','action_items','transcripts',
-                           'attachments','meeting_reports','amendments','signed_minutes','ai_runs'] loop
+                           'attachments','meeting_reports','meeting_schedules','amendments','signed_minutes','ai_runs'] loop
     execute format('create policy p_ins on public.%I for insert to authenticated with check (meeting_id in (select public.writable_meetings()))', t);
   end loop;
   -- Paraf: siapa pun yang boleh membaca notulennya
@@ -1283,20 +1353,20 @@ begin
                            'decisions','action_items','transcripts','attachments','amendments','meeting_acknowledgments',
                            'meeting_snapshots','audit_log','meeting_reports','app_settings','ai_runs','signed_minutes',
                            'topic_letters','topic_actions','topic_events','topic_issues','topic_issue_notes','topic_positions','topic_documents',
-                           'topic_document_files','units','topic_members','topic_join_requests','deleted_files'] loop
+                           'topic_document_files','topic_letter_files','meeting_schedules','units','topic_members','topic_join_requests','deleted_files'] loop
     execute format('revoke all on table public.%I from anon, authenticated', t);
     execute format('grant select on table public.%I to authenticated', t);
     execute format('grant all on table public.%I to service_role', t);
   end loop;
   foreach t in array array['topics','meetings','meeting_participants','agenda_items','proposals','proposal_positions',
                            'decisions','action_items','transcripts','attachments','meeting_reports','topic_letters','topic_actions',
-                           'topic_events','topic_issues','topic_issue_notes','topic_positions','topic_documents'] loop
+                           'topic_events','topic_issues','topic_issue_notes','topic_positions','topic_documents','meeting_schedules'] loop
     execute format('grant insert, update, delete on table public.%I to authenticated', t);
   end loop;
   foreach t in array array['amendments','meeting_acknowledgments','ai_runs','signed_minutes'] loop
     execute format('grant insert on table public.%I to authenticated', t);
   end loop;
-  grant insert, delete on table public.topic_document_files to authenticated;   -- versi dokumen tidak dapat diubah
+  grant insert, delete on table public.topic_document_files, public.topic_letter_files to authenticated;   -- file tidak dapat diubah
   grant insert, update, delete on table public.units to authenticated;
   grant insert, delete on table public.topic_members to authenticated;          -- keanggotaan ditambah atau dicabut, tidak diubah
   grant insert on table public.topic_join_requests to authenticated;            -- dijawab lewat answer_join_request
@@ -1309,7 +1379,7 @@ declare f text;
 begin
   foreach f in array array['verify_meeting(uuid)','visible_topics()','writable_topics()','visible_meetings()','writable_meetings()',
                            'audit_topic(text, uuid, uuid, jsonb, jsonb)','file_topic(text)','my_deleted_file(text)','file_locked(text)',
-                           'topic_directory()','topics_with_letter(text)','answer_join_request(uuid, boolean)','set_topic_unit(uuid, text)'] loop
+                           'topic_directory()','topics_with_letters(text[], uuid)','answer_join_request(uuid, boolean)','set_topic_unit(uuid, text)'] loop
     execute format('revoke execute on function public.%s from public, anon', f);
     execute format('grant execute on function public.%s to authenticated', f);
   end loop;

@@ -43,7 +43,9 @@ insert into storage.objects (bucket_id,name) values ('meeting-files','00000000-0
 insert into public.attachments (meeting_id,file_name,storage_path) values (:r1,'a.pdf','00000000-0000-4000-8000-0000000001c1/a.pdf');
 insert into public.meeting_reports (meeting_id,hal) values (:r1,'Laporan');
 insert into public.ai_runs (meeting_id,task,provider) values (:r1,'notulen','claude');
-insert into public.topic_letters (topic_id,nomor,hal) values (:t1,'UND-1/XX 1/2026','Undangan');
+insert into public.topic_letters (id,topic_id,nomor,hal) values ('00000000-0000-4000-8000-0000000001e4',:t1,'UND-1/XX 1/2026','Undangan');
+insert into public.topic_letter_files (topic_id,letter_id,file_name,storage_path,sha256) values (:t1,'00000000-0000-4000-8000-0000000001e4','u.pdf','topik/00000000-0000-4000-8000-0000000001b1/u.pdf',repeat('c',64));
+insert into public.meeting_schedules (meeting_id,status) values (:r1,'berlangsung');
 insert into public.topic_actions (topic_id,task) values (:t1,'Tugas topik');
 insert into public.topic_events (topic_id,tanggal,isi) values (:t1,'2026-12-01','Peristiwa');
 insert into public.topic_issues (id,topic_id,pertanyaan) values ('00000000-0000-4000-8000-0000000001e2',:t1,'Isu?');
@@ -76,7 +78,7 @@ select uji.benar((select sum(n)=0 from uji.terlihat()), 'pembaca di luar tim tid
 select uji.masuk(:pimlain,'pimlain@tim.test');
 select uji.benar((select sum(n)=0 from uji.terlihat()), 'pimpinan unit lain tidak melihat apa pun');
 select uji.masuk(:baru,'baru@tim.test');
-select uji.benar((select sum(n)=0 from uji.terlihat()) and not exists (select 1 from public.topic_directory()) and not exists (select 1 from public.topics_with_letter('UND-1/XX1/2026')), 'akun pending tidak melihat apa pun, termasuk daftar judul');
+select uji.benar((select sum(n)=0 from uji.terlihat()) and not exists (select 1 from public.topic_directory()) and not exists (select 1 from public.topics_with_letters('{UND-1/XX1/2026}')), 'akun pending tidak melihat apa pun, termasuk daftar judul');
 select uji.masuk(:pim,'pim@tim.test');
 select uji.benar((select bool_and(n>0) from uji.terlihat()), 'pimpinan unit di atasnya melihat semuanya tanpa menjadi anggota');
 select uji.nol_baris('update public.meetings set title=''x''', 'pimpinan yang bukan anggota tidak dapat mengubah rapat');
@@ -102,7 +104,7 @@ select uji.ditolak(format('update public.meetings set topic_id=%L where id=%L', 
 -- Daftar judul, nomor surat, dan permintaan bergabung
 select uji.benar((select title='Topik Eka' and anggota='{Eka}' and not saya_anggota and not bisa_dibuka from public.topic_directory() where id=:t1), 'bukan anggota melihat judul dan nama tim saja');
 insert into public.topic_letters (topic_id,nomor,hal) values (:t2,'UND-1/XX1/2026','Undangan yang sama');
-select uji.benar((select count(*)=2 and count(*) filter (where saya_anggota)=1 and bool_or(pembuat='Eka') from public.topics_with_letter('und-1/xx1/2026')), 'nomor surat menunjukkan topik cabang dan pembuatnya');
+select uji.benar((select count(*)=2 and count(*) filter (where saya_anggota)=1 and bool_or(pembuat='Eka') from public.topics_with_letters('{und-1/xx1/2026}')), 'nomor surat menunjukkan topik cabang dan pembuatnya');
 insert into public.topic_join_requests (topic_id,user_id,status,pesan) values (:t1,:feri,'menunggu','Saya juga menerima disposisinya') returning id;
 select uji.benar((select sudah_minta from public.topic_directory() where id=:t1), 'permintaan bergabung tercatat');
 select uji.ditolak(format('insert into public.topic_join_requests (topic_id) values (%L)', :t1), 'duplicate key', 'permintaan yang sama tidak dapat dikirim dua kali');

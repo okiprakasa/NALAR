@@ -22,6 +22,7 @@ Nama ditulis **NALAR** (huruf besar semua) di aplikasi, dokumen, dan repo GitHub
 | `js/tim.js` | Aturan kecil tim topik dan jenjang unit (murni, tanpa DOM) |
 | `js/linimasa.js` | Urutan lini masa topik, letak titik Perjalanan topik, label waktu peristiwa, dan dugaan jenis dokumen (murni, tanpa DOM) |
 | `js/cari.js` | Pencocokan kata, penandaan, dan saran tanggal terdekat untuk pencarian di dalam halaman (murni, tanpa DOM) |
+| `js/jadwal.js` | Status rapat (dijadwalkan, ditunda, dibatalkan, sudah berlangsung) dan nomor urutnya (murni, tanpa DOM) |
 | `js/ketentuan.js` | Isi halaman Ketentuan dan privasi (murni). Bila aplikasi mulai mengirim data ke layanan baru, menyimpan jenis data baru, atau mengubah hak akses, ubah isinya dan `VERSI_KETENTUAN` |
 | `js/ndreport.js` | Susun ND Laporan Rapat dari data, pratinjau, ekspor `.docx` |
 | `js/config.js` | URL dan key Supabase, `APP_NAME`, `ORG_NAME`, domain email yang boleh mendaftar, serta lokasi server dan kontak privasi untuk halaman ketentuan. `ping-supabase.yml` membaca URL dan key dari sini dengan `sed`; pertahankan bentuk barisnya |
@@ -35,7 +36,7 @@ Pustaka diambil dari CDN dengan versi terkunci: supabase-js di `app.js`, sisanya
 ## Kebiasaan kode
 
 - Jangan menyebut nama unit tertentu di aplikasi (halaman masuk, bilah atas, contoh isian). NALAR bisa dipakai unit lain. Nama unit hanya muncul di kop cetakan dan ND, dari isian admin.
-- Di layar, status `final` ditulis "Sudah disahkan" dan `draft` ditulis "Belum disahkan"; tombolnya "Sahkan notulen". Cetakan notulen tetap memakai FINAL dan DRAFT.
+- Di layar, status `final` ditulis "Sudah disahkan" dan `draft` ditulis "Belum disahkan"; tombolnya "Sahkan notulen". Cetakan notulen tetap memakai FINAL dan DRAFT. Status rapat disimpan di `meeting_schedules`, di luar `meeting_snapshot`; tanpa catatan, statusnya mengikuti tanggal rapat. Sebutan "Rapat ke-N" selalu lewat `sebutRapat`, karena rapat yang dibatalkan tidak bernomor.
 - Teks antarmuka, komentar, pesan error, dan commit berbahasa Indonesia baku.
 - Buat elemen dengan `h(tag, props, ...anak)`, bukan `innerHTML` berisi data pengguna.
 - Panggilan Supabase dibungkus `run(...)` supaya error terlempar, lalu ditampilkan lewat `showError`.

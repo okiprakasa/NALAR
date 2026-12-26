@@ -421,6 +421,12 @@ export function bacaSurat(teks) {
   return { nomor, hal, tanggal: tanggalKepala(teks), jenis, urgensi, rujukan };
 }
 
+/** Pihak yang mengundang dan yang diundang, dari hasil parseInvitation. Yang tidak terbaca bernilai null. diundang: satu baris satu pihak. */
+export function pihakUndangan({ dari, yth } = {}) {
+  const diundang = (yth || []).map((x) => clean(x)?.replace(/^[;,.]+|[;,.]+$/g, '').trim()).filter((x) => x && x.length <= 300);
+  return { pengundang: dari && dari.length <= 200 && !dari.startsWith(':') ? dari : null, diundang: diundang.length ? [...new Set(diundang)].slice(0, 100).join('\n') : null };
+}
+
 /** Daftar hadir (ekspor aplikasi kehadiran Kemenkeu: No | Nama | Email | No. Hp | Unit | Jenis | Waktu) */
 export function parseAttendance(text) {
   const start = text.search(/\bNo\.?\s+Nama\b/i);

@@ -2,7 +2,7 @@
 // Semua nomor, nama, dan isi di sini fiktif. Repo ini publik.
 import assert from 'node:assert/strict';
 import { after, describe, it } from 'node:test';
-import { bacaSurat, classifyDocument, extractText, looksLikeTranscript, parseInvitation, parseTranscript, teksAcak } from '../js/docparse.js';
+import { bacaSurat, classifyDocument, extractText, looksLikeTranscript, parseInvitation, parseTranscript, pihakUndangan, teksAcak } from '../js/docparse.js';
 import { bacaIsiNaskah } from '../js/naskah.js';
 
 const file = (name, isi) => new File([isi], name);
@@ -193,4 +193,11 @@ describe('isian naskah dari teks surat', () => {
     const r = bacaSurat('INSTRUKSI MENTERI CONTOH\nREPUBLIK INDONESIA\nNOMOR 3 TAHUN 2026\nTENTANG\nPENAMBAHAN RAK PADA TAMAN BACA\nMENTERI CONTOH,\nDalam rangka rak\nDikeluarkan di Jakarta\npada tanggal 16 November 2026');
     assert.deepEqual([r.nomor, r.hal, r.tanggal, r.jenis], ['Instruksi Menteri Contoh Nomor 3 Tahun 2026', 'Penambahan Rak pada Taman Baca', '2026-11-16', 'aturan']);
   });
+});
+
+it('pihak yang mengundang dan diundang dibaca dari nota dinas undangan', () => {
+  const teks = 'NOTA DINAS\nNOMOR UND-4/CTH/2026\nYth. : 1. Kepala Seksi Contoh Satu;\n2. Kepala Seksi Contoh Dua;\nDari : Direktur Contoh\nSifat : Segera\nHal : Undangan Rapat Rak\nTanggal : 4 Mei 2026\nSehubungan dengan hal itu kami mengundang pada:\nHari/Tanggal : Senin, 11 Mei 2026\n';
+  assert.deepEqual(pihakUndangan(parseInvitation(teks)), { pengundang: 'Direktur Contoh', diundang: 'Kepala Seksi Contoh Satu\nKepala Seksi Contoh Dua' });
+  assert.deepEqual(pihakUndangan(parseInvitation('')), { pengundang: null, diundang: null });
+  assert.deepEqual(pihakUndangan(), { pengundang: null, diundang: null });
 });

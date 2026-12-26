@@ -49,12 +49,16 @@ Bila hasil rapat, pimpinan, atau jamnya tidak tertulis di berkas mana pun, koson
 Buka tab **Naskah & dokumen**. Bila tab ini atau tab **Isu** bertuliskan belum aktif, admin perlu menjalankan `supabase/schema.sql` terbaru lebih dulu; caranya ada di [README.md](README.md).
 
 - **Surat dari Nadine:** klik **Tempel dari Nadine** dan ikuti gambar bergeraknya. Blok kartunya dari nomor surat paling atas sampai baris TagND paling bawah; jangan melewati kartu terakhir, karena tulisan di bawahnya bisa terbaca sebagai tag.
-- **Surat berupa PDF atau Word:** klik **Surat dari PDF**, lalu pilih semua suratnya sekaligus. Nomor, hal, tanggal, jenis, dan urgensinya diisi dari isi surat. Cocokkan satu per satu, terutama nomor pada surat hasil pindaian, karena satu huruf bisa salah baca. Surat yang nomornya sudah tercatat dilewati. Berkasnya tidak ikut disimpan; bila perlu disimpan, unggah lewat **Unggah dokumen**.
+- **Surat berupa PDF atau Word:** klik **Surat dari PDF**, lalu pilih semua suratnya sekaligus. Nomor, hal, tanggal, jenis, dan urgensinya diisi dari isi surat. Cocokkan satu per satu, terutama nomor pada surat hasil pindaian, karena satu huruf bisa salah baca. Surat yang nomornya sudah tercatat dilewati. Berkasnya ikut disimpan hanya bila **Simpan juga berkasnya** dicentang; untuk undangan sudah tercentang.
 - **Surat lain:** klik **Isi manual** di atas daftar naskah, lalu isi nomor, hal, tanggal, jenis, dan urgensi. Tanggal dan jenisnya sudah terisi bawaan (hari ini dan Lainnya), jadi ganti keduanya. Untuk surat keluar dari unit Anda, pilih **Konsep** di **Disalin dari**.
 
 Bila mengisi beberapa surat secara manual, tekan **Simpan dan tambah lagi**: suratnya tersimpan dan formulirnya kosong kembali. Tekan **Selesai** setelah surat terakhir. Tombol yang sama ada di formulir peristiwa, isu, dan tindak lanjut.
 
-Tulis nomor surat persis seperti di suratnya. Dari nomor itu NALAR menghubungkan undangan dengan rapatnya.
+Untuk undangan, isi juga siapa yang mengundang, siapa yang diundang, dan petunjuk disposisinya. Ketik petunjuknya saja, misalnya *Hadiri*. Jangan menyalin riwayat disposisi, karena memuat nama pegawai.
+
+Tulis nomor surat persis seperti di suratnya. Dari nomor itu NALAR menghubungkan undangan dengan rapatnya, dan mengetahui bila surat yang sama sudah dicatat topik lain. Bila muncul pemberitahuan **Surat ini juga ada di topik lain**, tanyakan dulu apakah perkaranya sama. Bila sama, klik **Minta bergabung**; bila berbeda, lanjutkan menyimpan.
+
+Bila rapatnya ditunda atau dibatalkan, buka halaman rapatnya, pilih **Lainnya**, lalu **Ubah status rapat**, dan tulis alasannya.
 
 Untuk berkas yang tidak milik satu rapat, misalnya aturan atau bahan paparan, klik **Unggah dokumen**. Perhatikan tiga hal:
 
