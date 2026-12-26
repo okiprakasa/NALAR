@@ -156,7 +156,7 @@ Buka aplikasi lalu **Daftar akun baru**. **Pengguna pertama otomatis menjadi Adm
 - **Pembaca**: hanya membaca topik yang diikutinya
 - **Editor / Notulis**: membuat topik, serta mengisi dan mengesahkan notulen di topik yang diikutinya
 - **Pimpinan unit**: seperti Editor, ditambah membaca semua topik di unitnya dan unit di bawahnya
-- **Admin**: membaca semua topik, mengelola pengguna dan unit, serta membuka kembali rapat final. Untuk mengisi sebuah topik, admin juga perlu menjadi anggota timnya
+- **Admin**: membaca semua topik, mengelola pengguna dan unit, serta membuka kembali rapat final. Untuk mengisi atau menghapus sebuah topik, admin juga perlu menjadi anggota timnya
 
 Susun unitnya di **Admin → Unit**, lalu pilih unit tiap orang di **Admin → Pengguna**. Tanpa itu, pimpinan unit belum melihat topik di luar timnya. Bila ada yang pindah tugas, tekan **Cabut dari topik** pada namanya.
 

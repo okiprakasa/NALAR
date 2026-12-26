@@ -3,6 +3,7 @@
 \pset tuples_only on
 set client_min_messages = notice;
 
+\set admin  '''00000000-0000-4000-8000-0000000000a1'''
 \set eka    '''00000000-0000-4000-8000-0000000001a2'''
 \set feri   '''00000000-0000-4000-8000-0000000001a3'''
 \set gita   '''00000000-0000-4000-8000-0000000001a4'''
@@ -76,6 +77,8 @@ select uji.benar(not exists (select 1 from public.topics_with_letters('{UND-9/XX
 
 -- ---------- Menghapus naskah beserta filenya ----------
 select uji.masuk(:feri,'feri@tim.test');
+insert into public.topic_members (topic_id,user_id) values (:u2,:admin);
+select uji.masuk(:admin,'admin@tim.test');
 delete from public.topics where id=:u2; -- uji-pasang-ulang.sql memeriksa bahwa orang ini tidak ikut tim mana pun
 select uji.masuk(:gita,'gita@tim.test');
 delete from public.topic_letters where id=:s1;

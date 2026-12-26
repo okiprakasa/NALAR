@@ -1317,7 +1317,8 @@ begin
   create policy p_read on public.topics for select to authenticated using (id in (select public.visible_topics()));
   create policy p_ins on public.topics for insert to authenticated with check (public.is_editor());
   create policy p_upd on public.topics for update to authenticated using (id in (select public.writable_topics())) with check (id in (select public.writable_topics()));
-  create policy p_del on public.topics for delete to authenticated using (id in (select public.writable_topics()));
+  -- Permanen dan ikut menghapus seluruh isinya, jadi hanya admin yang menjadi anggota timnya, sama seperti tombolnya
+  create policy p_del on public.topics for delete to authenticated using (public.is_admin() and id in (select public.writable_topics()));
 
   -- Milik rapat
   foreach t in array array['meeting_participants','agenda_items','proposals','proposal_positions','decisions','action_items','transcripts',

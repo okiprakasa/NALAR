@@ -253,6 +253,9 @@ select uji.ditolak(format('insert into public.topic_positions (topic_id, per_tan
 select uji.masuk(:baru, 'baru@contoh.id');
 select uji.benar((select count(*) from public.topic_issues) + (select count(*) from public.topic_document_files) + (select count(*) from public.topic_positions) + (select count(*) from public.topic_events) = 0, 'akun yang belum disetujui tidak melihat apa pun');
 select uji.masuk(:editor, 'editor@contoh.id');
+insert into public.topic_members (topic_id, user_id) values ('00000000-0000-4000-8000-0000000000e9', :admin);
+select uji.nol_baris('delete from public.topics where id = ''00000000-0000-4000-8000-0000000000e9''', 'editor anggota tim tidak dapat menghapus topik');
+select uji.masuk(:admin, 'admin@contoh.id');
 delete from public.topics where id = '00000000-0000-4000-8000-0000000000e9';
 select uji.benar((select count(*) = 0 from public.topic_document_files), 'hapus topik ikut menghapus catatan dokumennya');
 delete from storage.objects where name = 'topik/00000000-0000-4000-8000-0000000000e9/1';
