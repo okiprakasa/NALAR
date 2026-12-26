@@ -96,6 +96,8 @@ export const SUPABASE_URL = 'https://abcdxyz.supabase.co';
 export const SUPABASE_ANON_KEY = 'sb_publishable_...';
 export const ORG_NAME = ''; // opsional; nama unit di kop cetakan lebih mudah diisi lewat menu Admin
 ```
+Ganti juga alamat Supabase di baris `Content-Security-Policy` pada `index.html` dengan alamat yang sama. Bila berbeda, browser menolak menghubungi database.
+
 *Publishable/anon key memang aman ditaruh di repo publik karena semua akses dilindungi Row Level Security. Jangan pernah memasukkan secret key atau `service_role` key.*
 
 ### 3. Upload ke GitHub & aktifkan GitHub Pages
@@ -135,6 +137,8 @@ Fitur AI berjalan di **Supabase Edge Function** (gratis). API key disimpan di se
 3. Supabase → **Edge Functions → Deploy a new function → Via Editor**. Beri nama **`notulen-ai`**, hapus contoh kodenya, tempel seluruh isi [`supabase/functions/notulen-ai/index.ts`](supabase/functions/notulen-ai/index.ts), lalu klik **Deploy**.
    *(Alternatif lewat CLI: `supabase functions deploy notulen-ai`)*
 4. Di aplikasi: **Admin → Pengaturan → Mesin AI bawaan** pilih Claude atau Gemini. Isi juga default ND (Yth., Dari, jabatan dan nama penandatangan).
+
+Pemakaian dibatasi 20 kali per orang dan 100 kali untuk semua pengguna setiap hari; ubah angkanya di fungsi `pakai_kuota_ai` pada `schema.sql`. Pasang juga batas biaya di dasbor penyedia AI.
 
 Catatan: batas waktu Edge Function paket gratis adalah 150 detik. Transkrip rapat sepanjang ±2–3 jam biasanya masih cukup. Kalau sering gagal karena waktu habis, set secret `CLAUDE_MODEL` ke `claude-sonnet-5-5` (lebih cepat dan lebih murah).
 
@@ -229,7 +233,7 @@ Contoh dari folder `ContohTopicPelatihanCPO` (hanya ada di komputer pengelola, t
 
 - **Project Supabase gratis akan di-*pause* jika tidak dipakai 7 hari.** Data tetap aman. Masuk ke dashboard Supabase lalu klik **Resume project** (paling lambat 1 tahun setelah di-pause). Untuk mengurangi risikonya, [`ping-supabase.yml`](.github/workflows/ping-supabase.yml) memanggil database tiga kali sehari lewat GitHub Actions. Ini tidak menjamin: bila ada email peringatan dari Supabase, buka project-nya di dashboard. GitHub juga mematikan jadwal ini setelah 60 hari tanpa aktivitas repo; aktifkan lagi di tab **Actions → Ping Supabase → Enable workflow**.
 - **Cadangan:** paket gratis tidak menyediakan unduhan backup otomatis. Rutin buka **Admin → Cadangan → Unduh cadangan (JSON)**, misalnya tiap bulan atau setelah rapat penting, lalu simpan di tempat aman (Drive kantor, flashdisk). File materi bisa diunduh dari Supabase → Storage → `meeting-files`.
-- **Email:** layanan email bawaan Supabase dibatasi beberapa email per jam. Jika pengguna banyak, atur SMTP sendiri di *Authentication → SMTP Settings* (mis. Gmail atau Resend gratis), atau matikan "Confirm email" dan biarkan admin yang menyetujui akun.
+- **Email:** layanan email bawaan Supabase dibatasi beberapa email per jam. Jika pengguna banyak, atur SMTP sendiri di *Authentication → SMTP Settings* (mis. Gmail atau Resend gratis). Jangan mematikan "Confirm email": tanpa itu orang bisa mendaftar memakai email orang lain, dan admin tidak bisa membedakannya.
 
 ## Pengembangan
 
@@ -266,6 +270,9 @@ assets/               logo dan gambar README
 supabase/schema.sql   tabel, keamanan (RLS), kunci final, audit berantai, storage
 supabase/functions/notulen-ai/index.ts   Edge Function AI (Claude / Gemini)
 .github/workflows/ping-supabase.yml      ping harian agar Supabase gratis tidak di-pause
+pustaka/              pustaka yang disalin ke repo (SheetJS)
+.github/workflows/keamanan.yml           mencari kunci rahasia setiap push
+alat/cek-rahasia.mjs                     pemeriksa kunci rahasia, juga dipakai hook commit
 .github/workflows/uji.yml                uji sintaks, pembaca naskah, dan skema setiap push
 alat/pratinjau.mjs                       server lokal dengan data fiktif untuk melihat tampilan
 CLAUDE.md             aturan dan peta kode untuk Claude Code

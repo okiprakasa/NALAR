@@ -12,6 +12,16 @@ Nama ditulis **NALAR** (huruf besar semua) di aplikasi, dokumen, dan repo GitHub
 - Keamanan ditegakkan di database (RLS, GRANT, trigger). Menyembunyikan tombol di `app.js` bukan pengamanan.
 - Jangan menguji finalisasi, paraf, atau addendum pada data asli: hasilnya permanen, dan rapat yang pernah final tidak bisa dihapus lagi.
 
+## Keamanan
+
+- Rahasia hanya di Supabase Secrets atau `.env`. Jangan menaruhnya di kode, frontend, log, uji, dokumen, atau commit, dan jangan menampilkannya di chat.
+- API berbayar hanya dipanggil dari server, dengan login, kuota (`pakai_kuota_ai`), dan batas panjang masukan.
+- Tabel baru: tutup dulu, baru buka seperlunya, lalu uji sebagai pengguna lain.
+- Tidak ada data kantor atau data pribadi di repo, termasuk di data contoh.
+- Di awal sesi, pastikan `git config core.hooksPath` berisi `.githooks`. Jangan memakai `--no-verify`.
+- Sebelum tayang: `node alat/cek-rahasia.mjs`. Jangan tayang bila ada RAHASIA atau BELUM LENGKAP.
+- Bila sebuah fitur hanya bisa jalan dengan membuka rahasia di browser, berhenti dan tanya.
+
 ## Peta kode
 
 | Berkas | Isi |
@@ -31,7 +41,7 @@ Nama ditulis **NALAR** (huruf besar semua) di aplikasi, dokumen, dan repo GitHub
 | `alat/pratinjau.mjs` | Server lokal dengan tiruan Supabase dan data fiktif, untuk melihat tampilan |
 | `alat/coba.mjs` | Memakai pratinjau seperti orang biasa (lihat, ketuk, ketik, gulir) dari terminal. Dipakai agen `penguji-awam` |
 
-Pustaka diambil dari CDN dengan versi terkunci: supabase-js di `app.js`, sisanya di `CDN` pada `docparse.js`.
+Pustaka diambil dari CDN dengan versi terkunci: supabase-js di `app.js`, sisanya di `CDN` pada `docparse.js` beserta sidiknya (`SIDIK`). SheetJS disalin di `pustaka/`. Alamat baru, juga alamat Supabase, harus ikut ditambahkan ke Content-Security-Policy di `index.html`.
 
 ## Kebiasaan kode
 

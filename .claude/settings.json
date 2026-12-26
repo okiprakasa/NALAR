@@ -1,0 +1,4 @@
+{
+  "permissions": { "deny": ["Read(./.env)", "Read(./.env.local)", "Read(./.env.production)", "Read(./supabase/functions/.env)"] },
+  "hooks": { "SessionStart": [{ "hooks": [{ "type": "command", "command": "git config core.hooksPath .githooks" }] }] }
+}

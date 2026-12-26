@@ -301,10 +301,14 @@ begin
   return coalesce(new, old);
 end $$;
 
--- Pembuat data selalu diambil dari sesi login (tidak bisa dipalsukan dari klien)
+-- Pembuat data selalu diambil dari sesi login, dan tidak bisa diganti sesudahnya (tidak bisa dipalsukan dari klien)
 create or replace function public.set_creator() returns trigger language plpgsql as $$
 begin
   if auth.uid() is not null then
+    if tg_op = 'UPDATE' then
+      if tg_table_name = 'attachments' then new.uploaded_by := old.uploaded_by; else new.created_by := old.created_by; end if;
+      return new;
+    end if;
     if tg_table_name = 'attachments' then new.uploaded_by := auth.uid(); else new.created_by := auth.uid(); end if;
   end if;
   return new;
@@ -356,12 +360,13 @@ create or replace function public.enforce_child_lock() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare v_status text;
 begin
+  -- "for share": menunggu pengesahan yang sedang berjalan, supaya tidak ada isian yang menyusup setelah sidik digital dihitung
   if tg_op in ('UPDATE','DELETE') then
-    select status into v_status from public.meetings where id = old.meeting_id;
+    select status into v_status from public.meetings where id = old.meeting_id for share;
     if v_status = 'final' then raise exception 'Rapat sudah FINAL; data terkunci. Gunakan Addendum untuk koreksi.'; end if;
   end if;
   if tg_op in ('INSERT','UPDATE') then
-    select status into v_status from public.meetings where id = new.meeting_id;
+    select status into v_status from public.meetings where id = new.meeting_id for share;
     if v_status = 'final' then raise exception 'Rapat sudah FINAL; data terkunci. Gunakan Addendum untuk koreksi.'; end if;
   end if;
   return coalesce(new, old);
@@ -433,7 +438,7 @@ begin
   end loop;
   foreach t in array array['topics','meetings','transcripts','attachments'] loop
     execute format('drop trigger if exists trg_creator on public.%I', t);
-    execute format('create trigger trg_creator before insert on public.%I for each row execute function public.set_creator()', t);
+    execute format('create trigger trg_creator before insert or update on public.%I for each row execute function public.set_creator()', t);
   end loop;
   -- append-only
   foreach t in array array['audit_log','amendments','meeting_acknowledgments','meeting_snapshots'] loop
@@ -560,7 +565,7 @@ create policy p_upd_profile on public.profiles for update to authenticated
 -- ---------------------------------------------------------------------
 insert into storage.buckets (id, name, public, file_size_limit)
 values ('meeting-files', 'meeting-files', false, 52428800)
-on conflict (id) do nothing;
+on conflict (id) do update set public = false; -- kembali privat bila pernah dibuka tanpa sengaja
 
 -- Policy baca, unggah, dan hapus ada di bagian 8D.
 -- Tidak ada policy UPDATE: file yang sudah diunggah tidak dapat ditimpa.
@@ -652,7 +657,7 @@ begin
   execute 'drop trigger if exists trg_lock on public.meeting_reports';
   execute 'create trigger trg_lock before insert or update or delete on public.meeting_reports for each row execute function public.enforce_child_lock()';
   execute 'drop trigger if exists trg_creator on public.meeting_reports';
-  execute 'create trigger trg_creator before insert on public.meeting_reports for each row execute function public.set_creator()';
+  execute 'create trigger trg_creator before insert or update on public.meeting_reports for each row execute function public.set_creator()';
   execute 'drop trigger if exists trg_creator on public.ai_runs';
   execute 'create trigger trg_creator before insert on public.ai_runs for each row execute function public.set_creator()';
   execute 'drop trigger if exists trg_immutable on public.ai_runs';
@@ -796,7 +801,7 @@ begin
     execute format('drop trigger if exists trg_audit on public.%I', t);
     execute format('create trigger trg_audit after insert or update or delete on public.%I for each row execute function public.audit_trigger()', t);
     execute format('drop trigger if exists trg_creator on public.%I', t);
-    execute format('create trigger trg_creator before insert on public.%I for each row execute function public.set_creator()', t);
+    execute format('create trigger trg_creator before insert or update on public.%I for each row execute function public.set_creator()', t);
     execute format('alter table public.%I enable row level security', t);
   end loop;
 end $$;
@@ -933,7 +938,7 @@ begin
     execute format('drop trigger if exists trg_audit on public.%I', t);
     execute format('create trigger trg_audit after insert or update or delete on public.%I for each row execute function public.audit_trigger()', t);
     execute format('drop trigger if exists trg_creator on public.%I', t);
-    execute format('create trigger trg_creator before insert on public.%I for each row execute function public.set_creator()', t);
+    execute format('create trigger trg_creator before insert or update on public.%I for each row execute function public.set_creator()', t);
     execute format('alter table public.%I enable row level security', t);
   end loop;
 end $$;
@@ -981,7 +986,7 @@ begin
     execute format('drop trigger if exists trg_audit on public.%I', t);
     execute format('create trigger trg_audit after insert or update or delete on public.%I for each row execute function public.audit_trigger()', t);
     execute format('drop trigger if exists trg_creator on public.%I', t);
-    execute format('create trigger trg_creator before insert on public.%I for each row execute function public.set_creator()', t);
+    execute format('create trigger trg_creator before insert or update on public.%I for each row execute function public.set_creator()', t);
     execute format('alter table public.%I enable row level security', t);
   end loop;
 end $$;
@@ -1340,6 +1345,55 @@ join public.topics t on t.id = x.topic_id
 join public.profiles p on p.id = x.user_id and p.role in ('editor','pimpinan','admin')
 where not exists (select 1 from public.topic_members a where a.topic_id = x.topic_id);
 
+-- File rapat harus berada di folder rapatnya. Tanpa ini, file yang tercatat di rapat final bisa dititipkan di folder rapat lain lalu dihapus dari sana
+create or replace function public.guard_attachment_path() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if split_part(new.storage_path, '/', 1) <> new.meeting_id::text then raise exception 'Lokasi file tidak berada pada rapat ini'; end if;
+  return new;
+end $$;
+drop trigger if exists trg_path on public.attachments;
+create trigger trg_path before insert or update of storage_path, meeting_id on public.attachments for each row execute function public.guard_attachment_path();
+
+-- =====================================================================
+-- 8E. KUOTA AI
+--    Dihitung di database sebelum Edge Function memanggil penyedia AI, supaya akun yang disalahgunakan
+--    tidak bisa menghabiskan biaya. Batasnya diubah di fungsi ini. Hari menurut WIB.
+-- =====================================================================
+create table if not exists public.ai_usage (
+  hari     date not null,
+  user_id  uuid not null references public.profiles(id) on delete cascade,
+  jumlah   int not null default 0,
+  primary key (hari, user_id)
+);
+alter table public.ai_usage enable row level security;
+drop policy if exists p_read on public.ai_usage;
+create policy p_read on public.ai_usage for select to authenticated using (public.is_viewer() and (user_id = auth.uid() or public.is_admin()));
+
+create or replace function public.pakai_kuota_ai(p_meeting uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  c_per_orang constant int := 20;
+  c_semua constant int := 100;
+  v_hari date := (now() at time zone 'Asia/Jakarta')::date;
+begin
+  if not public.is_editor() or not exists (select 1 from public.writable_meetings() w where w = p_meeting) then
+    raise exception 'Hanya anggota tim topik yang dapat memakai AI';
+  end if;
+  if not exists (select 1 from public.app_settings where id = 1 and ai_provider <> 'none') then
+    raise exception 'Fitur AI belum diaktifkan admin (menu Admin → Pengaturan)';
+  end if;
+  perform pg_advisory_xact_lock(732002);
+  if coalesce((select jumlah from public.ai_usage where hari = v_hari and user_id = auth.uid()), 0) >= c_per_orang then
+    raise exception 'Batas pemakaian AI Anda hari ini (% kali) sudah tercapai. Coba lagi besok.', c_per_orang;
+  end if;
+  if coalesce((select sum(jumlah) from public.ai_usage where hari = v_hari), 0) >= c_semua then
+    raise exception 'Batas pemakaian AI semua pengguna hari ini (% kali) sudah tercapai. Coba lagi besok.', c_semua;
+  end if;
+  insert into public.ai_usage (hari, user_id, jumlah) values (v_hari, auth.uid(), 1)
+    on conflict (hari, user_id) do update set jumlah = public.ai_usage.jumlah + 1;
+end $$;
+
 -- =====================================================================
 -- 9. IZIN AKSES API (GRANT)
 --    Sejak 30-10-2026 Supabase tidak lagi memberi izin otomatis untuk tabel baru.
@@ -1353,7 +1407,7 @@ begin
                            'decisions','action_items','transcripts','attachments','amendments','meeting_acknowledgments',
                            'meeting_snapshots','audit_log','meeting_reports','app_settings','ai_runs','signed_minutes',
                            'topic_letters','topic_actions','topic_events','topic_issues','topic_issue_notes','topic_positions','topic_documents',
-                           'topic_document_files','topic_letter_files','meeting_schedules','units','topic_members','topic_join_requests','deleted_files'] loop
+                           'topic_document_files','topic_letter_files','meeting_schedules','units','topic_members','topic_join_requests','deleted_files','ai_usage'] loop
     execute format('revoke all on table public.%I from anon, authenticated', t);
     execute format('grant select on table public.%I to authenticated', t);
     execute format('grant all on table public.%I to service_role', t);
@@ -1379,7 +1433,8 @@ declare f text;
 begin
   foreach f in array array['verify_meeting(uuid)','visible_topics()','writable_topics()','visible_meetings()','writable_meetings()',
                            'audit_topic(text, uuid, uuid, jsonb, jsonb)','file_topic(text)','my_deleted_file(text)','file_locked(text)',
-                           'topic_directory()','topics_with_letters(text[], uuid)','answer_join_request(uuid, boolean)','set_topic_unit(uuid, text)'] loop
+                           'topic_directory()','topics_with_letters(text[], uuid)','answer_join_request(uuid, boolean)','set_topic_unit(uuid, text)',
+                           'pakai_kuota_ai(uuid)','finalize_meeting(uuid)','reopen_meeting(uuid, text)','verify_audit_chain()'] loop
     execute format('revoke execute on function public.%s from public, anon', f);
     execute format('grant execute on function public.%s to authenticated', f);
   end loop;

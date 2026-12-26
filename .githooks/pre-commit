@@ -1,0 +1,3 @@
+#!/bin/sh
+command -v node >/dev/null || { echo "Commit dibatalkan: Node.js tidak ditemukan, jadi rahasia tidak bisa diperiksa."; exit 1; }
+exec node alat/cek-rahasia.mjs --staged

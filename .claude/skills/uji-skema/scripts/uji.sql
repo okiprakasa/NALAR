@@ -95,7 +95,7 @@ insert into public.decisions (meeting_id, agenda_item_id, content, decided_by) v
   (:rapat, '00000000-0000-4000-8000-0000000000e1', 'Keputusan A', '00000000-0000-4000-8000-0000000000d1');
 insert into public.action_items (meeting_id, task) values (:rapat, 'Tugas A');
 insert into public.transcripts (meeting_id, content) values (:rapat, 'Speaker 1: contoh');
-insert into public.attachments (meeting_id, kind, file_name, storage_path) values (:rapat, 'materi', 'a.pdf', 'contoh/a.pdf');
+insert into public.attachments (meeting_id, kind, file_name, storage_path) values (:rapat, 'materi', 'a.pdf', '00000000-0000-4000-8000-0000000000c1/a.pdf');
 insert into public.meeting_reports (meeting_id, hal) values (:rapat, 'Laporan contoh');
 insert into public.ai_runs (meeting_id, task, provider) values (:rapat2, 'notulen', 'claude');
 select uji.benar((select created_by from public.meetings where id = :rapat) = :editor, 'pembuat data diambil dari sesi login');
@@ -129,7 +129,7 @@ select uji.ditolak(format('update public.meetings set title = ''x'' where id = %
 select uji.ditolak(format('delete from public.meetings where id = %L', :rapat), 'sudah FINAL', 'rapat final tidak dapat dihapus');
 select uji.ditolak(format('update public.%I set updated_at = now() where meeting_id = %L', t, :rapat), 'sudah FINAL', 'terkunci setelah final: ' || t)
   from unnest(array['meeting_participants','agenda_items','proposals','proposal_positions','decisions','transcripts','attachments','meeting_reports']) t;
-select uji.ditolak(format('insert into public.attachments (meeting_id, kind, file_name, storage_path) values (%L, ''notulen_ttd'', ''ttd.pdf'', ''contoh/ttd.pdf'')', :rapat),
+select uji.ditolak(format('insert into public.attachments (meeting_id, kind, file_name, storage_path) values (%L, ''notulen_ttd'', ''ttd.pdf'', ''00000000-0000-4000-8000-0000000000c1/ttd.pdf'')', :rapat),
   'sudah FINAL', 'file baru (termasuk notulen_ttd) ditolak setelah final');
 select uji.ditolak(format('update public.topics set title = ''x'' where id = %L', :topik), 'Judul topik terkunci', 'judul topik terkunci bila ada rapat final');
 update public.action_items set status = 'selesai' where meeting_id = :rapat;

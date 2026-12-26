@@ -25,3 +25,13 @@ test('isi ketentuan lengkap dan terisi menurut setelan', () => {
   // Pasal selalu disebut bersama undang-undangnya
   assert.equal([...teks.matchAll(/Pasal \d+/g)].length - 1, [...teks.matchAll(/(UU 27\/2022\)?) Pasal \d+/g)].length);
 });
+
+test('CSP mengizinkan alamat Supabase dan semua pustaka yang dipakai', () => {
+  const csp = /http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(baca('index.html'))[1];
+  const bagian = (n) => csp.split(';').map((x) => x.trim().split(/\s+/)).find(([k]) => k === n).slice(1);
+  assert.ok(bagian('connect-src').includes(/SUPABASE_URL = '([^']+)'/.exec(baca('js/config.js'))[1].replace(/\/$/, '')));
+  const skrip = [...(baca('js/docparse.js') + baca('js/app.js')).matchAll(/'(https:\/\/cdn[^']+(?:\.js|\/\+esm))'/g)].map((m) => m[1]);
+  assert.ok(skrip.length >= 5);
+  for (const s of skrip) assert.ok(bagian('script-src').some((x) => x.startsWith('https://') && s.startsWith(x)), s);
+  assert.ok(!/unsafe-eval/.test(csp.replace("'wasm-unsafe-eval'", '')) && !bagian('script-src').includes("'unsafe-inline'"));
+});

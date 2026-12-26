@@ -9,20 +9,28 @@ import { bacaIsiNaskah, jenisNaskah, naskahMeragukan, naskahTertutup } from './n
 const CDN = {
   pdfjs: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
   pdfjsWorker: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js',
-  mammoth: 'https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js',
+  mammoth: 'https://cdn.jsdelivr.net/npm/mammoth@1.13.1/mammoth.browser.min.js',
   jszip: 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js',
-  xlsx: 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js',
+  xlsx: 'pustaka/xlsx-0.20.3.min.js', // salinan dari cdn.sheetjs.com; versi di npm berhenti di 0.18.5 yang punya celah
   tesseract: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js',
   tesseractWorker: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js',
   tesseractCore: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1',
   tesseractBahasa: 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/ind@1.0.0/4.0.0_best_int',
+};
+/** Sidik isi pustaka: browser menolak menjalankannya bila isinya di CDN berubah. Ganti versi berarti ganti sidiknya, dan alamatnya di CSP index.html. */
+const SIDIK = {
+  pdfjs: 'sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e',
+  mammoth: 'sha384-bQoq4ieEm8Csj50AInBmWbAeEP4t5EXnDZS9LUXf3XyBh09kWLkOpaMb7BxarpIL',
+  jszip: 'sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG',
+  xlsx: 'sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT',
+  tesseract: 'sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F',
 };
 const loaded = {};
 export function loadScript(key, globalName) {
   if (window[globalName]) return Promise.resolve(window[globalName]);
   loaded[key] ??= new Promise((res, rej) => {
     const s = document.createElement('script');
-    s.src = CDN[key];
+    s.integrity = SIDIK[key]; s.crossOrigin = 'anonymous'; s.src = CDN[key];
     s.onload = () => res(window[globalName]);
     s.onerror = () => { delete loaded[key]; s.remove(); rej(new Error(`Gagal memuat pustaka ${key}`)); }; // boleh dicoba lagi setelah daring
     document.head.append(s);
@@ -78,7 +86,8 @@ const OCR_MAKS = 20;
 async function pdfText(file, lapor) {
   const pdfjs = await loadScript('pdfjs', 'pdfjsLib');
   pdfjs.GlobalWorkerOptions.workerSrc = CDN.pdfjsWorker;
-  const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  // isEvalSupported: false menutup celah PDF.js sebelum 4.2.67 (CVE-2024-4367): PDF jahat bisa menjalankan skrip. Jangan dihapus.
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise;
   try {
     const pages = []; const semua = []; const perluOcr = [];
     for (let i = 1; i <= doc.numPages; i++) {

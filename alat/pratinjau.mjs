@@ -243,7 +243,7 @@ const RPC = {
 };
 
 // ---------- Halaman ----------
-const BERKAS = /^\/(?:index\.html|manifest\.webmanifest|(?:css|js|assets)\/[\w.-]+)$/;
+const BERKAS = /^\/(?:index\.html|manifest\.webmanifest|(?:css|js|assets|pustaka)\/[\w.-]+)$/;
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 const CDN = 'https://cdn.jsdelivr.net https://cdnjs.cloudflare.com';
 const CSP = `default-src 'self'; script-src 'self' 'wasm-unsafe-eval' ${CDN}; connect-src 'self' data: ${CDN}; worker-src 'self' blob: ${CDN}; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:`;
@@ -275,7 +275,7 @@ function sajikan(p) {
   try { isi = baca(`.${p}`); } catch { throw new Galat(404, 'PRATINJAU', `Tidak ada: ${p}`); }
   if (!/\.(?:html|js|css)$/.test(p)) return isi;
   isi = isi.toString();
-  if (p === '/index.html') isi = isi.replace('<script type="module"', '<script src="pratinjau.js"></script>\n  $&');
+  if (p === '/index.html') isi = isi.replace(/https:\/\/[\w-]+\.supabase\.co/g, '').replace('<script type="module"', '<script src="pratinjau.js"></script>\n  $&');
   if (p === '/js/config.js') isi = isi.replace(/^(export const SUPABASE_URL = ).*$/m, '$1location.origin;').replace(/^(export const SUPABASE_ANON_KEY = ).*$/m, "$1'pratinjau';");
   if (/[\w-]+\.supabase\.co\b/i.test(isi)) throw new Galat(500, 'PRATINJAU', `${p} masih memuat alamat Supabase asli, jadi tidak dikirim`);
   return isi;

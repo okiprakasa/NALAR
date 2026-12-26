@@ -9,3 +9,14 @@ Screenshot *
 .DS_Store
 # Catatan kerja pribadi
 RINGKASAN-SESI.md
+# Rahasia
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+*adminsdk*.json
+*service-account*.json

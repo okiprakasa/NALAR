@@ -62,7 +62,7 @@ insert into public.signed_minutes (meeting_id,file_name,storage_path,sha256) val
 reset role;
 create function uji.terlihat() returns table (tabel text, n bigint) language plpgsql as $$
 begin
-  for tabel in select relname from pg_class where relnamespace='public'::regnamespace and relkind='r' and relname not in ('profiles','app_settings','units','deleted_files','topic_join_requests') order by 1 loop
+  for tabel in select relname from pg_class where relnamespace='public'::regnamespace and relkind='r' and relname not in ('profiles','app_settings','units','deleted_files','topic_join_requests','ai_usage') order by 1 loop
     execute format('select count(*) from public.%I', tabel) into n; return next;
   end loop;
   tabel := 'storage.objects'; select count(*) into n from storage.objects; return next;
@@ -96,8 +96,7 @@ select uji.ditolak(format('insert into public.meeting_acknowledgments (meeting_i
 select uji.ditolak('insert into storage.objects (bucket_id,name) values (''meeting-files'',''00000000-0000-4000-8000-0000000001c1/x.pdf'')', 'row-level security', 'bukan anggota tidak dapat mengunggah ke folder rapat itu');
 insert into public.topics (id,title) values (:t2,'Topik Feri');
 insert into public.meetings (id,topic_id,title,meeting_date) values (:r2,:t2,'Rapat Feri','2026-12-02');
-insert into public.attachments (meeting_id,file_name,storage_path) values (:r2,'x','topik/00000000-0000-4000-8000-0000000001b1/d.pdf');
-delete from public.attachments where meeting_id=:r2;
+select uji.ditolak(format('insert into public.attachments (meeting_id,file_name,storage_path) values (%L,''x'',''topik/00000000-0000-4000-8000-0000000001b1/d.pdf'')', :r2), 'Lokasi file', 'file rapat tidak dapat menunjuk folder lain');
 select uji.benar(not exists (select 1 from storage.objects), 'catatan lampiran palsu tidak membuka file topik lain');
 select uji.ditolak(format('update public.meetings set topic_id=%L where id=%L', :t1, :r2), 'row-level security', 'rapat tidak dapat dipindah ke topik yang bukan timnya');
 
@@ -188,6 +187,40 @@ update public.profiles set unit_kode = 'YY' where id = :feri;
 delete from public.units where kode = 'ZZ';
 select uji.benar(not exists (select 1 from public.units where kode = 'ZZ'), 'unit yang tidak dipakai dapat dihapus');
 reset role;
+
+-- ---------- Pembuat data dan kuota AI ----------
+\set r9 '''00000000-0000-4000-8000-0000000001d9'''
+\set t9 '''00000000-0000-4000-8000-0000000001d8'''
+select uji.benar(not exists (select 1 from pg_proc p where pronamespace = 'public'::regnamespace and prosecdef and prorettype <> 'trigger'::regtype
+  and proname not in ('app_role') and has_function_privilege('anon', p.oid, 'execute')), 'fungsi yang melewati RLS tidak dapat dipanggil tanpa login');
+set role authenticated;
+select uji.masuk(:eka,'eka@tim.test');
+insert into public.topics (id,title) values (:t9,'Topik kuota');
+insert into public.meetings (id,topic_id,title,meeting_date) values (:r9,:t9,'Rapat kuota','2026-12-01');
+update public.meetings set created_by = :feri, title = 'Rapat kuota baru' where id = :r9;
+select uji.benar((select created_by = :eka and title = 'Rapat kuota baru' from public.meetings where id = :r9), 'pembuat rapat tidak dapat diganti');
+insert into public.attachments (meeting_id,file_name,storage_path) values (:r9,'q.pdf','00000000-0000-4000-8000-0000000001d9/q.pdf');
+update public.attachments set uploaded_by = :feri where meeting_id = :r9;
+select uji.benar((select uploaded_by = :eka from public.attachments where meeting_id = :r9), 'pengunggah file tidak dapat diganti');
+select uji.ditolak(format('update public.attachments set storage_path = ''00000000-0000-4000-8000-0000000001c1/z.pdf'' where meeting_id = %L', :r9), 'Lokasi file', 'jalur file tidak dapat dipindah ke rapat lain');
+select uji.ditolak(format('select public.pakai_kuota_ai(%L)', :r9), 'belum diaktifkan', 'AI ditolak bila admin menonaktifkannya');
+reset role; update public.app_settings set ai_provider = 'claude' where id = 1; set role authenticated;
+select uji.masuk(:feri,'feri@tim.test');
+select uji.ditolak(format('select public.pakai_kuota_ai(%L)', :r9), 'anggota tim', 'bukan anggota tim tidak dapat memakai kuota AI');
+select uji.masuk(:admin,'admin@tim.test');
+select uji.ditolak(format('select public.pakai_kuota_ai(%L)', :r9), 'anggota tim', 'admin di luar tim juga tidak');
+select uji.masuk(:eka,'eka@tim.test');
+select uji.ditolak('select public.pakai_kuota_ai(null)', 'anggota tim', 'kuota AI perlu rapat yang jelas');
+select count(public.pakai_kuota_ai(:r9)) from generate_series(1,20);
+select uji.ditolak(format('select public.pakai_kuota_ai(%L)', :r9), '20 kali', 'kuota AI per orang dibatasi');
+select uji.ditolak('update public.ai_usage set jumlah = 0', 'permission denied', 'kuota AI tidak dapat diatur ulang pengguna');
+select uji.benar((select jumlah = 20 from public.ai_usage), 'pemakaian yang ditolak tidak dihitung');
+select uji.masuk(:gita,'gita@tim.test');
+select uji.benar(not exists (select 1 from public.ai_usage), 'pemakaian orang lain tidak terlihat');
+reset role; update public.ai_usage set user_id = :feri, jumlah = 100; set role authenticated;
+select uji.masuk(:eka,'eka@tim.test');
+select uji.ditolak(format('select public.pakai_kuota_ai(%L)', :r9), '100 kali', 'kuota AI semua pengguna dibatasi');
+reset role; update public.app_settings set ai_provider = 'none' where id = 1;
 
 -- ---------- Bahan untuk uji pasang ulang: topik lama yang belum punya tim ----------
 \set lama '\'00000000-0000-4000-8000-0000000001b9\''

@@ -16,6 +16,11 @@ const CLAUDE_MODEL = Deno.env.get("CLAUDE_MODEL") || "claude-opus-5-5";
 const GEMINI_MODEL = Deno.env.get("GEMINI_MODEL") || "gemini-2.5-flash";
 const MAX_SOURCE_CHARS = 450_000; // ±110 ribu token
 const MAX_PER_MATERIAL = 25_000;
+const MAX_INSTRUKSI = 4_000;
+const MAX_PERMINTAAN = 20_000; // isi permintaan hanya id rapat, tugas, dan instruksi
+
+/** Pesan yang aman ditampilkan. Galat lain hanya dicatat di log server; pengguna mendapat pesan umum. */
+class Galat extends Error { constructor(pesan: string, public status = 400) { super(pesan); } }
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
@@ -184,7 +189,7 @@ function renderSources(c: Awaited<ReturnType<typeof buildContext>>, task: string
 // ---------------------------------------------------------------------
 async function callClaude(system: string, user: string, schema: unknown) {
   const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
-  if (!apiKey) throw new Error("ANTHROPIC_API_KEY belum diatur di Supabase secrets");
+  if (!apiKey) throw new Galat("Kunci Claude belum diatur di Supabase secrets", 503);
   const client = new Anthropic({ apiKey });
   // Streaming agar permintaan panjang tidak terkena batas waktu HTTP.
   // fallbacks "default": bila model utama menolak (classifier), server mencoba ulang di model cadangan.
@@ -198,15 +203,15 @@ async function callClaude(system: string, user: string, schema: unknown) {
     messages: [{ role: "user", content: user }],
   } as any);
   const msg: any = await stream.finalMessage();
-  if (msg.stop_reason === "refusal") throw new Error("AI menolak memproses permintaan ini. Coba penyedia lain atau periksa isi sumber.");
-  if (msg.stop_reason === "max_tokens") throw new Error("Hasil AI terpotong (terlalu panjang). Coba kurangi sumber.");
+  if (msg.stop_reason === "refusal") throw new Galat("AI menolak memproses permintaan ini. Coba penyedia lain atau periksa isi sumber.");
+  if (msg.stop_reason === "max_tokens") throw new Galat("Hasil AI terpotong (terlalu panjang). Coba kurangi sumber.");
   const text = msg.content.filter((b: any) => b.type === "text").map((b: any) => b.text).join("");
   return { data: JSON.parse(text), model: msg.model || CLAUDE_MODEL, input: msg.usage?.input_tokens, output: msg.usage?.output_tokens };
 }
 
 async function callGemini(system: string, user: string, schema: unknown) {
   const apiKey = Deno.env.get("GEMINI_API_KEY");
-  if (!apiKey) throw new Error("GEMINI_API_KEY belum diatur di Supabase secrets");
+  if (!apiKey) throw new Galat("Kunci Gemini belum diatur di Supabase secrets", 503);
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
@@ -219,7 +224,7 @@ async function callGemini(system: string, user: string, schema: unknown) {
   const body = await res.json();
   if (!res.ok) throw new Error(`Gemini: ${body?.error?.message || res.status}`);
   const text = (body.candidates?.[0]?.content?.parts || []).map((p: any) => p.text || "").join("");
-  if (!text) throw new Error(`Gemini tidak mengembalikan hasil (${body.candidates?.[0]?.finishReason || body.promptFeedback?.blockReason || "?"})`);
+  if (!text) throw new Galat(`Gemini tidak mengembalikan hasil (${body.candidates?.[0]?.finishReason || body.promptFeedback?.blockReason || "?"})`);
   return { data: JSON.parse(text.replace(/^```json\s*|\s*```$/g, "")), model: GEMINI_MODEL, input: body.usageMetadata?.promptTokenCount, output: body.usageMetadata?.candidatesTokenCount };
 }
 
@@ -236,8 +241,13 @@ Deno.serve(async (req) => {
     const { data: prof } = await sb.from("profiles").select("role").eq("id", user.id).single();
     if (!prof || !["editor", "pimpinan", "admin"].includes(prof.role)) return json({ error: "Hanya editor/admin yang dapat memakai AI" }, 403);
 
-    const { meeting_id, task, provider: reqProvider, instructions } = await req.json();
-    if (!meeting_id || !["notulen", "laporan"].includes(task)) return json({ error: "Parameter tidak valid" }, 400);
+    const mentah = await req.text();
+    if (mentah.length > MAX_PERMINTAAN) return json({ error: "Permintaan terlalu besar" }, 413);
+    let isi: Row;
+    try { isi = JSON.parse(mentah) ?? {}; } catch { return json({ error: "Parameter tidak valid" }, 400); }
+    const { meeting_id, task, provider: reqProvider, instructions } = isi;
+    if (typeof meeting_id !== "string" || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(meeting_id) || !["notulen", "laporan"].includes(task)) return json({ error: "Parameter tidak valid" }, 400);
+    if (instructions != null && (typeof instructions !== "string" || instructions.length > MAX_INSTRUKSI)) return json({ error: `Instruksi tambahan paling panjang ${MAX_INSTRUKSI} karakter` }, 400);
 
     const ctx = await buildContext(sb, meeting_id);
     if (ctx.m.status === "final") return json({ error: "Rapat sudah final" }, 400);
@@ -245,17 +255,25 @@ Deno.serve(async (req) => {
     const { data: tim, error: tanpaTim } = await sb.from("topic_members").select("id").eq("topic_id", ctx.m.topic_id).eq("user_id", user.id);
     if (tanpaTim && !["PGRST205", "42P01"].includes(tanpaTim.code)) throw tanpaTim; // tabelnya belum ada pada skema lama
     if (tim && !tim.length) return json({ error: "Hanya anggota tim topik yang dapat memakai AI" }, 403);
-    const provider = reqProvider || ctx.settings?.ai_provider || "none";
+    // Bila admin menonaktifkan AI, pilihan mesin dari pengguna tidak berlaku
+    const bawaan = ctx.settings?.ai_provider || "none";
+    const provider = bawaan === "none" ? "none" : reqProvider || bawaan;
     if (!["claude", "gemini"].includes(provider)) return json({ error: "Fitur AI belum diaktifkan admin (menu Admin → Pengaturan)" }, 400);
 
     const { text, notes } = renderSources(ctx, task);
     const system = `${SYSTEM_BASE}\n\n${task === "notulen" ? NOTULEN_TASK : LAPORAN_TASK}`;
-    const user = `${text}\n\n${instructions ? `# INSTRUKSI TAMBAHAN DARI NOTULIS\n${instructions}\n\n` : ""}Susun ${task === "notulen" ? "notulen terstruktur" : "nota dinas laporan rapat"} berdasarkan sumber di atas.`;
+    const bahan = `${text}\n\n${instructions ? `# INSTRUKSI TAMBAHAN DARI NOTULIS\n${instructions}\n\n` : ""}Susun ${task === "notulen" ? "notulen terstruktur" : "nota dinas laporan rapat"} berdasarkan sumber di atas.`;
     const schema = task === "notulen" ? NOTULEN_SCHEMA : LAPORAN_SCHEMA;
+
+    // Kuota dihitung database sebelum penyedia dipanggil. Tanpa fungsi ini (schema.sql lama) AI tidak dijalankan
+    const { error: kuota } = await sb.rpc("pakai_kuota_ai", { p_meeting: meeting_id });
+    if (kuota?.code === "PGRST202") throw new Galat("Database belum diperbarui: jalankan schema.sql terbaru di Supabase", 503);
+    if (kuota?.code === "P0001") throw new Galat(kuota.message, 429);
+    if (kuota) throw kuota;
 
     let result;
     try {
-      result = provider === "claude" ? await callClaude(system, user, schema) : await callGemini(system, user, schema);
+      result = provider === "claude" ? await callClaude(system, bahan, schema) : await callGemini(system, bahan, schema);
     } catch (e) {
       await sb.from("ai_runs").insert({ meeting_id, task, provider, model: provider === "claude" ? CLAUDE_MODEL : GEMINI_MODEL, status: "gagal: " + String((e as Error).message).slice(0, 200) });
       throw e;
@@ -264,6 +282,7 @@ Deno.serve(async (req) => {
     return json({ result: result.data, provider, model: result.model, usage: { input: result.input, output: result.output }, notes });
   } catch (e) {
     console.error(e);
-    return json({ error: (e as Error).message || String(e) }, 500);
+    if (e instanceof Galat) return json({ error: e.message }, e.status);
+    return json({ error: "Penyusunan dengan AI gagal. Coba lagi; bila berulang, minta admin memeriksa log Edge Function notulen-ai." }, 500);
   }
 });

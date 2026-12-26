@@ -1541,7 +1541,7 @@ async function saveTopicDocs(topicId, items, doc) {
 
 /** Buka file privat lewat tautan sementara. */
 async function openStored(a) {
-  const w = window.open('', '_blank');
+  const w = window.open('', '_blank'); if (w) w.opener = null; // isi file tidak boleh menjangkau halaman aplikasi
   try {
     const r = await run(sb.storage.from(BUCKET).createSignedUrl(a.storage_path, 600));
     if (w) w.location = r.signedUrl; else location.href = r.signedUrl;
@@ -3315,6 +3315,11 @@ async function meetingFromDocuments(topicId) {
 // =====================================================================
 const PROVIDER_OPTS = [['claude', 'Claude (Anthropic)'], ['gemini', 'Gemini (Google)']];
 const catatanAi = () => ['Sumber itu, termasuk nama peserta, dikirim ke penyedia AI yang dipilih. Jangan dipakai untuk rapat yang isinya rahasia atau terbatas. ', termsLink('Ketentuan penggunaan AI', 'ai')];
+/** Batasnya sama dengan MAX_INSTRUKSI di Edge Function. Diperiksa selagi formulir terbuka supaya ketikannya tidak hilang. */
+function cekPetunjuk(v) {
+  if ((v.instructions || '').length > 4000) throw new Error('Petunjuk tambahan paling panjang 4.000 karakter.');
+  return v;
+}
 async function callAi(meetingId, task, provider, instructions) {
   const prog = progressModal(`AI ${provider === 'claude' ? 'Claude' : 'Gemini'} sedang membaca sumber dan menyusun ${task === 'notulen' ? 'notulen' : 'laporan ND'}. Biasanya 1–2 menit; jangan tutup halaman ini.`);
   const t0 = Date.now(); const timer = setInterval(() => prog.set(`${Math.round((Date.now() - t0) / 1000)} detik…`, true), 1000);
@@ -3340,7 +3345,7 @@ async function runAiNotulen(D) {
       { name: 'provider', label: 'Mesin AI', type: 'select', options: PROVIDER_OPTS },
       { name: 'instructions', label: 'Petunjuk tambahan (opsional)', type: 'textarea', rows: 3, placeholder: 'mis. Speaker 1 adalah Prof. Udin (narasumber); Speaker 2 adalah Kasi Klasifikasi I; fokus pada keputusan metode uji dan reagen.' },
     ],
-    values: { provider: state.settings.ai_provider }, submitLabel: 'Mulai',
+    values: { provider: state.settings.ai_provider }, submitLabel: 'Mulai', onSubmit: cekPetunjuk,
   });
   if (!opt) return;
   const res = await callAi(D.m.id, 'notulen', opt.provider, opt.instructions);
@@ -3497,7 +3502,7 @@ function tabReport(D, editable) {
       intro: 'AI menyusun nota dinas laporan dengan format: pelaksanaan, pimpinan & peserta, konteks, pokok-pokok pembahasan, kesimpulan, serta pertimbangan & usulan tindak lanjut. Notulen terstruktur yang sudah Anda periksa diprioritaskan sebagai sumber.', catatan: catatanAi(),
       fields: [{ name: 'provider', label: 'Mesin AI', type: 'select', options: PROVIDER_OPTS },
         { name: 'instructions', label: 'Petunjuk tambahan (opsional)', type: 'textarea', rows: 3, placeholder: 'mis. tekankan posisi unit kita; usulkan agar unit penyelenggara menyiapkan modul praktik' }],
-      values: { provider: state.settings.ai_provider }, submitLabel: 'Mulai' });
+      values: { provider: state.settings.ai_provider }, submitLabel: 'Mulai', onSubmit: cekPetunjuk });
     if (!opt) return false;
     const res = await callAi(D.m.id, 'laporan', opt.provider, opt.instructions);
     const data = { ...res.result, nd_nomor: r?.nd_nomor || '[@NomorND]', nd_tanggal: r?.nd_tanggal || '[@TanggalND]', ...reportDefaults(), lampiran_tabel: r?.lampiran_tabel || 'none', generated_by: `${res.provider}:${res.model}` };
@@ -3556,7 +3561,7 @@ function settingsCard() {
   const s = state.settings || {};
   const inputs = {};
   const fields = [
-    { name: 'ai_provider', label: 'Mesin AI bawaan', type: 'select', options: [['none', 'Nonaktif (tanpa AI)'], ...PROVIDER_OPTS], hint: 'Kunci API diatur di Supabase (lihat README). Editor tetap dapat memilih mesin lain per penyusunan.' },
+    { name: 'ai_provider', label: 'Mesin AI bawaan', type: 'select', options: [['none', 'Nonaktif (tanpa AI)'], ...PROVIDER_OPTS], hint: 'Kunci API diatur di Supabase (lihat README). Editor tetap dapat memilih mesin lain per penyusunan. Bila nonaktif, server menolak semua permintaan AI.' },
     { name: 'org_name', label: 'Nama unit (kop cetakan notulen)', placeholder: 'mis. Subdirektorat …' },
     { name: 'nd_yth', label: 'ND laporan — Yth. (bawaan)', placeholder: 'mis. Direktur …' },
     { name: 'nd_dari', label: 'ND laporan — Dari (bawaan)', placeholder: 'mis. Kepala Subdirektorat …' },
