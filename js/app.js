@@ -5,8 +5,8 @@ import { extractText, classifyDocument, bacaSurat, parseInvitation, parseAttenda
 import { bacaKartu, bacaMetadata, lengkapiNaskah, periksaGembok, kelompokTag, rapiTag, kunciNaskah, kunciUndangan, yangDiganti, naskahTertutup, bacaIsiNaskah, tandaTenggat } from './naskah.js';
 import { labelWaktu, rapikanPeristiwa, susunLiniMasa, tataJalur, tebakDokumen, tebakJudul } from './linimasa.js';
 import { cocok, penggal, terdekat } from './cari.js';
-import { barisAnggota, hanyaDia, kelompokCabang, singkatTim, susunUnit } from './tim.js';
-import { nomorRapat, periksaStatus, rapatBerikutnya, statusDariHal, statusRapat } from './jadwal.js';
+import { barisAnggota, hanyaDia, kelompokCabang, nilaiPic, pecahPic, singkatTim, susunUnit } from './tim.js';
+import { nomorRapat, periksaStatus, perluPosisi, rapatBerikutnya, rapatMendatang, statusDariHal, statusRapat } from './jadwal.js';
 import { reportFromData, reportPreview, reportDocx, lampiranTable } from './ndreport.js';
 
 // =====================================================================
@@ -176,10 +176,10 @@ function errMsg(e) {
 }
 const showError = (e) => { console.error(e); toast(errMsg(e), 'error'); };
 async function run(p) { const { data, error } = await p; if (error) throw error; return data; }
-/** null bila tabel atau relasinya belum ada (schema.sql terbaru belum dijalankan di Supabase) */
+/** null bila tabel, kolom, atau relasinya belum ada (schema.sql terbaru belum dijalankan di Supabase) */
 async function runOptional(p) {
   const { data, error } = await p;
-  if (error && ['PGRST205', 'PGRST200', 'PGRST202', '42P01'].includes(error.code)) return null;
+  if (error && ['PGRST205', 'PGRST200', 'PGRST202', '42P01', '42703'].includes(error.code)) return null;
   if (error) throw error;
   return data;
 }
@@ -245,13 +245,13 @@ function fieldEl(f, val, inputs) {
   let input;
   if (f.type === 'textarea') input = h('textarea', { id, rows: f.rows || 4, placeholder: f.placeholder, value: val ?? '' });
   else if (f.type === 'select') input = h('select', { id, value: val ?? f.default ?? '' }, (f.options || []).map(([v, l]) => h('option', { value: v }, l)));
-  else if (['sumber', 'orang'].includes(f.type)) input = h('input', { type: 'hidden', value: val ?? '' });
+  else if (['sumber', 'orang', 'pic'].includes(f.type)) input = h('input', { type: 'hidden', value: val ?? '' });
   else if (f.type === 'file') input = h('input', { id, type: 'file', accept: f.accept, multiple: f.multiple });
   else if (f.type === 'checkbox') input = h('input', { id, type: 'checkbox', checked: !!val, style: 'width:auto;margin-top:3px' });
   else input = h('input', { id, type: f.type || 'text', value: val ?? '', placeholder: f.placeholder, autocomplete: f.autocomplete, list: f.list });
   if (f.required) input.required = true;
   inputs[f.name] = input;
-  const kotak = f.type === 'password' ? sandi(input) : f.type === 'sumber' ? pilihSumber(f, input, id, inputs) : f.type === 'orang' ? pilihOrang(f, input, id) : input;
+  const kotak = f.type === 'password' ? sandi(input) : f.type === 'sumber' ? pilihSumber(f, input, id, inputs) : f.type === 'orang' ? pilihOrang(f, input, id) : f.type === 'pic' ? pilihPic(f, input, id) : input;
   if (f.onchange) input.addEventListener('change', (e) => f.onchange(e, inputs));
   const full = f.full || f.type === 'textarea' || f.type === 'checkbox';
   return h('div', { class: 'field' + (full ? ' full' : '') },
@@ -262,13 +262,13 @@ function fieldEl(f, val, inputs) {
 }
 
 /** Form dalam modal. onSubmit(values) dijalankan; bila gagal modal tetap terbuka. lagi: beri tombol untuk mengisi beberapa catatan berturut-turut. */
-function formModal({ title, fields, values = {}, submitLabel = 'Simpan', wide, intro, catatan, onSubmit, extra, lagi }) {
+function formModal({ title, fields, values = {}, submitLabel = 'Simpan', batalLabel = 'Batal', wide, intro, catatan, onSubmit, extra, lagi }) {
   return new Promise((resolve) => {
     const inputs = {};
     let jumlah = 0; let menyimpan = false; let ulang = false;
     // Bila ditutup saat masih menyimpan, hasilnya ditunggu dulu supaya daftar di belakangnya ikut dimuat ulang
     const selesai = () => { if (!menyimpan) resolve(jumlah ? true : null); };
-    const batalBtn = h('button', { type: 'button', onclick: () => { shell.close(); selesai(); } }, 'Batal');
+    const batalBtn = h('button', { type: 'button', onclick: () => { shell.close(); selesai(); } }, batalLabel);
     const lagiBtn = lagi ? h('button', { type: 'button', onclick: () => { if (shell.modal.reportValidity()) { ulang = true; shell.modal.requestSubmit(); } } }, 'Simpan dan tambah lagi') : null;
     const submitBtn = h('button', { type: 'submit', class: 'btn-primary' }, submitLabel);
     const body = h('div', null,
@@ -863,11 +863,15 @@ function tabTim(T) {
 // Beranda
 // =====================================================================
 async function viewDashboard() {
-  const [semuaTopik, recent, meetingActions, topicActions, letterCounts, openIssues, direktori, gabung, catatan] = await Promise.all([
-    run(sb.from('topics').select('*, meetings(id, meeting_date, start_time, status)').order('updated_at', { ascending: false })),
-    run(sb.from('meetings').select('id,title,meeting_date,start_time,status,topic:topics(id,title)').order('meeting_date', { ascending: false }).limit(8)),
-    run(sb.from('action_items').select('id,task,pic,due_date,status,meeting:meetings(id,title,meeting_date)').in('status', ['belum', 'proses']).order('due_date', { ascending: true, nullsFirst: false }).limit(12)),
-    runOptional(sb.from('topic_actions').select('id,task,pic,due_date,status,topic:topics(id,title)').in('status', ['belum', 'proses']).order('due_date', { ascending: true, nullsFirst: false }).limit(12)),
+  const saya = state.session.user.id; const today = todayISO();
+  const RAPAT = ['action_items', 'id,task,pic,due_date,status,meeting:meetings(id,title,meeting_date)']; const TOPIK = ['topic_actions', 'id,task,pic,due_date,status,topic:topics(id,title)'];
+  const terbuka = ([tabel, kolom]) => sb.from(tabel).select(kolom).in('status', ['belum', 'proses']).order('due_date', { ascending: true, nullsFirst: false });
+  /** Yang bukan tugas saya. Pada skema lama, yang belum mengenal pic_user, semuanya. */
+  const lainnya = async (x) => await runOptional(terbuka(x).or(`pic_user.is.null,pic_user.neq.${saya}`).limit(12)) ?? runOptional(terbuka(x).limit(12));
+  const [semuaTopik, terakhir, meetingActions, topicActions, tugasRapat, tugasTopik, letterCounts, openIssues, direktori, gabung, catatan] = await Promise.all([
+    run(sb.from('topics').select('*, meetings(id, title, meeting_date, start_time, location, status)').order('updated_at', { ascending: false })),
+    run(sb.from('meetings').select('id,title,meeting_date,start_time,status,topic:topics(id,title)').order('meeting_date', { ascending: false }).limit(30)),
+    lainnya(RAPAT), lainnya(TOPIK), runOptional(terbuka(RAPAT).eq('pic_user', saya)), runOptional(terbuka(TOPIK).eq('pic_user', saya)),
     runOptional(sb.from('topics').select('id, topic_letters(count)')),
     runOptional(sb.from('topic_issues').select('topic_id').in('status', ['terbuka', 'menunggu'])),
     runOptional(sb.rpc('topic_directory')),
@@ -879,17 +883,30 @@ async function viewDashboard() {
   const lain = (direktori || []).filter((t) => !t.saya_anggota).sort((a, b) => a.title.localeCompare(b.title, 'id'));
   const masuk = (gabung || []).filter((r) => r.status === 'menunggu' && bisaIsi(r.topic_id));
   const ditolak = new Map((gabung || []).filter((r) => r.status === 'ditolak' && r.user_id === state.session.user.id).map((r) => [r.topic_id, r]));
-  const openActions = [...meetingActions, ...(topicActions || [])].sort((a, b) => (a.due_date || '9').localeCompare(b.due_date || '9')).slice(0, 12);
+  const urutTenggat = (...x) => x.flat().filter(Boolean).sort((a, b) => (a.due_date || '9').localeCompare(b.due_date || '9'));
+  const openActions = urutTenggat(meetingActions, topicActions).slice(0, 12);
+  const tugasSaya = tugasRapat && urutTenggat(tugasRapat, tugasTopik); // null bila schema.sql belum mengenal pic_user
   const nLetters = new Map((letterCounts || []).map((t) => [t.id, t.topic_letters?.[0]?.count || 0]));
   const searchInput = h('input', { type: 'search', placeholder: 'Cari rapat, surat, keputusan, transkrip…' });
-  const today = todayISO(); const jadwal = new Map((catatan || []).map((j) => [j.meeting_id, j]));
+  const jadwal = new Map((catatan || []).map((j) => [j.meeting_id, j]));
+  // Pimpinan atau admin yang tidak ikut tim mana pun melihat rapat dari semua topik yang boleh dibukanya
+  const mendatang = rapatMendatang((topics.length ? topics : semuaTopik).flatMap((t) => (t.meetings || []).map((m) => ({ ...m, topik: t.title }))), jadwal);
+  const recent = terakhir.filter((m) => !mendatang.some((x) => x.id === m.id)).slice(0, 8); // yang ditunda, dibatalkan, atau milik topik lain tetap tampil di sini
   // Di layar sempit daftar tindak lanjut ada di bawah daftar topik, jadi ringkasannya ditaruh di atas
   const isLate = (a) => a.due_date && a.due_date < today;
   const late = [...meetingActions, ...(topicActions || [])].filter(isLate).length;
   const capped = [meetingActions, topicActions || []].some((l) => l.length === 12 && isLate(l[11]));
-  const actionsHead = h('h2', { class: 'jump' }, 'Tindak lanjut terbuka');
+  const actionsHead = h('h2', { class: 'jump' }, tugasSaya ? 'Tindak lanjut lainnya' : 'Tindak lanjut terbuka');
+  const barisTugas = (a) => h('div', { class: 'list-row' },
+    h('div', null, a.task),
+    h('div', { class: 'meta-line' }, a.pic ? `${a.pic}, ` : '', a.due_date ? `tenggat ${fmtDate(a.due_date, false)}` : 'tanpa tenggat'),
+    h('div', { class: 'list-foot' }, a.topic ? h('a', { href: `#/topic/${a.topic.id}?tab=actions`, title: a.topic.title }, `Topik: ${a.topic.title}`) : h('a', { href: `#/meeting/${a.meeting?.id}?tab=actions`, title: a.meeting?.title }, `Rapat ${fmtDate(a.meeting?.meeting_date, false)}`), dueBadge(a)));
+  /** Pengingat: tiga teratas langsung tampak, sisanya dilipat supaya daftar topik tidak terdorong jauh ke bawah. */
+  const pengingat = (judul, baris, kosong) => h('section', null, h('h2', null, judul, baris.length ? ` (${baris.length})` : null),
+    baris.length ? h('div', { class: 'card list' }, baris.slice(0, 3), baris.length > 3 ? h('details', { class: 'lipat-daftar' }, h('summary', null, `${baris.length - 3} lainnya`), h('div', { class: 'list' }, baris.slice(3))) : null)
+      : h('div', { class: 'card' }, empty(kosong)));
   const dueNote = openActions.length ? h('button', { type: 'button', class: 'due-note' + (late ? ' late' : ''), onclick: () => actionsHead.scrollIntoView({ block: 'start' }) },
-    icon(late ? 'clock' : 'check'), h('span', null, h('b', null, late ? `${capped ? 'Lebih dari ' : ''}${late} tugas lewat batas waktu` : 'Masih ada tugas yang belum selesai'), 'Lihat daftarnya'), icon('down')) : null;
+    icon(late ? 'clock' : 'check'), h('span', null, h('b', null, late ? `${capped ? 'Lebih dari ' : ''}${late} tindak lanjut ${tugasSaya ? 'lainnya ' : ''}lewat batas waktu` : `Masih ada tindak lanjut ${tugasSaya ? 'lainnya ' : ''}yang belum selesai`), 'Lihat daftarnya'), icon('down')) : null;
 
   return h('div', null,
     h('div', { class: 'page-head' },
@@ -900,8 +917,13 @@ async function viewDashboard() {
         menu('Buat baru', btn('Topik baru', newTopic), btn('Rapat baru', () => newMeeting().catch(showError)))) : null),
     h('form', { class: 'searchbar', onsubmit: (e) => { e.preventDefault(); location.hash = `#/search?q=${encodeURIComponent(searchInput.value.trim())}`; } },
       icon('search'), searchInput, h('button', { type: 'submit' }, 'Cari')),
-    dueNote,
     kartuPermintaan(masuk, new Map(topics.map((t) => [t.id, t.title]))),
+    semuaTopik.length || tugasSaya?.length ? h('div', { class: 'grid grid-2 pengingat' },
+      pengingat('Rapat mendatang', mendatang.map((m) => h('a', { class: 'list-row', href: `#/meeting/${m.id}` },
+        h('div', { class: 'who' }, m.title), h('div', { class: 'meta-line' }, [fmtDate(m.meeting_date), fmtTime(m.start_time), m.location].filter(Boolean).join(', ')),
+        h('div', { class: 'list-foot' }, h('span', { class: 'meta-line' }, `Topik: ${m.topik}`), dueBadge({ due_date: m.meeting_date, status: 'belum' })))), 'Belum ada rapat yang dijadwalkan.'),
+      tugasSaya ? pengingat('Tugas saya', tugasSaya.map((a) => barisTugas({ ...a, pic: null })), 'Tidak ada tugas untuk Anda. Tugas muncul di sini bila Anda dipilih sebagai penanggung jawabnya (PIC).') : null) : null,
+    dueNote,
     h('div', { class: 'grid grid-main' },
       h('section', null,
         h('h2', null, state.tim ? 'Topik saya' : 'Topik'),
@@ -918,11 +940,8 @@ async function viewDashboard() {
         lain.length ? topikLain(lain, ditolak) : null),
       h('div', null,
         actionsHead,
-        openActions.length ? h('div', { class: 'card list' }, openActions.map((a) => h('div', { class: 'list-row' },
-          h('div', null, a.task),
-          h('div', { class: 'meta-line' }, a.pic ? `${a.pic}, ` : '', a.due_date ? `tenggat ${fmtDate(a.due_date, false)}` : 'tanpa tenggat'),
-          h('div', { class: 'list-foot' }, a.topic ? h('a', { href: `#/topic/${a.topic.id}?tab=actions`, title: a.topic.title }, `Topik: ${a.topic.title}`) : h('a', { href: `#/meeting/${a.meeting?.id}`, title: a.meeting?.title }, `Rapat ${fmtDate(a.meeting?.meeting_date, false)}`), dueBadge(a)))))
-          : h('div', { class: 'card' }, empty('Tidak ada tindak lanjut terbuka')),
+        openActions.length ? h('div', { class: 'card list' }, openActions.map(barisTugas))
+          : h('div', { class: 'card' }, empty(tugasSaya ? 'Tidak ada tindak lanjut lain yang terbuka' : 'Tidak ada tindak lanjut terbuka')),
         h('h2', null, 'Rapat terbaru'),
         recent.length ? h('div', { class: 'card list' }, recent.map((m) => h('a', { class: 'list-row', href: `#/meeting/${m.id}` },
           h('div', { class: 'who' }, m.title), h('div', { class: 'list-foot' }, h('span', { class: 'meta-line' }, fmtDate(m.meeting_date, false)), lencanaRapat(statusRapat(m, jadwal.get(m.id)))))))
@@ -1200,6 +1219,28 @@ function pilihOrang(f, input, id) {
   return h('div', null, input, tombol);
 }
 const idOrang = (v) => (v || '').split(',').filter(Boolean);
+
+/** Pemilih PIC: anggota tim dari daftar, atau orang dan unit lain yang diketik. */
+function pilihPic(f, input, id) {
+  const LAIN = 'lain'; const saya = state.session.user.id;
+  const pilih = h('select', { id, onchange: () => { input.value = pilih.value === LAIN ? ketik.value : pilih.value; ketik.hidden = pilih.value !== LAIN; if (!ketik.hidden) ketik.focus(); } },
+    h('option', { value: '' }, 'Belum ditentukan'),
+    f.tim.map((x) => h('option', { value: `akun:${x}` }, personName(x) + (x === saya ? ' (Anda)' : ''))),
+    h('option', { value: LAIN }, 'Orang atau unit lain…'));
+  const ketik = h('input', { type: 'text', style: 'margin-top:8px', list: f.list, placeholder: 'Nama orang atau unit', 'aria-label': 'Nama orang atau unit lain', oninput: () => { input.value = ketik.value; } });
+  const tampil = () => { const akun = input.value.startsWith('akun:'); pilih.value = akun || !input.value ? input.value : LAIN; ketik.value = akun ? '' : input.value; ketik.hidden = pilih.value !== LAIN; };
+  f.onchange = tampil; // formModal memanggilnya saat isian dikosongkan untuk catatan berikutnya
+  tampil();
+  return h('div', null, input, pilih, ketik);
+}
+/** Isian PIC. Selama kolom pic_user belum ada di database, isiannya tetap satu kotak teks. */
+async function isianPic(topicId, list) {
+  state.picSiap ||= !!(await runOptional(sb.from('action_items').select('pic_user').limit(1)));
+  const tim = state.picSiap ? await run(sb.from('topic_members').select('user_id').eq('topic_id', topicId).order('created_at')) : [];
+  return { name: 'pic', label: 'Penanggung jawab (PIC)', list, ...(tim.length ? { type: 'pic', tim: tim.map((x) => x.user_id) } : {}) };
+}
+const isiPic = (f, a) => (f.type === 'pic' ? { ...a, pic: nilaiPic(a, f.tim) } : a);
+const simpanPic = (f, v) => (f.type === 'pic' ? { ...v, ...pecahPic(v.pic, personName) } : v);
 const sourceOf = (x) => (x?.meeting_id ? `m:${x.meeting_id}` : x?.letter_id ? `l:${x.letter_id}` : '');
 const splitSource = ({ sumber, ...v }) => ({ ...v, meeting_id: sumber?.startsWith('m:') ? sumber.slice(2) : null, letter_id: sumber?.startsWith('l:') ? sumber.slice(2) : null });
 function sourceLink(T, x) {
@@ -1360,6 +1401,22 @@ function editPosition(T, p) {
       { name: 'isi', label: 'Sudah sampai mana, dan apa yang ditunggu', type: 'textarea', rows: 8, required: true }],
     onSubmit: (v) => run(p ? sb.from('topic_positions').update(tolakTertutup(v)).eq('id', p.id) : sb.from('topic_positions').insert({ ...tolakTertutup(v), topic_id: T.topic.id })).then(() => true),
   }, 'posisi ini', 'topic_positions', p);
+}
+/** Setelah notulen disahkan: ajak menulis posisi terkini topiknya, boleh dilewati. Isinya diawali kesimpulan rapat itu. */
+async function posisiUsaiRapat({ m, decs, siblings }) {
+  const posisi = await runOptional(sb.from('topic_positions').select('per_tanggal,isi').eq('topic_id', m.topic_id).order('per_tanggal', { ascending: false }).order('created_at', { ascending: false }).limit(1));
+  if (!posisi || !perluPosisi(m, posisi[0], siblings)) return;
+  const isi = decs.map((d) => d.content.trim()).filter(Boolean);
+  const r = await formModal({
+    title: 'Topik ini sudah sampai mana?', wide: true, submitLabel: 'Simpan posisi', batalLabel: 'Lewati',
+    values: { per_tanggal: m.meeting_date, isi: isi.length > 1 ? isi.map((x) => `- ${x}`).join('\n') : isi[0] },
+    intro: `Notulen sudah disahkan. Tulis posisi terkini topik "${m.topic?.title}", supaya yang lain tidak perlu membaca semua notulennya. Isinya diawali kesimpulan rapat ini; ubah seperlunya, atau lewati. ${PETUNJUK_KETIK}`,
+    fields: [{ name: 'per_tanggal', label: 'Posisi per tanggal', type: 'date', required: true },
+      { name: 'isi', label: 'Sudah sampai mana, dan apa yang ditunggu', type: 'textarea', rows: 8, required: true }],
+    extra: () => posisi[0] ? h('details', { class: 'lipat' }, h('summary', null, `Posisi sebelumnya, per ${fmtDate(posisi[0].per_tanggal, false)}`), pre(posisi[0].isi, 'prose small')) : null,
+    onSubmit: (v) => run(sb.from('topic_positions').insert({ ...tolakTertutup(v), topic_id: m.topic_id })).then(() => true),
+  });
+  if (r) toast('Posisi terkini tersimpan', 'ok');
 }
 
 function tabIssues(T) {
@@ -1882,12 +1939,13 @@ function lettersFromFiles(T) {
     } catch (e) { simpan = false; segar(); showError(e); }
   });
 }
-function editTopicAction(topicId, a) {
+async function editTopicAction(topicId, a) {
+  const pic = await isianPic(topicId);
   return editOrDelete({
-    title: a ? 'Perbarui tindak lanjut' : 'Tambah tindak lanjut', lagi: !a, values: a || { status: 'belum' },
-    fields: [{ name: 'task', label: 'Tugas / tindak lanjut', type: 'textarea', rows: 3, required: true }, { name: 'pic', label: 'Penanggung jawab (PIC)' }, { name: 'due_date', label: 'Tenggat', type: 'date' },
+    title: a ? 'Perbarui tindak lanjut' : 'Tambah tindak lanjut', lagi: !a, values: isiPic(pic, a || { status: 'belum' }),
+    fields: [{ name: 'task', label: 'Tugas / tindak lanjut', type: 'textarea', rows: 3, required: true }, pic, { name: 'due_date', label: 'Tenggat', type: 'date' },
       { name: 'status', label: 'Status', type: 'select', options: opts(L.actionStatus) }, { name: 'progress_note', label: 'Catatan progres', type: 'textarea', rows: 3 }],
-    onSubmit: (v) => run(a ? sb.from('topic_actions').update(v).eq('id', a.id) : sb.from('topic_actions').insert({ ...v, topic_id: topicId })).then(() => true),
+    onSubmit: (isian) => { const v = simpanPic(pic, isian); return run(a ? sb.from('topic_actions').update(v).eq('id', a.id) : sb.from('topic_actions').insert({ ...v, topic_id: topicId })).then(() => true); },
   }, 'tindak lanjut ini', 'topic_actions', a);
 }
 
@@ -2269,7 +2327,8 @@ async function loadMeeting(id) {
     statusSiap: !!catatan, catatan: jadwal.get(id), status: statusRapat(m, jadwal.get(id)), sebutan: sebutRapat(ke.get(id)), jumlahRapat: [...ke.values()].filter(Boolean).length };
 }
 
-async function viewMeeting(id) {
+async function viewMeeting(id, params) {
+  if (params?.get('tab')) { ui.tabs.meeting = params.get('tab'); history.replaceState(null, '', `#/meeting/${id}`); }
   const D = await loadMeeting(id);
   const { m, parts, agenda, props, pos, decs, acts, trans, atts, amends, acks, snaps, siblings, report, aiRuns, signed, catatan, status } = D;
   const audit = await run(sb.from('audit_log').select('id,table_name,record_id,action,old_data,new_data,actor_email,at,hash').eq('meeting_id', id).order('id', { ascending: false }).limit(1000));
@@ -2290,11 +2349,13 @@ async function viewMeeting(id) {
   // ---------- Header actions ----------
   const editInfo = act(() => formModal({ title: 'Ubah informasi rapat', wide: true, fields: meetingFields(null), values: m,
     onSubmit: (v) => run(sb.from('meetings').update(v).eq('id', id)) }).then((r) => r || false));
+  const adaKesimpulan = decs.some((d) => d.content?.trim());
   const finalize = act(async () => {
+    if (!adaKesimpulan) return await confirmDialog('Notulen belum bisa disahkan, karena belum ada keputusan atau kesimpulan rapat. Cukup satu, dan rincian pembahasannya boleh kosong.', { title: 'Tulis dulu kesimpulannya', okLabel: 'Tulis kesimpulan' })
+      ? await isiKesimpulan() || false : false;
     const warn = [];
     if (!parts.length) warn.push('• Belum ada peserta');
     if (!m.summary) warn.push('• Ringkasan belum diisi');
-    if (!decs.length) warn.push('• Belum ada keputusan/kesimpulan');
     const ok = await confirmDialog(
       (warn.length ? `Perhatian:\n${warn.join('\n')}\n\n` : '') +
       'Mengesahkan berarti MENGUNCI notulen ini (info rapat, peserta, agenda, usulan, sikap, keputusan, transkrip, dan file).\n' +
@@ -2303,6 +2364,8 @@ async function viewMeeting(id) {
     if (!ok) return false;
     const hash = await run(sb.rpc('finalize_meeting', { p_id: id }));
     toast('Notulen sudah disahkan dan dikunci. Hash: ' + String(hash).slice(0, 16) + '…', 'ok');
+    // Pengesahannya sudah jadi, jadi halaman tetap dimuat ulang walau posisinya gagal dibuka
+    await posisiUsaiRapat(D).catch(showError);
   });
   const ubahStatus = (awal) => act(() => ubahStatusRapat(m, catatan, awal).then((r) => r || false));
   // Pada skema lama statusnya belum bisa diubah, jadi langkah pengesahan tetap ditampilkan
@@ -2392,7 +2455,7 @@ async function viewMeeting(id) {
         h('td', null, badge(L.attendance[p.attendance], ['hadir', 'daring'].includes(p.attendance) ? 'ok' : p.attendance === 'diundang' ? 'info' : 'warn'), p.represented_by ? h('div', { class: 'meta-line' }, 'oleh ' + p.represented_by) : null),
         editable ? h('td', null, h('div', { class: 'btn-row' }, btn('Ubah', editPart(p), 'btn-sm'), btn('Hapus', del('meeting_participants', p.id, `peserta ${p.name}`), 'btn-sm btn-danger'))) : null))))) : empty('Belum ada peserta.'));
 
-  // ---------- Tab: Pembahasan & keputusan ----------
+  // ---------- Tab: Kesimpulan & pembahasan ----------
   const agendaFields = [{ name: 'seq', label: 'No. urut', type: 'number' }, { name: 'title', label: 'Judul agenda / pokok bahasan', required: true, full: true },
     { name: 'discussion', label: 'Jalannya pembahasan', type: 'textarea', rows: 8, hint: 'Siapa menyampaikan apa, argumen, data yang dipaparkan, pertanyaan & jawaban.' }];
   const addAgenda = act(() => formModal({ title: 'Tambah agenda', wide: true, fields: agendaFields, values: { seq: (agenda.at(-1)?.seq || 0) + 1 },
@@ -2432,17 +2495,33 @@ async function viewMeeting(id) {
         if (dels.length) await run(sb.from('proposal_positions').delete().in('id', dels));
       } }).then((r) => r || false);
   });
-  const decFields = (a) => [
+  /** agendaId: agenda asalnya. Tanpa itu agendanya dipilih, atau dibuatkan bila belum ada satu pun. */
+  const decFields = (agendaId) => [
     { name: 'kind', label: 'Jenis', type: 'select', options: opts(L.decisionKind) },
-    { name: 'proposal_id', label: 'Terkait usulan (opsional)', type: 'select', options: [['', '— tidak terkait —'], ...props.filter((p) => p.agenda_item_id === a.agenda_item_id || p.agenda_item_id === a.id).map((p) => [p.id, short(p.content, 70)])] },
+    agendaId ? { name: 'proposal_id', label: 'Terkait usulan (opsional)', type: 'select', options: [['', '— tidak terkait —'], ...props.filter((p) => p.agenda_item_id === agendaId).map((p) => [p.id, short(p.content, 70)])] }
+      : agenda.length > 1 ? { name: 'agenda_item_id', label: 'Agenda', type: 'select', options: agenda.map((a) => [a.id, `${a.seq}. ${short(a.title, 70)}`]) } : null,
     { name: 'content', label: 'Isi keputusan / kesimpulan', type: 'textarea', rows: 4, required: true },
     { name: 'basis', label: 'Dasar pertimbangan', type: 'textarea', rows: 3 },
-    { name: 'decided_by', label: 'Diputuskan oleh', type: 'select', options: partOptions },
-    { name: 'concluded_by', label: 'Kesimpulan dibuat/dibacakan oleh', type: 'select', options: partOptions },
-  ];
-  const addDec = (a) => act(() => needParts() ? false : formModal({ title: `Keputusan — ${a.title}`, wide: true, fields: decFields(a), values: { kind: 'keputusan' },
-    onSubmit: (v) => { if (!v.decided_by && !v.concluded_by) throw new Error('Isi minimal salah satu: "Diputuskan oleh" atau "Kesimpulan oleh"'); return run(sb.from('decisions').insert({ ...v, meeting_id: id, agenda_item_id: a.id })); } }).then((r) => r || false));
-  const editDec = (d) => act(() => formModal({ title: 'Ubah keputusan', wide: true, fields: decFields(d), values: d,
+    ...(parts.length ? [{ name: 'decided_by', label: 'Diputuskan oleh', type: 'select', options: partOptions },
+      { name: 'concluded_by', label: 'Kesimpulan dibuat/dibacakan oleh', type: 'select', options: partOptions }] : []),
+  ].filter(Boolean);
+  /** Keputusan harus jelas siapa pemutusnya; kesimpulan boleh tanpa nama. */
+  const isiKesimpulan = (a) => {
+    let agendaId = a?.id || agenda[0]?.id; const baru = !agendaId;
+    return formModal({ title: a ? `Keputusan: ${a.title}` : 'Tulis kesimpulan rapat', wide: true, lagi: true, fields: decFields(a?.id), values: { kind: a ? 'keputusan' : 'kesimpulan', agenda_item_id: agendaId },
+      intro: baru ? 'Rapat ini belum punya agenda, jadi dibuatkan satu agenda dengan judul rapatnya. Judul agenda bisa diubah nanti.' : null,
+      onSubmit: async (v) => {
+        if (v.kind === 'keputusan' && !v.decided_by && !v.concluded_by) throw new Error(parts.length ? 'Pilih siapa yang memutuskan atau membacakannya.' : 'Keputusan perlu nama pemutusnya. Isi dulu tab Peserta, atau pilih jenis Kesimpulan.');
+        if (!agendaId) { // dicatat di daftar agenda juga, supaya tidak dibuat dua kali bila kesimpulannya gagal tersimpan lalu diulang
+          agendaId = (await run(sb.from('agenda_items').insert({ meeting_id: id, seq: 1, title: m.title }).select('id').single())).id;
+          agenda.push({ id: agendaId, seq: 1, title: m.title });
+        }
+        await run(sb.from('decisions').insert({ agenda_item_id: agendaId, ...v, meeting_id: id }));
+        return true;
+      } });
+  };
+  const addDec = (a) => act(() => isiKesimpulan(a).then((r) => r || false));
+  const editDec = (d) => act(() => formModal({ title: 'Ubah keputusan atau kesimpulan', wide: true, fields: decFields(d.agenda_item_id), values: d,
     onSubmit: (v) => run(sb.from('decisions').update(v).eq('id', d.id)) }).then((r) => r || false));
 
   const positionsView = (p) => {
@@ -2457,17 +2536,32 @@ async function viewMeeting(id) {
         rows.map((r) => h('div', { style: 'margin-top:3px' }, h('span', { class: 'who' }, pName(r.participant_id)), r.note ? h('div', { class: 'meta-line' }, '“' + r.note + '”') : null)));
     })), missing.length ? h('div', { class: 'meta-line', style: 'margin-top:4px' }, 'Sikap tidak tercatat: ', missing.map((x) => x.name).join(', ')) : null);
   };
+  /** Yang wajib di atas (kesimpulan), yang boleh dilewati di bawahnya (rincian per agenda). */
   const tabDiscussion = () => h('div', null,
-    editable ? h('div', { class: 'btn-row no-print', style: 'margin-bottom:10px' }, btn('+ Tambah agenda', addAgenda, 'btn-primary')) : null,
-    !agenda.length ? h('div', { class: 'card' }, empty('Belum ada agenda. Tambahkan agenda/pokok bahasan, lalu catat usulan, sikap peserta, dan keputusannya.')) : null,
+    h('div', { class: 'card' },
+      h('div', { class: 'card-head' }, h('h3', { style: 'margin:0' }, `Kesimpulan (${decs.length})`, editable && !adaKesimpulan ? [' ', badge('Wajib', 'warn')] : null), editable ? btn('+ Kesimpulan', addDec(), 'btn-sm btn-primary no-print') : null),
+      decs.length ? decs.map((d) => { const a = agenda.length > 1 && agenda.find((x) => x.id === d.agenda_item_id);
+        return h('div', { class: `decision ${d.kind}` },
+          h('div', null, h('b', null, L.decisionKind[d.kind] + ': '), h('span', { class: 'pre' }, d.content)),
+          h('div', { class: 'meta-line' },
+            d.decided_by ? ['Diputuskan oleh ', h('span', { class: 'who' }, pName(d.decided_by))] : null,
+            d.concluded_by ? [d.decided_by ? ' · ' : '', 'Kesimpulan oleh ', h('span', { class: 'who' }, pName(d.concluded_by))] : null),
+          d.basis ? h('div', { class: 'meta-line' }, 'Dasar: ', d.basis) : null,
+          a ? h('div', { class: 'meta-line' }, `Agenda ${a.seq}: ${a.title}`) : null,
+          d.proposal_id ? h('div', { class: 'meta-line' }, 'Terkait usulan: ', short(props.find((p) => p.id === d.proposal_id)?.content, 100)) : null,
+          editable ? h('div', { class: 'btn-row no-print', style: 'margin-top:6px' }, btn('Ubah', editDec(d), 'btn-sm'), btn('Hapus', del('decisions', d.id, 'keputusan atau kesimpulan ini'), 'btn-sm btn-danger')) : null); })
+        : empty(editable ? 'Tulis paling sedikit satu keputusan atau kesimpulan. Tanpa itu notulen tidak bisa disahkan.' : 'Belum ada keputusan atau kesimpulan.')),
+    h('div', { class: 'card-head gap-top' }, h('div', null, h('h2', { style: 'margin:0' }, 'Rincian pembahasan'),
+      editable ? h('p', { class: 'muted small', style: 'margin:0' }, 'Boleh dilewati. Isi bila perlu bukti siapa mengusulkan apa dan bagaimana sikap peserta.') : null),
+      editable ? btn('+ Tambah agenda', addAgenda, 'no-print') : null),
+    !agenda.length ? h('div', { class: 'card' }, empty('Belum ada agenda atau pokok bahasan.')) : null,
     agenda.map((a) => {
       const aProps = props.filter((p) => p.agenda_item_id === a.id);
-      const aDecs = decs.filter((d) => d.agenda_item_id === a.id);
       return h('div', { class: 'card' },
         h('div', { class: 'card-head' }, h('h3', { style: 'margin:0' }, `Agenda ${a.seq}. ${a.title}`),
           editable ? h('div', { class: 'btn-row no-print' }, btn('Ubah', editAgenda(a), 'btn-sm'), btn('Hapus', del('agenda_items', a.id, `agenda "${a.title}" beserta usulan & keputusannya`), 'btn-sm btn-danger')) : null),
         a.discussion ? h('div', null, h('h4', null, 'Pembahasan'), pre(a.discussion)) : null,
-        h('div', { class: 'card-head', style: 'margin-top:12px' }, h('h4', { style: 'margin:0' }, `Usulan (${aProps.length})`), editable ? btn('+ Usulan', addProp(a), 'btn-sm no-print') : null),
+        h('div', { class: 'card-head', style: 'margin-top:12px' }, h('h4', { style: 'margin:0' }, `Usulan (${aProps.length})`), editable ? h('div', { class: 'btn-row no-print' }, btn('+ Usulan', addProp(a), 'btn-sm'), btn('+ Keputusan', addDec(a), 'btn-sm')) : null),
         aProps.map((p) => h('div', { class: 'proposal' },
           h('div', { class: 'card-head', style: 'margin-bottom:4px' },
             h('div', null, 'Diusulkan oleh ', h('span', { class: 'who' }, pName(p.proposed_by))),
@@ -2475,32 +2569,25 @@ async function viewMeeting(id) {
           pre(p.content),
           p.rationale ? h('div', { class: 'meta-line' }, 'Alasan: ', p.rationale) : null,
           positionsView(p),
-          editable ? h('div', { class: 'btn-row no-print', style: 'margin-top:8px' }, btn('Catat sikap peserta', recordPositions(p), 'btn-sm btn-primary'), btn('Ubah', editProp(p), 'btn-sm'), btn('Hapus', del('proposals', p.id, 'usulan ini'), 'btn-sm btn-danger')) : null)),
-        h('div', { class: 'card-head', style: 'margin-top:12px' }, h('h4', { style: 'margin:0' }, `Keputusan / kesimpulan (${aDecs.length})`), editable ? btn('+ Keputusan', addDec(a), 'btn-sm no-print') : null),
-        aDecs.map((d) => h('div', { class: `decision ${d.kind}` },
-          h('div', null, h('b', null, L.decisionKind[d.kind] + ': '), h('span', { class: 'pre' }, d.content)),
-          h('div', { class: 'meta-line' },
-            d.decided_by ? ['Diputuskan oleh ', h('span', { class: 'who' }, pName(d.decided_by))] : null,
-            d.concluded_by ? [d.decided_by ? ' · ' : '', 'Kesimpulan oleh ', h('span', { class: 'who' }, pName(d.concluded_by))] : null),
-          d.basis ? h('div', { class: 'meta-line' }, 'Dasar: ', d.basis) : null,
-          d.proposal_id ? h('div', { class: 'meta-line' }, 'Terkait usulan: ', short(props.find((p) => p.id === d.proposal_id)?.content, 100)) : null,
-          editable ? h('div', { class: 'btn-row no-print', style: 'margin-top:6px' }, btn('Ubah', editDec(d), 'btn-sm'), btn('Hapus', del('decisions', d.id, 'keputusan ini'), 'btn-sm btn-danger')) : null)));
+          editable ? h('div', { class: 'btn-row no-print', style: 'margin-top:8px' }, btn('Catat sikap peserta', recordPositions(p), 'btn-sm btn-primary'), btn('Ubah', editProp(p), 'btn-sm'), btn('Hapus', del('proposals', p.id, 'usulan ini'), 'btn-sm btn-danger')) : null)));
     }));
 
   // ---------- Tab: Tindak lanjut (tetap bisa diperbarui setelah final) ----------
-  const actFields = [
+  const actFields = (pic) => [
     { name: 'task', label: 'Tugas / tindak lanjut', type: 'textarea', rows: 3, required: true },
-    { name: 'pic', label: 'Penanggung jawab (PIC)', list: 'dl-parts' },
+    pic,
     { name: 'due_date', label: 'Tenggat', type: 'date' },
     { name: 'status', label: 'Status', type: 'select', options: opts(L.actionStatus) },
     { name: 'decision_id', label: 'Terkait keputusan', type: 'select', options: [['', '— tidak terkait —'], ...decs.map((d) => [d.id, short(d.content, 70)])] },
     { name: 'progress_note', label: 'Catatan progres', type: 'textarea', rows: 3 },
   ];
   const partsDatalist = h('datalist', { id: 'dl-parts' }, parts.map((p) => h('option', { value: p.name })));
-  const addAct = act(() => formModal({ title: 'Tambah tindak lanjut', fields: actFields, values: { status: 'belum' }, extra: () => partsDatalist,
-    onSubmit: (v) => run(sb.from('action_items').insert({ ...v, meeting_id: id })) }).then((r) => r || false));
-  const editAct = (a) => act(() => formModal({ title: 'Perbarui tindak lanjut', fields: actFields, values: a, extra: () => partsDatalist,
-    onSubmit: (v) => run(sb.from('action_items').update(v).eq('id', a.id)) }).then((r) => r || false));
+  const addAct = act(async () => { const pic = await isianPic(m.topic_id, 'dl-parts');
+    return await formModal({ title: 'Tambah tindak lanjut', fields: actFields(pic), values: { status: 'belum' }, extra: () => partsDatalist,
+      onSubmit: (v) => run(sb.from('action_items').insert({ ...simpanPic(pic, v), meeting_id: id })) }) || false; });
+  const editAct = (a) => act(async () => { const pic = await isianPic(m.topic_id, 'dl-parts');
+    return await formModal({ title: 'Perbarui tindak lanjut', fields: actFields(pic), values: isiPic(pic, a), extra: () => partsDatalist,
+      onSubmit: (v) => run(sb.from('action_items').update(simpanPic(pic, v)).eq('id', a.id)) }) || false; });
   const tabActions = () => h('div', { class: 'card' },
     h('div', { class: 'card-head' }, h('h3', null, 'Tindak lanjut'), anggota ? btn('+ Tambah', addAct, 'btn-sm btn-primary') : null),
     m.status === 'final' ? h('p', { class: 'muted small' }, 'Status tindak lanjut tetap dapat diperbarui setelah notulen disahkan; setiap perubahan tercatat di riwayat audit.') : null,
@@ -2696,14 +2783,14 @@ async function viewMeeting(id) {
         status === 'dijadwalkan' ? ' Peserta dan bahannya sudah bisa diisi dari sekarang.' : catatan?.alasan ? ` ${catatan.alasan}` : null),
       editable ? btn(status === 'dijadwalkan' ? 'Ubah status' : 'Jadwalkan lagi', ubahStatus(status === 'dijadwalkan' ? null : 'dijadwalkan')) : null) : null,
     editable && !belumBerlangsung ? h('div', { class: 'steps no-print' },
-      h('div', null, h('h2', null, 'Kelengkapan sebelum disahkan'), h('ol', null, [['parts', 'Peserta', parts.length], ['discussion', 'Pembahasan', agenda.length], ['summary', 'Ringkasan', m.summary], ['transcripts', 'Transkrip', trans.length], ['files', 'Materi & file', atts.length]]
-        .map(([tab, label, done], i) => h('li', { class: done ? 'done' : '' }, btn([h('span', { class: 'step-no' }, done ? icon('check') : i + 1), label, h('span', { class: 'sr-only' }, done ? ' (sudah diisi)' : ' (belum diisi)')],
+      h('div', null, h('h2', null, 'Kelengkapan sebelum disahkan'), h('ol', null, [['discussion', 'Kesimpulan', adaKesimpulan, true], ['parts', 'Peserta', parts.length], ['discussion', 'Pembahasan', props.length || agenda.some((a) => a.discussion)], ['summary', 'Ringkasan', m.summary], ['transcripts', 'Transkrip', trans.length], ['files', 'Materi & file', atts.length]]
+        .map(([tab, label, done, wajib], i) => h('li', { class: done ? 'done' : '' }, btn([h('span', { class: 'step-no' }, done ? icon('check') : i + 1), label, wajib && !done ? badge('Wajib', 'warn') : null, h('span', { class: 'sr-only' }, done ? ' (sudah diisi)' : ' (belum diisi)')],
           () => openTab(tab)))))),
       btn([icon('lock'), 'Sahkan notulen'], finalize, 'btn-ok')) : null,
     tabs('meeting', [
       { id: 'summary', label: 'Ringkasan', render: tabSummary },
       { id: 'parts', label: 'Peserta', count: parts.length, render: tabParts },
-      { id: 'discussion', label: 'Pembahasan & keputusan', count: decs.length, render: tabDiscussion },
+      { id: 'discussion', label: 'Kesimpulan & pembahasan', count: decs.length, render: tabDiscussion },
       { id: 'actions', label: 'Tindak lanjut', count: acts.length, render: tabActions },
       { id: 'transcripts', label: 'Transkrip', count: trans.length, render: tabTranscripts },
       { id: 'files', label: 'Materi & file', count: atts.length + (signed?.length || 0), render: tabFiles },
@@ -2741,7 +2828,7 @@ function transcriptCard(t, open, editable, mapSpeakers, del) {
 }
 
 // ---------- Audit ----------
-const SKIP_KEYS = new Set(['updated_at', 'created_at', 'id', 'meeting_id']);
+const SKIP_KEYS = new Set(['updated_at', 'created_at', 'id', 'meeting_id', 'pic_user']); // nama PIC-nya sudah ada di kolom pic
 function describeRow(d) {
   if (!d) return '';
   return short(d.title || d.name || d.content || d.task || d.hal || d.file_name || d.position || d.nama || (!d.id && L.meetingSchedule[d.status]) || (d.user_id && personName(d.user_id)) || d.hash || '', 120);

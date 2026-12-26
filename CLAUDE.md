@@ -29,10 +29,10 @@ Nama ditulis **NALAR** (huruf besar semua) di aplikasi, dokumen, dan repo GitHub
 | `js/app.js` | Semua tampilan dan alur. Router hash (`routes`), satu fungsi `view…` per halaman, `viewMeeting` memuat semua tab rapat |
 | `js/docparse.js` | Baca PDF/Word/Excel/PowerPoint di browser (OCR untuk halaman gambar dan huruf acak), kenali jenis dokumen, urai undangan, daftar hadir, dan transkrip. Semua file dibaca lewat `extractText`, yang menahan teks naskah rahasia atau terbatas; jangan dilonggarkan |
 | `js/naskah.js` | Baca kartu dan isi surat Nadine (murni, tanpa DOM). Membuang naskah rahasia atau terbatas; jangan dilonggarkan |
-| `js/tim.js` | Aturan kecil tim topik dan jenjang unit (murni, tanpa DOM) |
+| `js/tim.js` | Aturan kecil tim topik, isian PIC, dan jenjang unit (murni, tanpa DOM) |
 | `js/linimasa.js` | Urutan lini masa topik, letak titik Perjalanan topik, label waktu peristiwa, dan dugaan jenis dokumen (murni, tanpa DOM) |
 | `js/cari.js` | Pencocokan kata, penandaan, dan saran tanggal terdekat untuk pencarian di dalam halaman (murni, tanpa DOM) |
-| `js/jadwal.js` | Status rapat (dijadwalkan, ditunda, dibatalkan, sudah berlangsung) dan nomor urutnya (murni, tanpa DOM) |
+| `js/jadwal.js` | Status rapat (dijadwalkan, ditunda, dibatalkan, sudah berlangsung), nomor urutnya, rapat mendatang, dan kapan posisi terkini ditanyakan (murni, tanpa DOM) |
 | `js/ketentuan.js` | Isi halaman Ketentuan dan privasi (murni). Bila aplikasi mulai mengirim data ke layanan baru, menyimpan jenis data baru, atau mengubah hak akses, ubah isinya dan `VERSI_KETENTUAN` |
 | `js/ndreport.js` | Susun ND Laporan Rapat dari data, pratinjau, ekspor `.docx` |
 | `js/config.js` | URL dan key Supabase, `APP_NAME`, `ORG_NAME`, domain email yang boleh mendaftar, serta lokasi server dan kontak privasi untuk halaman ketentuan. `ping-supabase.yml` membaca URL dan key dari sini dengan `sed`; pertahankan bentuk barisnya |

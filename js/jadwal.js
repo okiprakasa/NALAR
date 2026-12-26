@@ -16,10 +16,18 @@ export function statusRapat(rapat, catatan, kini = waktuKini()) {
   return rapat.meeting_date === hari && rapat.start_time && rapat.start_time.slice(0, 5) > jam ? 'dijadwalkan' : 'berlangsung';
 }
 
-/** Rapat yang masih akan diadakan: yang ditunda atau dibatalkan tidak dihitung. */
-export const rapatBerikutnya = (rapat, catatan, kini = waktuKini()) => rapat
+/** Rapat hari ini dan sesudahnya, yang terdekat dulu. Yang ditunda, dibatalkan, atau sudah disahkan tidak dihitung. */
+export const rapatMendatang = (rapat, catatan, kini = waktuKini()) => rapat
   .filter((m) => m.meeting_date >= kini.slice(0, 10) && ['dijadwalkan', 'berlangsung'].includes(statusRapat(m, catatan.get(m.id), kini)))
-  .sort((a, b) => a.meeting_date.localeCompare(b.meeting_date) || (a.start_time || '').localeCompare(b.start_time || ''))[0];
+  .sort((a, b) => a.meeting_date.localeCompare(b.meeting_date) || (a.start_time || '').localeCompare(b.start_time || ''));
+export const rapatBerikutnya = (...x) => rapatMendatang(...x)[0];
+
+/**
+ * Apakah posisi terkini topik perlu ditanyakan setelah rapat ini disahkan. Tidak, bila sudah ada posisi atau rapat lain yang
+ * disahkan dengan tanggal lebih baru: hasil rapat lama bukan lagi posisi terkini. terakhir: posisi terbaru topik, bila ada.
+ */
+export const perluPosisi = (rapat, terakhir, saudara) => !(terakhir?.per_tanggal > rapat.meeting_date)
+  && !saudara.some((m) => m.id !== rapat.id && m.status === 'final' && m.meeting_date > rapat.meeting_date);
 
 /** Pesan bila isian status tidak masuk akal, atau null. Rapat hari ini perlu jam mulai, karena tanpa jam statusRapat menganggapnya sudah berlangsung. */
 export function periksaStatus({ status, meeting_date, start_time }, kini = waktuKini()) {

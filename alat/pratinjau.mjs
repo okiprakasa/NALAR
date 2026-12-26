@@ -54,6 +54,7 @@ const data = {
     { id: 'final', topic_id: 'utama', title: 'Rapat Pembahasan Katalog Rak Keliling Tahap Pertama', meeting_date: hari(-40), start_time: '09:00:00', end_time: '11:30:00', location: 'Ruang Baca Lantai 2', mode: 'hybrid', chair: 'Ayu Contoh', secretary: 'Bima Contoh', invitation_ref: `${UND} tanggal ${hari(-45).split('-').reverse().join('-')}`, objective: 'Menyepakati bentuk katalog dan jadwal rak keliling.', summary: 'Katalog daring disepakati sebagai katalog utama. Katalog cetak dibuat ringkas untuk lokasi tanpa jaringan.', minutes: PANJANG, status: 'final', finalized_at: jam(-38, '14:05'), finalized_by: 'admin', content_hash: hash, created_by: 'editor' },
     { id: 'draf', topic_id: 'utama', title: 'Rapat Lanjutan Jadwal Rak Keliling', meeting_date: hari(-6), start_time: '13:30:00', end_time: '15:00:00', location: 'https://rapat.contoh.test/ruang/rak-keliling', mode: 'daring', chair: 'Ayu Contoh', secretary: 'Bima Contoh', invitation_ref: UND2, objective: 'Menyusun jadwal rak keliling tiga lokasi.', summary: 'Jadwal sementara disusun, menunggu kepastian kendaraan dan daftar katalog.', status: 'draft', reopen_reason: 'Nama satu peserta perlu diperbaiki (contoh).', created_by: 'editor' },
     { id: 'baru', topic_id: 'utama', title: 'Rapat Evaluasi', meeting_date: hari(9), mode: 'luring', status: 'draft', created_by: 'editor' },
+    { id: 'esok', topic_id: 'utama', title: 'Rapat Persiapan Peluncuran Katalog Bersama Pengurus Tiga Lokasi', meeting_date: hari(1), start_time: '09:00:00', location: 'https://rapat.contoh.test/ruang/peluncuran-katalog-bersama', mode: 'daring', status: 'draft', created_by: 'editor' },
     { id: 'tunda', topic_id: 'utama', title: 'Rapat Pembagian Rak untuk Lokasi Ketiga', meeting_date: hari(4), start_time: '10:00:00', end_time: '12:00:00', location: 'Balai Warga Contoh', mode: 'luring', chair: 'Ayu Contoh', status: 'draft', created_by: 'editor' },
     { id: 'batal', topic_id: 'utama', title: 'Rapat Pemilihan Warna Label Rak', meeting_date: hari(-15), mode: 'daring', status: 'draft', created_by: 'editor' },
     { id: 'lomba', topic_id: 'selesai', title: 'Rapat Penetapan Pemenang Lomba Resensi', meeting_date: hari(-90), mode: 'luring', status: 'final', finalized_at: jam(-89), finalized_by: 'admin', content_hash: sha('lomba'), summary: 'Tiga pemenang ditetapkan.', created_by: 'editor' },
@@ -89,10 +90,11 @@ const data = {
     { id: 'k3', meeting_id: 'draf', agenda_item_id: 'a3', kind: 'kesimpulan', content: 'Jadwal katalog dan rak dibahas lagi setelah kendaraan pasti.', concluded_by: 'draf-ayu' },
   ],
   action_items: [
-    { id: 't1', meeting_id: 'final', decision_id: 'k1', task: 'Memindahkan katalog lama ke katalog daring.', pic: 'Bima Contoh', due_date: hari(-4), status: 'proses', progress_note: 'Sudah separuh.' },
-    { id: 't2', meeting_id: 'final', decision_id: 'k2', task: 'Mengabari pengurus lokasi ketiga.', pic: 'Ayu Contoh', due_date: hari(-20), status: 'selesai' },
+    { id: 't1', meeting_id: 'final', decision_id: 'k1', task: 'Memindahkan katalog lama ke katalog daring.', pic: 'Bima Contoh', pic_user: 'editor', due_date: hari(-4), status: 'proses', progress_note: 'Sudah separuh.' },
+    { id: 't2', meeting_id: 'final', decision_id: 'k2', task: 'Mengabari pengurus lokasi ketiga.', pic: 'Ayu Contoh', pic_user: 'admin', due_date: hari(-20), status: 'selesai' },
     { id: 't3', meeting_id: 'draf', task: 'Memastikan kendaraan rak keliling beserta pengemudi cadangan untuk tiga lokasi.', pic: 'Komunitas Literasi Kampung Contoh', due_date: hari(2), status: 'belum' },
     { id: 't4', meeting_id: 'draf', task: 'Menyewa tenda.', status: 'batal' },
+    { id: 't5', meeting_id: 'draf', task: 'Meminta izin pemakaian halaman balai warga kepada pengurus lokasi kedua, sekaligus menanyakan jam buka selama libur.', pic: 'Ayu Contoh', pic_user: 'admin', due_date: hari(-2), status: 'proses' },
   ],
   transcripts: ['final', 'draf'].map((m) => ({ id: `tr-${m}`, meeting_id: m, title: 'Transkrip rekaman rapat', content: Array.from({ length: 14 }, (_, i) => `00:${String(i * 3).padStart(2, '0')}:10 Speaker ${(i % 3) + 1}: ${['Kita mulai dari katalog.', 'Saya mengusulkan katalog daring karena mudah diperbarui dari mana saja, dan relawan tidak perlu menyalin ulang daftar buku setiap pekan.', 'Setuju, asalkan ada ringkasan cetak.'][i % 3]}`).join('\n'), speaker_map: { 'Speaker 1': 'Ayu Contoh' }, source_filename: 'rekaman-contoh.txt', sha256: sha(m), created_by: 'editor' })),
   attachments: [['undangan', 'Undangan rapat katalog.pdf', 84_120], ['materi', 'Paparan rancangan katalog dan jadwal rak keliling versi akhir.pptx', 2_310_400], ['daftar_hadir', 'Daftar hadir.pdf', 120_300], ['foto', 'Foto kegiatan.jpg', 940_000]]
@@ -122,8 +124,9 @@ const data = {
     .concat([{ id: 'nl1', topic_id: 'luar', jenis: 'permintaan', nomor: `S-77/CONTOH/${th}`, hal: 'Permintaan Daftar Buku' }, { id: 'nl2', topic_id: 'anak', jenis: 'undangan', nomor: UND2, hal: 'Undangan Rapat Lanjutan' }, { id: 'nl3', topic_id: 'luar', jenis: 'undangan', nomor: UND2, hal: 'Undangan Rapat Lanjutan' }].map((l) => ({ tanggal: hari(-12), asal: 'masuk', urgensi: 'biasa', kunci: l.nomor, created_by: 'rekan', ...l }))),
   topic_letter_files: [['n1', 'Undangan rapat katalog.pdf'], ['n5', 'UND-118 Undangan Rapat Lanjutan Jadwal Rak Keliling untuk pengurus tiga lokasi.pdf'], ['n5', 'Lampiran undangan.docx']].map(([letter_id, file_name], i) => ({ id: `ls${i + 1}`, topic_id: 'utama', letter_id, file_name, storage_path: `topik/utama/naskah-${i}`, size_bytes: 96_000 * (i + 1), sha256: sha(['naskah', i]), created_by: 'editor' })),
   topic_actions: [
-    { id: 'ta1', topic_id: 'utama', letter_id: 'n2', task: 'Mengirim daftar buku untuk katalog.', pic: 'Bima Contoh', due_date: hari(-1), status: 'belum' },
+    { id: 'ta1', topic_id: 'utama', letter_id: 'n2', task: 'Mengirim daftar buku untuk katalog.', pic: 'Bima Contoh', pic_user: 'editor', due_date: hari(-1), status: 'belum' },
     { id: 'ta2', topic_id: 'utama', task: 'Menyiapkan label rak.', due_date: hari(14), status: 'proses', progress_note: 'Menunggu ukuran rak dan katalog akhir.' },
+    ...[['Menyetujui rancangan label rak.', 1], ['Menghubungi percetakan.', 12], ['Menulis pengantar katalog.', null]].map(([task, n], i) => ({ id: `ta${i + 3}`, topic_id: 'utama', task, pic: 'Ayu Contoh', pic_user: 'admin', due_date: n && hari(n), status: 'belum' })),
   ],
   topic_events: [
     { id: 'e1', topic_id: 'utama', tanggal: `${th - 2}-01-01`, sampai: `${th - 1}-12-31`, ketelitian: 'tahun', isi: 'Katalog tulis tangan sering hilang dan pembaca mengeluh sulit mencari buku.', sumber: 'Buku tamu taman baca', created_by: 'editor' },
@@ -181,6 +184,8 @@ function cocok(t, k, op, nilai) {
   if (isi) { cekKolom(t, kol); return (r) => String(r[kol]?.[isi]) === nilai; }
   cekKolom(t, k);
   if (op === 'eq') return (r) => String(r[k]) === nilai;
+  if (op === 'neq') return (r) => r[k] != null && String(r[k]) !== nilai; // seperti di Postgres, null tidak ikut
+  if (op === 'is' && nilai === 'null') return (r) => r[k] == null;
   if (op === 'in') { const pilihan = nilai.slice(1, -1).split(',').map((x) => x.replace(/^"|"$/g, '')); return (r) => pilihan.includes(String(r[k])); }
   if (op === 'ilike') { const cari = nilai.replace(/^%|%$/g, '').toLowerCase(); return (r) => String(r[k] ?? '').toLowerCase().includes(cari); }
   throw new Galat(400, 'PRATINJAU', `Saringan "${op}" belum ditiru di alat/pratinjau.mjs`);
@@ -302,7 +307,7 @@ http.createServer(async (q, r) => {
   #/                       #/search?q=katalog       #/profile       #/ketentuan
   #/admin?tab=             users units settings backup audit
   #/topic/utama?tab=       overview journey issues decisions actions letters people team   (juga: selesai, kosong, luar, anak)
-  #/meeting/final?tab=     summary parts discussion actions transcripts files report amend audit   (juga: draf, baru, tunda, batal)
+  #/meeting/final?tab=     summary parts discussion actions transcripts files report amend audit   (juga: draf, baru, esok, tunda, batal)
   #/meeting/final/print    #/meeting/draf/print
   /?keluar                 halaman masuk
   /?sebagai=editor#/       sebagai pengguna lain: editor, pembaca, atasan, rekan, baru

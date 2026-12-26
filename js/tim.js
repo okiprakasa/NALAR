@@ -14,6 +14,14 @@ export function barisAnggota(topicId, rekan, atasan = []) {
   return [...sebagai].map(([user_id, s]) => ({ topic_id: topicId, user_id, sebagai: s }));
 }
 
+/** Nilai isian PIC: "akun:<id>" untuk anggota tim, selain itu teks bebas. PIC yang sudah keluar dari tim menjadi teks bebas. */
+export const nilaiPic = (a, tim) => (a?.pic_user && tim.includes(a.pic_user) ? `akun:${a.pic_user}` : a?.pic || '');
+/** Kebalikannya: kolom pic dan pic_user. nama: fungsi dari id ke nama orangnya. */
+export function pecahPic(nilai, nama) {
+  const id = /^akun:(\S+)$/.exec(nilai || '')?.[1];
+  return id ? { pic: nama(id), pic_user: id } : { pic: nilai || null, pic_user: null };
+}
+
 /** Topik yang anggotanya hanya orang ini, jadi perlu pengganti sebelum ia dikeluarkan. anggota: baris topic_members. */
 export function hanyaDia(anggota, userId) {
   const jumlah = new Map();

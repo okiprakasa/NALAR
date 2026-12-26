@@ -90,6 +90,7 @@ main { max-width: 1180px; margin: 0 auto; padding: 24px 16px 64px; }
 .grid-2 { grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); }
 .grid-main { grid-template-columns: minmax(0,2fr) minmax(0,1fr); gap: 0 28px; }
 .jump { scroll-margin-top: 76px; }
+.pengingat { margin-bottom: 24px; } .pengingat > section { min-width: 0; } .pengingat .card { margin-bottom: 0; }
 .due-note { display: none; }
 @media (max-width: 860px) {
   .grid-main { grid-template-columns: minmax(0, 1fr); }
@@ -248,6 +249,7 @@ tbody tr:last-child td { border-bottom: none; padding-bottom: 0; }
 .kaki a { display: inline-flex; align-items: center; min-height: 44px; }
 .kaki { max-width: 1180px; margin: -40px auto 0; padding: 0 16px 24px; font-size: .87rem; }
 .catatan-isu { margin: 10px 0 0; padding-left: 18px; } .catatan-isu li { margin-bottom: 8px; }
+.lipat-daftar > summary { min-height: 44px; padding: 11px 18px; cursor: pointer; color: var(--muted); font-size: .9rem; } .lipat-daftar[open] > summary { border-bottom: 1px solid var(--border); } .lipat-daftar > summary:focus-visible { outline-offset: -2px; }
 .lipat { margin-top: 10px; } .lipat > summary { cursor: pointer; color: var(--muted); font-size: .9rem; padding: 10px 0; min-height: 44px; }
 .tl-num { font-size: .87rem; font-weight: 500; color: var(--muted); }
 
@@ -598,6 +600,7 @@ input[type=range] { width: 100%; height: 40px; accent-color: var(--primary); cur
   .actions > .btn-primary, .actions > .btn-gold { flex: 1 1 100%; } .actions > :is(button, .btn, .menu) { flex-grow: 1; } .actions .menu summary { width: 100%; }
   .pager { gap: 4px; margin: -8px -8px 0 0; } .pager a { justify-content: center; width: 44px; height: 44px; } .pager span { display: none; }
   .steps { display: block; padding: 8px; } .steps ol { display: grid; grid-template-columns: 1fr 1fr; margin-bottom: 8px; } .steps li button { width: 100%; justify-content: flex-start; } .steps > button { width: 100%; }
+  .steps li:has(.badge) { grid-column: 1 / -1; } .list-foot > a { padding: 11px 0; margin: -11px 0; }
   .topic-card { grid-template-columns: 60px minmax(0, 1fr); gap: 14px; padding: 16px 14px; align-items: start; } .topic-card .folder-3d { zoom: .72; }
 }
 

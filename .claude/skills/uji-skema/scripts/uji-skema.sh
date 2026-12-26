@@ -41,6 +41,7 @@ uji() {
 uji uji.sql
 echo "   Tim topik dan hak akses"; uji uji-tim.sql
 echo "   Undangan dan status rapat"; uji uji-undangan.sql
+echo "   Kesimpulan wajib dan PIC"; uji uji-tugas.sql
 echo "4. Memasang ulang di atas data yang sudah final"; pasang
 uji uji-pasang-ulang.sql
 echo "Selesai: $lulus uji lulus ($image)."

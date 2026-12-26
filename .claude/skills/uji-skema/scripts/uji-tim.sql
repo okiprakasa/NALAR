@@ -229,6 +229,8 @@ select uji.masuk(:eka,'eka@tim.test');
 insert into public.topics (id,title) values (:lama,'Topik lama');
 insert into public.topic_members (topic_id,user_id) values (:lama,:gita),(:lama,:baca),(:lama,:pim);
 insert into public.meetings (id,topic_id,title,meeting_date) values ('00000000-0000-4000-8000-0000000001c9',:lama,'Rapat lama','2026-11-01');
+insert into public.agenda_items (id,meeting_id,title) values ('00000000-0000-4000-8000-0000000001e9','00000000-0000-4000-8000-0000000001c9','Agenda');
+insert into public.decisions (meeting_id,agenda_item_id,content) values ('00000000-0000-4000-8000-0000000001c9','00000000-0000-4000-8000-0000000001e9','Keputusan');
 select public.finalize_meeting('00000000-0000-4000-8000-0000000001c9');
 select uji.masuk(:gita,'gita@tim.test');
 insert into public.topic_letters (topic_id,nomor,hal) values (:lama,'S-1/XX/2026','Surat');

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { nomorRapat, periksaStatus, rapatBerikutnya, statusDariHal, statusRapat, waktuKini } from '../js/jadwal.js';
+import { nomorRapat, periksaStatus, perluPosisi, rapatBerikutnya, rapatMendatang, statusDariHal, statusRapat, waktuKini } from '../js/jadwal.js';
 
 const kini = '2026-12-26T10:00';
 const rapat = (meeting_date, lain = {}) => ({ id: meeting_date, status: 'draft', meeting_date, ...lain });
@@ -31,6 +31,21 @@ test('rapat berikutnya melewati yang ditunda dan dibatalkan', () => {
   assert.equal(rapatBerikutnya(m, catatan, kini).id, '2027-01-09');
   assert.equal(rapatBerikutnya(m, new Map(), kini).id, '2027-01-02');
   assert.equal(rapatBerikutnya([rapat('2026-12-01')], new Map(), kini), undefined);
+});
+
+test('rapat mendatang diurutkan menurut hari dan jam, termasuk yang hari ini', () => {
+  const m = [rapat('2027-01-09'), rapat('2026-12-26', { id: 'sore', start_time: '15:00:00' }), rapat('2026-12-26', { id: 'pagi', start_time: '08:00:00' }), rapat('2026-12-25'),
+    rapat('2026-12-28', { status: 'final' }), rapat('2026-12-27')];
+  assert.deepEqual(rapatMendatang(m, new Map([['2026-12-27', { status: 'ditunda' }]]), kini).map((x) => x.id), ['pagi', 'sore', '2027-01-09']);
+});
+
+test('posisi terkini hanya ditanyakan bila rapat yang disahkan memang yang terbaru', () => {
+  const r = rapat('2026-12-20'); const lama = rapat('2026-12-01', { status: 'final' }); const baru = rapat('2026-12-24');
+  assert.equal(perluPosisi(r, undefined, [lama, r, baru]), true);
+  assert.equal(perluPosisi(r, { per_tanggal: '2026-12-10' }, [r]), true);
+  assert.equal(perluPosisi(r, { per_tanggal: '2026-12-20' }, [r]), true);
+  assert.equal(perluPosisi(r, { per_tanggal: '2026-12-22' }, [r]), false);
+  assert.equal(perluPosisi(r, undefined, [r, { ...baru, status: 'final' }]), false);
 });
 
 test('isian status diperiksa terhadap waktunya', () => {

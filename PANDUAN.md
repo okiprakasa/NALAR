@@ -40,7 +40,7 @@ Setelah itu, lengkapi tiap rapat:
 
 1. **Ringkasan eksekutif:** tiga atau empat kalimat tentang hasilnya, disertai sumbernya.
 2. Tab **Peserta:** klik **Tempel daftar**, satu orang per baris dengan format `Nama ; Jabatan ; Unit`. Untuk rapat daring, pilih kehadiran **Hadir daring**.
-3. Tab **Pembahasan & keputusan:** tambahkan agenda, lalu **+ Keputusan**. Peserta harus diisi lebih dulu, karena keputusan mencatat siapa yang memutuskan. Untuk hasil rapat yang belum berupa keputusan, pilih jenis **Kesimpulan** dan isi **Kesimpulan dibuat/dibacakan oleh**. Tulis nomor berita acara atau suratnya di **Dasar pertimbangan**.
+3. Tab **Kesimpulan & pembahasan:** klik **+ Kesimpulan** dan tulis hasil rapatnya. Paling sedikit satu wajib ada; tanpa itu notulen tidak bisa disahkan. Bila hasilnya berupa keputusan, isi dulu pesertanya, pilih jenis **Keputusan**, lalu pilih siapa yang memutuskan. Rincian pembahasan di bawahnya boleh dilewati. Tulis nomor berita acara atau suratnya di **Dasar pertimbangan**.
 
 Bila hasil rapat, pimpinan, atau jamnya tidak tertulis di berkas mana pun, kosongkan. Jangan menebak.
 
@@ -76,7 +76,7 @@ Buka tab **Lini masa**. Rapat dan surat yang penting sudah muncul di sana. Klik 
 
 - Tab **Isu**, **+ Isu:** satu pertanyaan per isu, ditulis sebagai kalimat tanya, beserta siapa yang berwenang menjawabnya.
 - Isu yang sudah selesai tetap dicatat. Klik **Tandai terjawab**, lalu isi jawaban, tanggal, dan sumbernya. Tanggalnya diisi tanggal jawaban itu keluar, bukan hari ini. Masukkan suratnya lebih dulu supaya bisa dipilih sebagai sumber.
-- Tab **Tindak lanjut**, **+ Tindak lanjut:** satu tugas, satu penanggung jawab, dan tenggat bila ada.
+- Tab **Tindak lanjut**, **+ Tindak lanjut:** satu tugas, satu penanggung jawab, dan tenggat bila ada. Bila penanggung jawabnya anggota tim, pilih namanya dari daftar supaya tugasnya muncul di **Tugas saya** di Berandanya. Untuk orang atau unit lain, pilih **Orang atau unit lain** lalu ketik namanya.
 
 > Contoh isu: *Berapa rak yang wajar dibawa dalam satu kunjungan?* Yang berwenang menjawab: Dinas Perpustakaan Contoh.
 
@@ -105,7 +105,7 @@ Rekam dengan data fiktif: jalankan `node alat/pratinjau.mjs`, lalu buka `http://
 | 0:20 | Daftar berkas fiktif | "Mulai dari memilah. Naskah rahasia dan terbatas tidak boleh masuk. Periksa juga lampirannya sampai halaman terakhir." |
 | 0:50 | Buat baru, Topik baru | "Beri judul sesuai perkaranya, lalu tulis latar belakang untuk orang yang belum tahu apa-apa." |
 | 1:15 | Rapat dari dokumen | "Pilih undangannya. Tanggal, jam, dan tempat terisi otomatis, dan tetap perlu Anda periksa." |
-| 1:50 | Tab Peserta, lalu Pembahasan & keputusan | "Isi peserta dulu, baru keputusannya, supaya tercatat siapa yang memutuskan." |
+| 1:50 | Tab Peserta, lalu Kesimpulan & pembahasan | "Isi peserta dulu, baru kesimpulannya, supaya tercatat siapa yang memutuskan. Kesimpulan wajib, rinciannya boleh dilewati." |
 | 2:20 | Tab Naskah & dokumen | "Tempel kartu surat dari Nadine, atau isi manual. Undangan terhubung ke rapatnya lewat nomor surat." |
 | 2:50 | Tab Lini masa, lalu Isu | "Tambahkan peristiwa di luar rapat, lalu catat pertanyaan yang belum terjawab dan siapa yang berwenang menjawabnya." |
 | 3:25 | Tulis posisi | "Terakhir, tulis posisi terkini: sudah sampai mana, dan apa yang ditunggu." |

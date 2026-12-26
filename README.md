@@ -42,6 +42,8 @@ Repo GitHub hanya berisi **kode**. Data rapat tersimpan di Supabase dan hanya bi
 | **Tim topik** | Pembuat topik memilih rekan dan atasannya. Hanya anggota tim yang bisa mengisi. Pengguna lain melihat judul dan nama timnya, lalu bisa minta bergabung; satu anggota cukup untuk menyetujui. Setiap penambahan dan pengeluaran anggota tercatat |
 | Unit dan pimpinan | Admin menyusun jenjang unit. Pimpinan unit bisa membaca semua topik di unitnya dan unit di bawahnya tanpa menjadi anggota tim |
 | Status rapat | Dijadwalkan, ditunda, dibatalkan, atau sudah berlangsung, beserta alasannya. Rapat yang ditunda atau dibatalkan tidak bisa disahkan, dan yang dibatalkan tidak dihitung dalam urutan rapat. Setelah disahkan, statusnya terkunci |
+| Pengingat di Beranda | **Rapat mendatang** memuat rapat yang dijadwalkan di topik Anda, dan **Tugas saya** memuat tindak lanjut yang penanggung jawabnya Anda. Keduanya diurutkan dari yang paling dekat |
+| Penanggung jawab (PIC) | Dipilih dari anggota tim, atau diketik untuk orang dan unit lain. Hanya anggota tim yang dipilih dari daftar yang mendapat pengingat di Berandanya |
 | Data undangan | Tiap surat undangan bisa memuat siapa yang mengundang, siapa yang diundang, petunjuk disposisinya, dan berkasnya |
 | Surat yang sama di topik lain | Saat nomor surat sudah dicatat topik lain, NALAR mengingatkan. Anda bisa minta bergabung ke topik itu atau tetap mencatatnya sendiri. Klik nomornya untuk melihat topik mana saja dan siapa pembuatnya; isinya tetap tertutup |
 | Perjalanan topik | Di Gambaran umum, rapat, peristiwa, dan dokumen terpilih tampil sebagai satu garis berkelok yang bisa diketuk atau diputar dari awal sampai yang terbaru |
@@ -50,7 +52,8 @@ Repo GitHub hanya berisi **kode**. Data rapat tersimpan di Supabase dan hanya bi
 | Dokumen topik | File yang bukan milik satu rapat (bahan paparan, konsep surat, data, salinan aturan). File yang berubah disimpan sebagai versi baru; versi lama tetap bisa dibuka |
 | Notulensi lengkap | Info rapat, tujuan, ringkasan eksekutif, notulensi, peserta & kehadiran |
 | Siapa mengusulkan / setuju / menolak | Per agenda: **usulan** (pengusul, alasan, hasil) → **sikap tiap peserta** (setuju, setuju bersyarat, tidak setuju, abstain + alasan) |
-| Siapa memutuskan & menyimpulkan | **Keputusan/kesimpulan** wajib mencatat *diputuskan oleh* dan/atau *kesimpulan oleh*, ditambah dasar pertimbangannya |
+| Siapa memutuskan & menyimpulkan | Paling sedikit satu **keputusan atau kesimpulan** wajib ada sebelum notulen disahkan. Keputusan harus mencatat siapa yang memutuskan atau membacakannya; kesimpulan boleh tanpa nama. Rincian pembahasannya boleh dilewati |
+| Posisi terkini setelah rapat | Setelah notulen disahkan, NALAR menawarkan menulis posisi terkini topiknya, diawali kesimpulan rapat itu. Boleh dilewati |
 | Transkrip | Unggah .docx/.txt/.vtt/.srt, lalu petakan "Speaker 1" ke nama peserta. Transkrip bisa dicari kata per kata |
 | Materi | Unggah file (PDF, PPTX, XLSX, foto, dll.) ke penyimpanan privat |
 | Pencarian | Mencari di rapat, agenda, usulan, keputusan, tindak lanjut, isi transkrip, dan **isi dokumen/materi** |
@@ -188,7 +191,7 @@ Punya satu folder berkas perkara dan ingin menjadikannya topik? Ikuti [PANDUAN.m
 1. Buka topik, lalu klik **⬆ Rapat dari dokumen**. Seret sekaligus undangan PDF dari Nadine, file transkrip (.docx/.txt), materi (.pptx/.xlsx/.docx/.pdf), dan daftar hadir.
 2. Periksa jenis setiap dokumen, lalu periksa info rapat yang terisi otomatis dari undangan, kemudian **Simpan**.
 3. Bila AI aktif, klik **✨ Ya, susun**. Tinjau draf (bagian "Perlu dicek notulis" berwarna merah), lalu **Simpan ke rapat**.
-4. Periksa dan rapikan tab *Peserta* dan *Pembahasan & keputusan*.
+4. Periksa dan rapikan tab *Peserta* dan *Kesimpulan & pembahasan*.
 5. Tab **Laporan ND**: klik **Susun dengan AI** atau **Susun dari data rapat**, sunting bila perlu, lalu **⬇ Unduh .docx** dan unggah ke Nadine.
 6. Klik **Sahkan notulen**.
 7. Bila perlu tanda tangan basah: **Cetak notulen**, tandatangani, pindai, lalu unggah di tab **Materi & file → Unggah pindaian**.
@@ -197,15 +200,16 @@ Punya satu folder berkas perkara dan ingin menjadikannya topik? Ikuti [PANDUAN.m
 1. Di Beranda, pilih **Buat baru → Topik baru**, misalnya *"Pelatihan Teknis Metode Pengujian CPO TA 2026"*. Isi **Latar belakang** selengkap mungkin, karena ini bagian pertama yang dibaca pengganti Anda.
 2. Di halaman topik tersebut, pilih **Lainnya → Rapat manual**. Isi tanggal, pimpinan, notulis, dan nomor undangan.
 3. Tab **Peserta**: tambah satu per satu, *tempel daftar* dari Excel, atau *salin dari rapat sebelumnya*.
-4. Tab **Pembahasan & keputusan**, untuk setiap agenda:
+4. Tab **Kesimpulan & pembahasan**: klik **+ Kesimpulan** dan tulis hasil rapatnya. Paling sedikit satu wajib ada sebelum notulen disahkan.
+5. Bila perlu bukti yang rinci, di tab yang sama klik **+ Tambah agenda**, lalu untuk setiap agenda:
    - tulis jalannya pembahasan,
    - **+ Usulan**: pilih pengusul, isi usulan dan alasannya,
    - **Catat sikap peserta**: setuju / tidak setuju / abstain, beserta alasannya,
    - **+ Keputusan**: isi keputusan, siapa yang memutuskan, siapa yang menyimpulkan, dan dasar pertimbangannya.
-5. Tab **Transkrip**: unggah file .docx hasil transkripsi, lalu klik **Petakan pembicara** (Speaker 1 → nama).
-6. Tab **Materi & file**: unggah undangan, materi presentasi, daftar hadir, dan foto.
-7. Isi **Ringkasan eksekutif**, lalu klik **Sahkan notulen**.
-8. Tab **Tindak lanjut** tetap bisa diperbarui setelah final, dan semua perubahan tercatat.
+6. Tab **Transkrip**: unggah file .docx hasil transkripsi, lalu klik **Petakan pembicara** (Speaker 1 → nama).
+7. Tab **Materi & file**: unggah undangan, materi presentasi, daftar hadir, dan foto.
+8. Isi **Ringkasan eksekutif**, lalu klik **Sahkan notulen**. Setelah itu tulis posisi terkini topiknya, atau pilih **Lewati**.
+9. Tab **Tindak lanjut** tetap bisa diperbarui setelah final, dan semua perubahan tercatat.
 
 Contoh dari folder `ContohTopicPelatihanCPO` (hanya ada di komputer pengelola, tidak ikut ke GitHub): setiap file *Undangan Rapat …* dipakai untuk **Rapat dari dokumen** bersama transkrip `Rapat-…-xxxx.docx` dan materi .pptx/.xlsx pada tanggal yang sama. *Daftar Peserta Sharing Session.pdf* terbaca sebagai 10 peserta.
 

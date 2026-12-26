@@ -38,6 +38,8 @@ select uji.benar(not exists (select 1 from public.meeting_schedules where meetin
 select uji.ditolak(format('insert into public.meeting_schedules (meeting_id,status) values (%L,''dibatalkan'')', :r2), 'row-level security', 'bukan anggota tidak dapat membatalkan rapat');
 select uji.masuk(:gita,'gita@tim.test');
 update public.meeting_schedules set status='berlangsung' where meeting_id=:r1;
+insert into public.agenda_items (id,meeting_id,title) values ('00000000-0000-4000-8000-0000000002e1',:r1,'Agenda');
+insert into public.decisions (meeting_id,agenda_item_id,kind,content) values (:r1,'00000000-0000-4000-8000-0000000002e1','kesimpulan','Kesimpulan');
 select public.finalize_meeting(:r1);
 select uji.ditolak(format('update public.meeting_schedules set status=''dibatalkan'' where meeting_id=%L', :r1), 'FINAL', 'status rapat terkunci setelah notulennya disahkan');
 select uji.ditolak(format('delete from public.meeting_schedules where meeting_id=%L', :r1), 'FINAL', 'catatan status tidak dapat dihapus setelah disahkan');

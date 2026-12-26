@@ -494,6 +494,9 @@ begin
   if exists (select 1 from public.meeting_schedules where meeting_id = p_id and status in ('ditunda','dibatalkan')) then
     raise exception 'Rapat ini tercatat ditunda atau dibatalkan. Ubah statusnya dulu bila ternyata berlangsung.';
   end if;
+  if not exists (select 1 from public.decisions where meeting_id = p_id and btrim(content) <> '') then
+    raise exception 'Tulis dulu paling sedikit satu keputusan atau kesimpulan rapat ini';
+  end if;
   v_snap := public.meeting_snapshot(p_id);
   v_hash := encode(sha256(convert_to(v_snap::text, 'UTF8')), 'hex');
   perform set_config('app.allow_finalize', 'on', true);
@@ -1129,6 +1132,37 @@ drop trigger if exists trg_deleted_file on public.topic_document_files;
 create trigger trg_deleted_file after delete on public.topic_document_files for each row execute function public.note_deleted_file();
 drop trigger if exists trg_deleted_file on public.topic_letter_files;
 create trigger trg_deleted_file after delete on public.topic_letter_files for each row execute function public.note_deleted_file();
+
+-- ---------- PIC yang anggota tim ----------
+-- pic_user menautkan tugas ke akun anggota tim. pic tetap berisi namanya, atau orang dan unit lain yang ditulis bebas.
+alter table public.action_items add column if not exists pic_user uuid references public.profiles(id) on delete set null;
+alter table public.topic_actions add column if not exists pic_user uuid references public.profiles(id) on delete set null;
+create index if not exists idx_action_items_pic on public.action_items(pic_user) where pic_user is not null;
+create index if not exists idx_topic_actions_pic on public.topic_actions(pic_user) where pic_user is not null;
+
+create or replace function public.guard_pic() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare v_topic uuid; v_nama text;
+begin
+  if new.pic_user is null then return new; end if;
+  select coalesce(full_name, email) into v_nama from public.profiles where id = new.pic_user;
+  if tg_op = 'UPDATE' and new.pic_user = old.pic_user then
+    -- Nama PIC diganti tanpa memilih orang (aplikasi versi lama): tautan ke orang sebelumnya dilepas
+    if new.pic is distinct from old.pic and new.pic is distinct from v_nama then new.pic_user := null; end if;
+    return new;
+  end if;
+  v_topic := coalesce((to_jsonb(new) ->> 'topic_id')::uuid,
+                      (select topic_id from public.meetings where id = (to_jsonb(new) ->> 'meeting_id')::uuid));
+  if not exists (select 1 from public.topic_members where topic_id = v_topic and user_id = new.pic_user) then
+    raise exception 'PIC yang dipilih bukan anggota tim topik ini';
+  end if;
+  new.pic := v_nama;
+  return new;
+end $$;
+drop trigger if exists trg_pic on public.action_items;
+create trigger trg_pic before insert or update on public.action_items for each row execute function public.guard_pic();
+drop trigger if exists trg_pic on public.topic_actions;
+create trigger trg_pic before insert or update on public.topic_actions for each row execute function public.guard_pic();
 
 -- ---------- Siapa boleh apa: semua policy bertumpu pada empat fungsi ini ----------
 create or replace function public.visible_topics() returns setof uuid

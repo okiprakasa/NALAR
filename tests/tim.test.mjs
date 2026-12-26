@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { barisAnggota, hanyaDia, kelompokCabang, singkatTim, susunUnit } from '../js/tim.js';
+import { barisAnggota, hanyaDia, kelompokCabang, nilaiPic, pecahPic, singkatTim, susunUnit } from '../js/tim.js';
 
 test('nama tim diringkas dalam satu baris', () => {
   assert.equal(singkatTim(null), 'belum ada anggota');
@@ -30,4 +30,15 @@ test('surat yang juga dicatat topik lain dikelompokkan per topik', () => {
   const [a, b] = [{ topic_id: 'a', title: 'Rak' }, { topic_id: 'b', title: 'Katalog' }];
   const r = kelompokCabang([{ nomor: 'UND-1', topik: [a, b] }, { nomor: 'UND-2', topik: [a] }, { nomor: 'UND-2', topik: [a] }, { nomor: 'S-3', topik: [] }]);
   assert.deepEqual(r, [{ topik: a, nomor: ['UND-1', 'UND-2'] }, { topik: b, nomor: ['UND-1'] }]);
+});
+
+test('PIC yang anggota tim ditautkan ke akunnya, yang lain tetap teks bebas', () => {
+  const nama = (id) => ({ a: 'Ayu', b: 'Bima' })[id];
+  assert.equal(nilaiPic({ pic: 'Ayu', pic_user: 'a' }, ['a', 'b']), 'akun:a');
+  assert.equal(nilaiPic({ pic: 'Ayu', pic_user: 'a' }, ['b']), 'Ayu'); // sudah keluar dari tim
+  assert.equal(nilaiPic({ pic: null }, ['a']), '');
+  assert.equal(nilaiPic(undefined, []), '');
+  assert.deepEqual(pecahPic('akun:b', nama), { pic: 'Bima', pic_user: 'b' });
+  assert.deepEqual(pecahPic('Unit Sarana', nama), { pic: 'Unit Sarana', pic_user: null });
+  assert.deepEqual(pecahPic(null, nama), { pic: null, pic_user: null });
 });
